@@ -16,7 +16,10 @@ class PyPNGImage(BaseImage):
 
     def new_image(self, **kwargs):
         if not PngWriter:
-            raise ImportError("PyPNG library not installed.")
+            raise ImportError(
+                "PyPNG library not installed. Install qrcode[png] or qrcode[pil] "
+                "for PNG support, or pass an SVG image factory."
+            )
 
         return PngWriter(self.pixel_size, self.pixel_size, greyscale=True, bitdepth=1)
 

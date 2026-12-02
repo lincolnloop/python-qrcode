@@ -1,4 +1,5 @@
 import io
+import sys
 from unittest import mock
 
 import pytest
@@ -7,6 +8,7 @@ import qrcode
 import qrcode.util
 from qrcode.exceptions import DataOverflowError
 from qrcode.image.base import BaseImage
+from qrcode.image.pure import PyPNGImage
 from qrcode.tests.consts import UNICODE_TEXT
 from qrcode.util import MODE_8BIT_BYTE, MODE_ALPHA_NUM, MODE_NUMBER, QRData
 
@@ -313,3 +315,23 @@ def test_negative_size_at_usage():
     qr.box_size = -1
     with pytest.raises(ValueError):
         qr.make_image()
+
+
+def test_make_image_falls_back_to_pypng_when_pil_missing(monkeypatch):
+    """Regression test for issue #379: fallback to PyPNGImage when PIL is missing."""
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    monkeypatch.delitem(sys.modules, "qrcode.image.pil", raising=False)
+    monkeypatch.setattr("qrcode.image.pure.PngWriter", mock.MagicMock())
+
+    img = qrcode.make("test")
+    assert isinstance(img, PyPNGImage)
+
+
+def test_make_image_missing_pil_and_pypng_raises_helpful_error(monkeypatch):
+    """Regression test for issue #379: clear error without PIL or pypng."""
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    monkeypatch.delitem(sys.modules, "qrcode.image.pil", raising=False)
+    monkeypatch.setattr("qrcode.image.pure.PngWriter", None)
+
+    with pytest.raises(ImportError, match="PyPNG library not installed"):
+        qrcode.make("test")
