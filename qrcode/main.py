@@ -365,10 +365,13 @@ class QRCode(Generic[GenericImage]):
         else:
             image_factory = self.image_factory
             if image_factory is None:
-                from qrcode.image.pil import Image, PilImage  # noqa: PLC0415
-
-                # Use PIL by default if available, otherwise use PyPNG.
-                image_factory = PilImage if Image else PyPNGImage
+                try:
+                    from qrcode.image.pil import Image, PilImage  # noqa: PLC0415
+                except ImportError:
+                    image_factory = PyPNGImage
+                else:
+                    # Use PIL by default if available, otherwise use PyPNG.
+                    image_factory = PilImage if Image else PyPNGImage
 
         im = image_factory(
             self.border,
