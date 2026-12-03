@@ -217,6 +217,8 @@ circles by reducing this less than the default of ``Decimal(1)``.
 The ``StyledPilImage`` additionally accepts an optional ``color_mask``
 parameter to change the colors of the QR Code, and an optional
 ``embedded_image_path`` to embed an image in the center of the code.
+Rectangular images keep their proportions, with the longest side sized by
+``embedded_image_ratio``.
 
 Other color masks:
 

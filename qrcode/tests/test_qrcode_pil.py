@@ -58,6 +58,28 @@ def test_render_styled_with_embedded_image():
     img.save(io.BytesIO())
 
 
+@pytest.mark.parametrize(
+    ("size", "expected_box"),
+    [
+        ((3, 1), (100, 130, 190, 160)),
+        ((1, 3), (130, 100, 160, 190)),
+        ((1, 1), (100, 100, 190, 190)),
+        ((1000, 1), (100, 144, 190, 145)),
+    ],
+)
+def test_embedded_image_proportions(size, expected_box):
+    from PIL import ImageChops
+
+    qr = qrcode.QRCode(version=1, box_size=10, error_correction=qrcode.ERROR_CORRECT_H)
+    # With version 1 and the default border, the centered logo fits a 90px square.
+    qr.add_data("QR")
+    plain = qr.make_image(image_factory=StyledPilImage).get_image()
+    with_logo = qr.make_image(
+        image_factory=StyledPilImage, embedded_image=Image.new("RGB", size, "red")
+    ).get_image()
+    assert ImageChops.difference(plain, with_logo).getbbox() == expected_box
+
+
 def test_render_styled_with_embedded_image_path(tmp_path):
     tmpfile = str(tmp_path / "test.png")
     embedded_img = Image.new("RGB", (10, 10), color="red")
