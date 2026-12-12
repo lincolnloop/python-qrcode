@@ -57,6 +57,17 @@ def test_invalid_version():
         qrcode.QRCode(version=42)
 
 
+def test_change_version_after_make():
+    qr = qrcode.QRCode(version=1, mask_pattern=0)
+    qr.add_data("hello")
+    qr.make()
+    qr.version = 2
+
+    expected = qrcode.QRCode(version=2, mask_pattern=0)
+    expected.add_data("hello")
+    assert qr.get_matrix() == expected.get_matrix()
+
+
 def test_invalid_border():
     with pytest.raises(ValueError):
         qrcode.QRCode(border=-1)
