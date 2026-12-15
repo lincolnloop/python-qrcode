@@ -80,8 +80,9 @@ version-levels = 2
 tag-format = "v{version}"
 tag-message = "Version {version}"
 tag-signing = "yes"
-date-format = " %%-d %%B %%Y"
-prereleaser.middle = [
+date-format = "%%-d %%B %%Y"
+# Quoted, as zest.releaser looks for this exact key.
+"prereleaser.middle" = [
   "qrcode.release.update_manpage"
 ]
 

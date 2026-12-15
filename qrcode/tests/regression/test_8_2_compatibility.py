@@ -139,3 +139,12 @@ def test_setup_methods_can_be_overridden_with_the_test_argument():
     qr.make()
 
     assert calls == ["info", "number"]
+
+
+def test_subclass_clear_can_use_the_constructor_attributes():
+    class Scaled(qrcode.QRCode):
+        def clear(self):
+            super().clear()
+            self.scale = self.box_size * 2
+
+    assert Scaled().scale == 20

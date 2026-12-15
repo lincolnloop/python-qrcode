@@ -30,8 +30,10 @@ class PyPNGImage(BaseImage):
 
     def save(self, stream, kind=None):
         if isinstance(stream, (str, Path)):
-            stream = Path(stream).open("wb")  # noqa: SIM115
-        self._img.write(stream, self.rows_iter())
+            with Path(stream).open("wb") as f:
+                self._img.write(f, self.rows_iter())
+        else:
+            self._img.write(stream, self.rows_iter())
 
     def rows_iter(self):
         yield from self.border_rows_iter()

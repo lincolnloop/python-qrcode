@@ -16,6 +16,8 @@ def test_no_deprecated_license_classifier():
     """
     tomllib = pytest.importorskip("tomllib")
     pyproject_path = Path(__file__).resolve().parents[3] / "pyproject.toml"
+    if not pyproject_path.exists():
+        pytest.skip("Not running from a source checkout")
     with pyproject_path.open("rb") as f:
         data = tomllib.load(f)
 
