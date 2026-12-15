@@ -10,6 +10,12 @@ WIP (9.0)
 
 **Backwards incompatible changes:**
 
+- Dropped support for Python 3.10, which is end-of-life. Python 3.11 or later is
+  now required.
+
+- The ``pil`` and ``all`` extras now require Pillow 13.0.0 or later, as earlier
+  versions have known security vulnerabilities.
+
 - The ``width`` and ``height`` attributes was removed from the ``<svg>`` tag.
   Instead, the ``viewBox`` attribute is now used for defining the dimensions.
   Additionally, all SVG elements now utilize pixel units rather than millimeters,

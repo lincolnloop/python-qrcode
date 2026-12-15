@@ -33,7 +33,7 @@ def update_manpage(data):
             # Update version
             parts[3] = data["new_version"]
             # Update date
-            parts[1] = dt.datetime.now(tz=dt.timezone.utc).strftime("%-d %b %Y")
+            parts[1] = dt.datetime.now(tz=dt.UTC).strftime("%-d %b %Y")
             lines[i] = '"'.join(parts)
         break
 
