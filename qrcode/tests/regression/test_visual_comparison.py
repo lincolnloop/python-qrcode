@@ -3,17 +3,12 @@ from __future__ import annotations
 import io
 import re
 from decimal import Decimal
-from typing import TYPE_CHECKING
 
 import pytest
 
 import qrcode
 from qrcode.compat.etree import ET
 from qrcode.image import pure, svg
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
 
 DATA = "HELLO WORLD"
 VERSION = 1
@@ -91,17 +86,31 @@ def make_qr(mask_pattern: int) -> qrcode.QRCode:
     return qr
 
 
-def assert_matrix(actual: Sequence[Sequence[bool]], mask_pattern: int) -> None:
-    expected = [
-        [cell == "1" for cell in row] for row in REFERENCE_MODULES[mask_pattern]
+def reference_pixels(mask_pattern: int, dark, light) -> list:
+    """
+    Every pixel of the expected image, row by row, including the quiet zone.
+    """
+    size = (WIDTH + 2 * BORDER) * BOX_SIZE
+    modules = REFERENCE_MODULES[mask_pattern]
+
+    def is_dark(x: int, y: int) -> bool:
+        row, col = y // BOX_SIZE - BORDER, x // BOX_SIZE - BORDER
+        return 0 <= row < WIDTH and 0 <= col < WIDTH and modules[row][col] == "1"
+
+    return [
+        [dark if is_dark(x, y) else light for x in range(size)] for y in range(size)
     ]
-    assert actual == expected
+
+
+def pil_pixels(img) -> list:
+    width, height = img.size
+    return [[img.getpixel((x, y)) for x in range(width)] for y in range(height)]
 
 
 @pytest.mark.parametrize("mask_pattern", [0, 7])
 def test_pil_render_matches_reference(mask_pattern: int):
     """
-    Every dark module of the PIL-rendered image must land exactly on the
+    Every pixel of the PIL-rendered image, quiet zone included, must match the
     independently generated reference matrix.
 
     https://github.com/lincolnloop/python-qrcode/issues/410
@@ -110,26 +119,7 @@ def test_pil_render_matches_reference(mask_pattern: int):
 
     img = make_qr(mask_pattern).make_image().get_image().convert("RGB")
 
-    offset = BORDER * BOX_SIZE
-    actual = [
-        [
-            img.getpixel(
-                (
-                    offset + col * BOX_SIZE + BOX_SIZE // 2,
-                    offset + row * BOX_SIZE + BOX_SIZE // 2,
-                )
-            )
-            == (0, 0, 0)
-            for col in range(WIDTH)
-        ]
-        for row in range(WIDTH)
-    ]
-    assert_matrix(actual, mask_pattern)
-
-    # The quiet zone stays light: sample the first pixel of each corner.
-    last = (WIDTH + 2 * BORDER) * BOX_SIZE - 1
-    for corner in [(0, 0), (last, 0), (0, last), (last, last)]:
-        assert img.getpixel(corner) == (255, 255, 255)
+    assert pil_pixels(img) == reference_pixels(mask_pattern, (0, 0, 0), (255, 255, 255))
 
 
 def test_pil_render_custom_colors():
@@ -149,19 +139,7 @@ def test_pil_render_custom_colors():
         .convert("RGB")
     )
 
-    offset = BORDER * BOX_SIZE
-    for row in range(WIDTH):
-        for col in range(WIDTH):
-            px = img.getpixel(
-                (
-                    offset + col * BOX_SIZE + BOX_SIZE // 2,
-                    offset + row * BOX_SIZE + BOX_SIZE // 2,
-                )
-            )
-            if REFERENCE_MODULES[0][row][col] == "1":
-                assert px == fill, f"module ({row}, {col})"
-            else:
-                assert px == back, f"module ({row}, {col})"
+    assert pil_pixels(img) == reference_pixels(0, fill, back)
 
 
 @pytest.mark.parametrize("mask_pattern", [0, 7])
@@ -181,44 +159,44 @@ def test_pypng_render_matches_reference(mask_pattern: int):
 
     width_px, height_px, rows, _info = png.Reader(bytes=stream.getvalue()).read()
     assert width_px == height_px == (WIDTH + 2 * BORDER) * BOX_SIZE
-    pixels = list(rows)
-
-    offset = BORDER * BOX_SIZE
-    actual = [
-        [
-            pixels[offset + row * BOX_SIZE + BOX_SIZE // 2][
-                offset + col * BOX_SIZE + BOX_SIZE // 2
-            ]
-            == 0
-            for col in range(WIDTH)
-        ]
-        for row in range(WIDTH)
-    ]
-    assert_matrix(actual, mask_pattern)
+    assert [list(row) for row in rows] == reference_pixels(mask_pattern, 0, 1)
 
 
-def svg_module_positions(svg_bytes: bytes) -> set[tuple[int, int]]:
+def svg_module_positions(svg_bytes: bytes, unit: Decimal) -> set[tuple[int, int]]:
     """
     Return the (row, col) grid positions of every dark module encoded in an
     SVG document, whether modules were emitted as <rect> elements or merged
-    into a single <path>.
+    into a single <path>. Each must be a square of one module.
+
+    ``unit`` is the width of a module in the document's own units.
     """
+
+    def number(value: str) -> Decimal:
+        return Decimal(value.removesuffix("mm"))
+
+    def position(x: str, y: str) -> tuple[int, int]:
+        return int(number(y) / unit) - BORDER, int(number(x) / unit) - BORDER
+
     root = ET.fromstring(svg_bytes)
-    positions = set()
+    positions = []
     for element in root.iter():
         tag = element.tag.rpartition("}")[2]
-        if tag == "rect" and element.get("x", "").endswith("mm"):
-            # x/y are in mm at 0.1 pixel each (box_size 10 -> 1mm).
-            positions.add(
-                (
-                    int(Decimal(element.get("y")[:-2])) - BORDER,
-                    int(Decimal(element.get("x")[:-2])) - BORDER,
-                )
-            )
+        # The fill factories add a full size background <rect>.
+        if tag == "rect" and element.get("width") != "100%":
+            assert number(element.get("width")) == unit
+            assert number(element.get("height")) == unit
+            positions.append(position(element.get("x"), element.get("y")))
         elif tag == "path" and element.get("d"):
-            for x, y in re.findall(r"M([\d.]+),([\d.]+)H", element.get("d")):
-                positions.add((int(Decimal(y)) - BORDER, int(Decimal(x)) - BORDER))
-    return positions
+            data = element.get("d")
+            square = r"M([\d.]+),([\d.]+)H([\d.]+)V([\d.]+)H([\d.]+)z"
+            assert re.sub(square, "", data) == ""
+            for x0, y0, x1, y1, x2 in re.findall(square, data):
+                assert number(x1) - number(x0) == unit
+                assert number(y1) - number(y0) == unit
+                assert x2 == x0
+                positions.append(position(x0, y0))
+    assert len(positions) == len(set(positions))
+    return set(positions)
 
 
 @pytest.mark.parametrize(
@@ -243,7 +221,8 @@ def test_svg_render_matches_reference(image_factory, mask_pattern: int):
     stream = io.BytesIO()
     img.save(stream)
 
-    positions = svg_module_positions(stream.getvalue())
+    unit = img.units(BOX_SIZE, text=False)
+    positions = svg_module_positions(stream.getvalue(), unit)
     expected = {
         (row, col)
         for row, line in enumerate(REFERENCE_MODULES[mask_pattern])
