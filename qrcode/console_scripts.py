@@ -128,6 +128,11 @@ def main(args=None):
     else:
         qr.add_data(data, optimize=opts.optimize)
 
+    try:
+        qr.make()
+    except qrcode.exceptions.DataOverflowError as e:
+        raise_error(str(e))
+
     if opts.output:
         if opts.ascii and image_factory is None:
             with Path(opts.output).open("w", encoding="utf-8") as out:

@@ -229,7 +229,12 @@ class QRCode(Generic[GenericImage]):
             util.BIT_LIMIT_TABLE[self.error_correction][:], needed_bits, start
         )
         if new_version == 41:
-            raise exceptions.DataOverflowError
+            bit_limit = util.BIT_LIMIT_TABLE[self.error_correction][40]
+            raise exceptions.DataOverflowError(
+                "Data too large for a QR code at this error correction level. "
+                f"Data size ({needed_bits} bits) > size available in version 40 "
+                f"({bit_limit} bits)"
+            )
         self.version = new_version
 
         # Now check whether we need more bits for the mode sizes, recursing if
