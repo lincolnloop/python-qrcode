@@ -1,0 +1,66 @@
+from __future__ import annotations
+
+import pytest
+
+import qrcode
+
+pytest.importorskip("PIL.Image", reason="PIL is not installed")
+
+from qrcode.image.styledpil import StyledPilImage
+from qrcode.image.styles.colormasks import RadialGradiantColorMask, SolidFillColorMask
+from qrcode.image.styles.moduledrawers.pil import CircleModuleDrawer
+
+COLORS = [
+    ((255, 255, 255), (0, 0, 0)),
+    ((0, 0, 0), (0, 0, 139)),
+    ((255, 255, 0), (0, 0, 128)),
+    ((255, 0, 0), (255, 255, 255)),
+    ((255, 0, 0), (255, 255, 255, 0)),
+    ((255, 255, 255), (0, 0, 0, 255)),
+]
+
+
+def module_colors(color_mask) -> tuple[set, set]:
+    """
+    Return the colours found at the centre of the dark and the light modules.
+    """
+    qr = qrcode.QRCode(border=1)
+    qr.add_data("x")
+    img = qr.make_image(image_factory=StyledPilImage, color_mask=color_mask)
+    found = ({*()}, {*()})
+    for r, row in enumerate(qr.get_matrix()):
+        for c, dark in enumerate(row):
+            pixel = img.get_image().getpixel((c * 10 + 5, r * 10 + 5))
+            found[0 if dark else 1].add(pixel)
+    return found
+
+
+@pytest.mark.parametrize(("front", "back"), COLORS)
+def test_solid_fill_colors_every_module(front, back):
+    dark, light = module_colors(SolidFillColorMask(front_color=front, back_color=back))
+    opaque_front = (*front, 255) if len(back) == 4 else front
+    assert dark == {opaque_front}
+    assert light == {back}
+
+
+def test_gradient_on_a_black_background():
+    dark, light = module_colors(
+        RadialGradiantColorMask(
+            back_color=(0, 0, 0),
+            center_color=(255, 255, 255),
+            edge_color=(0, 255, 0),
+        )
+    )
+    assert (0, 0, 0) not in dark
+    assert light == {(0, 0, 0)}
+
+
+def test_solid_fill_keeps_antialiased_edges():
+    qr = qrcode.QRCode()
+    qr.add_data("x")
+    img = qr.make_image(
+        image_factory=StyledPilImage,
+        module_drawer=CircleModuleDrawer(),
+        color_mask=SolidFillColorMask(front_color=(255, 0, 0)),
+    ).get_image()
+    assert len(img.getcolors(1000)) > 2

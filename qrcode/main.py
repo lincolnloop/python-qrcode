@@ -103,6 +103,8 @@ class QRCode(Generic[GenericImage]):
         if value is not None:
             value = int(value)
             util.check_version(value)
+        if value != self._version:
+            self.data_cache = None
         self._version = value
 
     @property
@@ -218,12 +220,21 @@ class QRCode(Generic[GenericImage]):
             data.write(buffer)
 
         needed_bits = len(buffer)
-        # Create a thread-local copy of the table to avoid concurrent access issues (Python 3.13+)
-        self.version = bisect_left(
+        # Compute the version from a thread-local view of the limit table.
+        # Bisect first, then check overflow, *before* assigning to the setter
+        # so we raise the semantically correct DataOverflowError instead of
+        # the ValueError the version setter would raise for value 41.
+        new_version = bisect_left(
             util.BIT_LIMIT_TABLE[self.error_correction][:], needed_bits, start
         )
-        if self.version == 41:
-            raise exceptions.DataOverflowError
+        if new_version == 41:
+            bit_limit = util.BIT_LIMIT_TABLE[self.error_correction][40]
+            raise exceptions.DataOverflowError(
+                "Data too large for a QR code at this error correction level. "
+                f"Data size ({needed_bits} bits) > size available in version 40 "
+                f"({bit_limit} bits)"
+            )
+        self.version = new_version
 
         # Now check whether we need more bits for the mode sizes, recursing if
         # our guess was too low
@@ -361,10 +372,13 @@ class QRCode(Generic[GenericImage]):
         else:
             image_factory = self.image_factory
             if image_factory is None:
-                from qrcode.image.pil import Image, PilImage  # noqa: PLC0415
-
-                # Use PIL by default if available, otherwise use PyPNG.
-                image_factory = PilImage if Image else PyPNGImage
+                try:
+                    from qrcode.image.pil import Image, PilImage  # noqa: PLC0415
+                except ImportError:
+                    image_factory = PyPNGImage
+                else:
+                    # Use PIL by default if available, otherwise use PyPNG.
+                    image_factory = PilImage if Image else PyPNGImage
 
         im = image_factory(
             self.border,
@@ -519,11 +533,11 @@ class QRCode(Generic[GenericImage]):
             return self.modules
 
         width = len(self.modules) + self.border * 2
-        code = [[False] * width] * self.border
+        code = [[False] * width for _ in range(self.border)]
         x_border = [False] * self.border
         for module in self.modules:
             code.append(x_border + cast("list[bool]", module) + x_border)
-        code += [[False] * width] * self.border
+        code += [[False] * width for _ in range(self.border)]
 
         return code
 

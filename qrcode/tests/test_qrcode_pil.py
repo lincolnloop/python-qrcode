@@ -58,6 +58,28 @@ def test_render_styled_with_embedded_image():
     img.save(io.BytesIO())
 
 
+@pytest.mark.parametrize(
+    ("size", "expected_box"),
+    [
+        ((3, 1), (100, 130, 190, 160)),
+        ((1, 3), (130, 100, 160, 190)),
+        ((1, 1), (100, 100, 190, 190)),
+        ((1000, 1), (100, 144, 190, 145)),
+    ],
+)
+def test_embedded_image_proportions(size, expected_box):
+    from PIL import ImageChops
+
+    qr = qrcode.QRCode(version=1, box_size=10, error_correction=qrcode.ERROR_CORRECT_H)
+    # With version 1 and the default border, the centered logo fits a 90px square.
+    qr.add_data("QR")
+    plain = qr.make_image(image_factory=StyledPilImage).get_image()
+    with_logo = qr.make_image(
+        image_factory=StyledPilImage, embedded_image=Image.new("RGB", size, "red")
+    ).get_image()
+    assert ImageChops.difference(plain, with_logo).getbbox() == expected_box
+
+
 def test_render_styled_with_embedded_image_path(tmp_path):
     tmpfile = str(tmp_path / "test.png")
     embedded_img = Image.new("RGB", (10, 10), color="red")
@@ -156,3 +178,59 @@ def test_embedded_image_and_error_correction(tmp_path):
 
 def test_shortcut():
     qrcode.make("image")
+
+
+@pytest.mark.parametrize("mode", ["L", "P", "RGB", "RGBA", "CMYK"])
+@pytest.mark.parametrize("back_color", [(255, 255, 255), (255, 255, 255, 0)])
+def test_image_color_mask_modes(mode, back_color):
+    source = Image.new("RGB", (2, 2), (20, 40, 60)).convert(mode)
+    original = source.tobytes()
+    mask = colormasks.ImageColorMask(back_color=back_color, color_mask_image=source)
+    qr = qrcode.QRCode(box_size=2)
+    qr.add_data("color modes")
+    img = qr.make_image(image_factory=StyledPilImage, color_mask=mask).get_image()
+    output_mode = "RGBA" if len(back_color) == 4 else "RGB"
+    assert img.getpixel((0, 0)) == back_color
+    assert img.getpixel((8, 8)) == source.convert(output_mode).getpixel((0, 0))
+    assert source.mode == mode
+    assert source.tobytes() == original
+
+
+@pytest.mark.parametrize("mode", ["L", "P"])
+def test_image_color_mask_modes_from_file(mode, tmp_path):
+    source = Image.new("RGB", (2, 2), (20, 40, 60)).convert(mode)
+    path = tmp_path / "mask.png"
+    source.save(path)
+    mask = colormasks.ImageColorMask(color_mask_path=path)
+    qr = qrcode.QRCode(box_size=2)
+    qr.add_data("color modes")
+    img = qr.make_image(image_factory=StyledPilImage, color_mask=mask).get_image()
+    assert img.getpixel((8, 8)) == source.convert("RGB").getpixel((0, 0))
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "expected"),
+    [
+        ({"fill_color": "red"}, {(255, 0, 0), (255, 255, 255)}),
+        ({"back_color": "Blue"}, {(0, 0, 0), (0, 0, 255)}),
+        ({"fill_color": (255, 255, 255), "back_color": "black"}, {WHITE, BLACK}),
+        ({"back_color": "transparent"}, {(0, 0, 0, 255), (255, 255, 255, 0)}),
+        ({"fill_color": "#ff000080"}, {(255, 0, 0, 128), (255, 255, 255, 255)}),
+    ],
+)
+def test_styled_image_uses_fill_and_back_color(kwargs, expected):
+    qr = qrcode.QRCode()
+    qr.add_data("x")
+    img = qr.make_image(image_factory=StyledPilImage, **kwargs).get_image()
+    assert {color for _, color in img.getcolors(1000)} == expected
+
+
+def test_styled_image_rejects_colors_with_a_color_mask():
+    qr = qrcode.QRCode()
+    qr.add_data("x")
+    with pytest.raises(ValueError, match="color_mask"):
+        qr.make_image(
+            image_factory=StyledPilImage,
+            fill_color="red",
+            color_mask=colormasks.SolidFillColorMask(),
+        )

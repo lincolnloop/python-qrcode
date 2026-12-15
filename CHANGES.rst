@@ -10,6 +10,10 @@ WIP (9.0)
 
 **Backwards incompatible changes:**
 
+- ``StyledPilImage`` now uses ``fill_color`` and ``back_color``, which it
+  previously ignored. Passing either along with ``color_mask`` raises a
+  ``ValueError``.
+
 - Dropped support for Python 3.10, which is end-of-life. Python 3.11 or later is
   now required.
 
@@ -63,6 +67,16 @@ WIP 8.x
 - Fix mask evaluation to include format info, version info, and the dark module per ISO 18004 §7.8.3.1. (Jaimeetxebarria in `#389`_)
 - Fix the ``qr`` CLI ignoring ``--ascii`` when ``--output`` is given; it now writes ascii art to the file instead of a PNG image. (apoorvdarshan in `#430`_, fixes `#428`_)
 - Fix ``UnicodeEncodeError`` from ``qr --ascii`` when stdout or the locale can't encode the block characters, such as redirected output on Windows. The output is written as UTF-8.
+- Fix oversized data raising ``ValueError: Invalid version (was 41, ...)`` instead of ``DataOverflowError``, which now has a message and subclasses ``ValueError``. The ``qr`` script exits with that message instead of a traceback. Encoding invalid characters in alphanumeric mode now raises ``ValueError``. (nssmd in `#425`_)
+- Fix circles disappearing from path based SVG output with a small ``size_ratio``. (bug-origin in `#442`_)
+- Fix a stale QR matrix after changing ``version``. (malawadd in `#448`_)
+- Fix ``get_matrix()`` border rows sharing a single list. (binggao1230 in `#429`_)
+- Fix image color masks crashing with non RGB images. (longint2 in `#447`_)
+- Embedded images now keep their aspect ratio. (Arjun220905 in `#446`_)
+- Fix ``ModuleNotFoundError`` from ``make_image()`` and ``qr`` when Pillow is not installed. (M-Colley in `#444`_)
+- Fix saving a pure Python PNG to a ``pathlib.Path``. (shguild in `#438`_)
+- ``StyledPilImage`` now warns that it ignores ``fill_color`` and ``back_color``. (`#324`_)
+- Fix ``SolidFillColorMask`` producing a blank image with a dark or transparent background, and color masks failing on a black background.
 
 .. _#315: https://github.com/lincolnloop/python-qrcode/pull/315
 .. _#349: https://github.com/lincolnloop/python-qrcode/pull/349
@@ -81,6 +95,15 @@ WIP 8.x
 .. _#421: https://github.com/lincolnloop/python-qrcode/issues/421
 .. _#428: https://github.com/lincolnloop/python-qrcode/issues/428
 .. _#430: https://github.com/lincolnloop/python-qrcode/pull/430
+.. _#425: https://github.com/lincolnloop/python-qrcode/pull/425
+.. _#442: https://github.com/lincolnloop/python-qrcode/pull/442
+.. _#448: https://github.com/lincolnloop/python-qrcode/pull/448
+.. _#429: https://github.com/lincolnloop/python-qrcode/pull/429
+.. _#447: https://github.com/lincolnloop/python-qrcode/pull/447
+.. _#446: https://github.com/lincolnloop/python-qrcode/pull/446
+.. _#444: https://github.com/lincolnloop/python-qrcode/pull/444
+.. _#438: https://github.com/lincolnloop/python-qrcode/pull/438
+.. _#324: https://github.com/lincolnloop/python-qrcode/issues/324
 
 8.2 (01 May 2025)
 -----------------

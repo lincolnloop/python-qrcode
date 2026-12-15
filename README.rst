@@ -4,15 +4,23 @@ Pure python QR Code generator
 
 Generate QR codes.
 
-A standard install uses pypng_ to generate PNG files and can also render QR
-codes directly to the console. A standard install is just::
+A standard install can render QR codes directly to the console or generate SVG
+files without any extra dependencies::
 
     pip install qrcode
+
+For PNG image output using pypng_, install qrcode with the ``png`` extra::
+
+    pip install "qrcode[png]"
 
 For more image functionality, install qrcode with the ``pil`` dependency so
 that pillow_ is installed and can be used for generating images::
 
     pip install "qrcode[pil]"
+
+To install both optional image backends::
+
+    pip install "qrcode[all]"
 
 .. _pypng: https://pypi.python.org/pypi/pypng
 .. _pillow: https://pypi.python.org/pypi/Pillow
@@ -95,6 +103,16 @@ is.
 The ``border`` parameter controls how many boxes thick the border should be
 (the default is 4, which is the minimum according to the specs).
 
+With the Pillow image factory, ``make_image()`` returns a wrapper around the
+Pillow image. The wrapper's ``width`` counts QR modules before adding the
+border. For pixel dimensions including the border, use the Pillow image's
+``size`` when laying out or pasting the QR code.
+
+.. code:: python
+
+    pil_image = img.get_image()
+    width, height = pil_image.size
+
 Other image factories
 =====================
 
@@ -172,8 +190,9 @@ Additional keyword arguments are forwarded to ElementTrees ``tostring()``:
 Pure Python PNG
 ---------------
 
-If Pillow is not installed, the default image factory will be a pure Python PNG
-encoder that uses `pypng`.
+If Pillow is not installed and ``pypng`` is installed (via
+``pip install "qrcode[png]"``), the default image factory will be a pure
+Python PNG encoder that uses ``pypng``.
 
 You can use the factory explicitly from your command line::
 
@@ -217,6 +236,8 @@ circles by reducing this less than the default of ``Decimal(1)``.
 The ``StyledPilImage`` additionally accepts an optional ``color_mask``
 parameter to change the colors of the QR Code, and an optional
 ``embedded_image_path`` to embed an image in the center of the code.
+Rectangular images keep their proportions, with the longest side sized by
+``embedded_image_ratio``.
 
 Other color masks:
 

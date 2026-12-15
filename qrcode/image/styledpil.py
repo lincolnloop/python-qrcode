@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import overload
 
-from PIL import Image
+from PIL import Image, ImageColor
 
 import qrcode.image.base
 from qrcode.image.styles.colormasks import QRColorMask, SolidFillColorMask
@@ -45,7 +45,7 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
     default_drawer_class = SquareModuleDrawer
 
     def __init__(self, *args, **kwargs):
-        self.color_mask = kwargs.get("color_mask", SolidFillColorMask())
+        self.color_mask = self._get_color_mask(kwargs)
 
         # allow embeded_ parameters with typos for backwards compatibility
         embedded_image_path = kwargs.get("embedded_image_path")
@@ -63,8 +63,38 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
         self.paint_color = tuple(0 for i in self.color_mask.back_color)
         if self.color_mask.has_transparency:
             self.paint_color = (*self.color_mask.back_color[:3], 255)
+        # Modules must be distinguishable from the background.
+        if self.paint_color == tuple(self.color_mask.back_color):
+            inverted = (255 - c for c in self.color_mask.back_color[:3])
+            self.paint_color = (*inverted, *self.paint_color[3:])
 
         super().__init__(*args, **kwargs)
+
+    @staticmethod
+    def _get_color_mask(kwargs) -> QRColorMask:
+        """
+        Use ``color_mask``, or build a solid one from ``fill_color`` and
+        ``back_color``.
+        """
+        if "fill_color" not in kwargs and "back_color" not in kwargs:
+            return kwargs.get("color_mask", SolidFillColorMask())
+        if "color_mask" in kwargs:
+            msg = "Pass either color_mask or fill_color and back_color, not both."
+            raise ValueError(msg)
+
+        def rgb(color):
+            if not isinstance(color, str):
+                return tuple(color)
+            if color.lower() == "transparent":
+                return (255, 255, 255, 0)
+            return ImageColor.getrgb(color)
+
+        front = rgb(kwargs.get("fill_color", "black"))
+        back = rgb(kwargs.get("back_color", "white"))
+        # A translucent fill needs an image with an alpha channel.
+        if len(front) == 4 and len(back) == 3:
+            back = (*back, 255)
+        return SolidFillColorMask(front_color=front, back_color=back)
 
     @overload
     def drawrect(self, row, col):
@@ -105,10 +135,15 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
             int((int(total_width / 2) - int(logo_width_ish / 2)) / self.box_size)
             * self.box_size
         )  # round the offset to the nearest module
-        logo_position = (logo_offset, logo_offset)
         logo_width = total_width - logo_offset * 2
         region = self.embedded_image
-        region = region.resize((logo_width, logo_width), self.embedded_image_resample)
+        width = height = logo_width
+        if region.width > region.height:
+            height = max(1, round(width * region.height / region.width))
+        elif region.height > region.width:
+            width = max(1, round(height * region.width / region.height))
+        region = region.resize((width, height), self.embedded_image_resample)
+        logo_position = ((total_width - width) // 2, (total_width - height) // 2)
         if "A" in region.getbands():
             self._img.alpha_composite(region, logo_position)
         else:

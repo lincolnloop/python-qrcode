@@ -1,4 +1,5 @@
 import io
+import sys
 from unittest import mock
 
 import pytest
@@ -7,6 +8,7 @@ import qrcode
 import qrcode.util
 from qrcode.exceptions import DataOverflowError
 from qrcode.image.base import BaseImage
+from qrcode.image.pure import PyPNGImage
 from qrcode.tests.consts import UNICODE_TEXT
 from qrcode.util import MODE_8BIT_BYTE, MODE_ALPHA_NUM, MODE_NUMBER, QRData
 
@@ -54,6 +56,17 @@ def test_glog_zero_binary_data_at_capacity():
 def test_invalid_version():
     with pytest.raises(ValueError):
         qrcode.QRCode(version=42)
+
+
+def test_change_version_after_make():
+    qr = qrcode.QRCode(version=1, mask_pattern=0)
+    qr.add_data("hello")
+    qr.make()
+    qr.version = 2
+
+    expected = qrcode.QRCode(version=2, mask_pattern=0)
+    expected.add_data("hello")
+    assert qr.get_matrix() == expected.get_matrix()
 
 
 def test_invalid_border():
@@ -358,6 +371,32 @@ def test_get_matrix_border():
     assert matrix == qr.modules
 
 
+def test_get_matrix_border_rows_not_aliased():
+    # With border > 1, each border row must be a distinct list object so that
+    # mutating one row does not corrupt the others.
+    qr = qrcode.QRCode(border=4)
+    qr.add_data("1")
+    matrix = qr.get_matrix()
+    border = qr.border
+    top_rows = matrix[:border]
+    bottom_rows = matrix[-border:]
+    # Every pair of top border rows must be distinct objects.
+    for i in range(border):
+        for j in range(i + 1, border):
+            assert top_rows[i] is not top_rows[j], (
+                f"Top border rows {i} and {j} are the same object (aliased)"
+            )
+    # Every pair of bottom border rows must be distinct objects.
+    for i in range(border):
+        for j in range(i + 1, border):
+            assert bottom_rows[i] is not bottom_rows[j], (
+                f"Bottom border rows {i} and {j} are the same object (aliased)"
+            )
+    # All border rows must contain only False values.
+    for row in top_rows + bottom_rows:
+        assert row == [False] * len(row)
+
+
 def test_negative_size_at_construction():
     with pytest.raises(ValueError):
         qrcode.QRCode(box_size=-1)
@@ -368,3 +407,23 @@ def test_negative_size_at_usage():
     qr.box_size = -1
     with pytest.raises(ValueError):
         qr.make_image()
+
+
+def test_make_image_falls_back_to_pypng_when_pil_missing(monkeypatch):
+    """Regression test for issue #379: fallback to PyPNGImage when PIL is missing."""
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    monkeypatch.delitem(sys.modules, "qrcode.image.pil", raising=False)
+    monkeypatch.setattr("qrcode.image.pure.PngWriter", mock.MagicMock())
+
+    img = qrcode.make("test")
+    assert isinstance(img, PyPNGImage)
+
+
+def test_make_image_missing_pil_and_pypng_raises_helpful_error(monkeypatch):
+    """Regression test for issue #379: clear error without PIL or pypng."""
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    monkeypatch.delitem(sys.modules, "qrcode.image.pil", raising=False)
+    monkeypatch.setattr("qrcode.image.pure.PngWriter", None)
+
+    with pytest.raises(ImportError, match="PyPNG library not installed"):
+        qrcode.make("test")

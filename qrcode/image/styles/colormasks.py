@@ -107,11 +107,23 @@ class SolidFillColorMask(QRColorMask):
             # mask.
             return
 
+        # The canvas holds modules in paint_color on back_color, with blends of
+        # the two on antialiased edges. Measure how far each pixel is from the
+        # background, on the channel where the two differ most.
+        channel = max(
+            range(len(self.back_color)),
+            key=lambda i: abs(self.paint_color[i] - self.back_color[i]),
+        )
+        back = self.back_color[channel]
+        span = self.paint_color[channel] - back
+        coverage = image.getchannel(channel).point(
+            lambda p: max(0, min(255, round((p - back) * 255 / span)))
+        )
         image.paste(
             Image.composite(
-                Image.new("RGB", image.size, self.front_color),
-                Image.new("RGB", image.size, self.back_color),
-                image.convert("L").point(lambda p: 255 if p < 128 else 0),
+                Image.new(image.mode, image.size, self.front_color),
+                Image.new(image.mode, image.size, self.back_color),
+                coverage,
             )
         )
 
@@ -220,7 +232,7 @@ class ImageColorMask(QRColorMask):
 
     def initialize(self, styledPilImage, image):
         self.paint_color = styledPilImage.paint_color
-        self.color_img = self.color_img.resize(image.size)
+        self.color_img = self.color_img.convert(image.mode).resize(image.size)
 
     def get_fg_pixel(self, image, x, y):
         return self.color_img.getpixel((x, y))
