@@ -84,6 +84,12 @@ def main(args=None):
         "M (15%, default), Q (25%), and H (30%).",
     )
     parser.add_option(
+        "--mask-pattern",
+        type=int,
+        help="The mask pattern (0-7) to use. By default the pattern that "
+        "scores best under the standard penalty rules is chosen automatically.",
+    )
+    parser.add_option(
         "--ascii", help="Print as ascii even if stdout is piped.", action="store_true"
     )
     parser.add_option(
@@ -103,10 +109,14 @@ def main(args=None):
     else:
         image_factory = None
 
-    qr = qrcode.QRCode(
-        error_correction=error_correction[opts.error_correction],
-        image_factory=image_factory,
-    )
+    try:
+        qr = qrcode.QRCode(
+            error_correction=error_correction[opts.error_correction],
+            mask_pattern=opts.mask_pattern,
+            image_factory=image_factory,
+        )
+    except (TypeError, ValueError) as e:
+        raise_error(str(e))
 
     if args:
         data = args[0]
@@ -119,11 +129,16 @@ def main(args=None):
         qr.add_data(data, optimize=opts.optimize)
 
     if opts.output:
-        img = qr.make_image()
-        with Path(opts.output).open("wb") as out:
-            img.save(out)
+        if opts.ascii and image_factory is None:
+            with Path(opts.output).open("w", encoding="utf-8") as out:
+                qr.print_ascii(out=out, tty=False)
+        else:
+            img = qr.make_image()
+            with Path(opts.output).open("wb") as out:
+                img.save(out)
     else:
         if image_factory is None and (os.isatty(sys.stdout.fileno()) or opts.ascii):
+            _ensure_stdout_can_print_blocks()
             qr.print_ascii(tty=not opts.ascii)
             return
 
@@ -145,6 +160,18 @@ def main(args=None):
 
         sys.stdout.flush()
         img.save(sys.stdout.buffer)
+
+
+def _ensure_stdout_can_print_blocks() -> None:
+    """
+    Switch stdout to UTF-8 if it can't encode the block characters.
+
+    Windows uses the ANSI code page for redirected output, which lacks them.
+    """
+    try:
+        "\u2588\u2580\u2584".encode(sys.stdout.encoding)
+    except UnicodeEncodeError:
+        sys.stdout.reconfigure(encoding="utf-8")
 
 
 def get_factory(module: str) -> type[BaseImage]:

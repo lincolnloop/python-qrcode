@@ -1,3 +1,5 @@
+import os
+import subprocess
 import sys
 from unittest import mock
 
@@ -57,6 +59,26 @@ def test_optimize():
     main(["testtext", "--optimize", "0"])
 
 
+@mock.patch("os.isatty", return_value=True)
+@mock.patch("qrcode.QRCode")
+def test_mask_pattern(mock_qrcode, mock_isatty):
+    main(["testtext", "--mask-pattern", "1"])
+    assert mock_qrcode.call_args.kwargs["mask_pattern"] == 1
+
+
+@mock.patch("os.isatty", return_value=True)
+@mock.patch("qrcode.QRCode")
+def test_mask_pattern_default(mock_qrcode, mock_isatty):
+    main(["testtext"])
+    assert mock_qrcode.call_args.kwargs["mask_pattern"] is None
+
+
+def test_mask_pattern_out_of_range(capsys):
+    with pytest.raises(SystemExit):
+        main(["testtext", "--mask-pattern", "8"])
+    assert "Mask pattern should be in range(8)" in capsys.readouterr()[1]
+
+
 def test_factory():
     main(["testtext", "--factory", "svg"])
 
@@ -75,6 +97,34 @@ def test_sys_argv():
 def test_output(tmp_path):
     pytest.importorskip("PIL", reason="Requires PIL")
     main(["testtext", "--output", str(tmp_path / "test.png")])
+
+
+def test_ascii_output(tmp_path):
+    # `--ascii` must be honored when writing to a file: the output should be
+    # ascii art, not a PNG image (and it does not require PIL). See #428.
+    out = tmp_path / "test.txt"
+    main(["testtext", "--ascii", "--output", str(out)])
+    assert not out.read_bytes().startswith(b"\x89PNG")
+    assert "█" in out.read_text(encoding="utf-8")
+
+
+def test_ascii_output_with_non_utf8_locale(tmp_path):
+    # The file encoding must not depend on the locale. A subprocess is needed
+    # because the default encoding is fixed when the interpreter starts.
+    out = tmp_path / "test.txt"
+    env = {**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"}
+    command = [sys.executable, "-m", "qrcode", "testtext", "--ascii", "--output", out]
+    subprocess.run(command, env=env, check=True)
+    assert "█" in out.read_text(encoding="utf-8")
+
+
+def test_ascii_redirected_stdout_that_cannot_encode_blocks(tmp_path, monkeypatch):
+    # Windows uses the ANSI code page, such as cp1252, for redirected stdout.
+    out = tmp_path / "test.txt"
+    with out.open("w", encoding="cp1252") as stdout:
+        monkeypatch.setattr(sys, "stdout", stdout)
+        main(["testtext", "--ascii"])
+    assert "█" in out.read_text(encoding="utf-8")
 
 
 def test_factory_drawer_none(capsys):

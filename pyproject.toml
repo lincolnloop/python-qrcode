@@ -14,7 +14,6 @@ dynamic = ["readme"]
 keywords = ["qr", "denso-wave", "IEC18004"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
-  "License :: OSI Approved :: BSD License",
   "Operating System :: OS Independent",
   "Intended Audience :: Developers",
   "Programming Language :: Python",
@@ -54,7 +53,8 @@ qr = "qrcode.console_scripts:main"
 dev = [
   "pytest",
   "pytest-cov",
-  "ruff",
+  # Pinned to a minor series, as new releases add rules (lint.select is "ALL").
+  "ruff==0.17.*",
   "pypng",
   "pillow>=9.1.0",
   "docutils>=0.21.2",
@@ -110,6 +110,7 @@ lint.ignore = [
   "ARG001", # Unused function argument (request, ...)
   "ARG002", # Unused method argument (*args, **kwargs)
   "ARG005", # Unused lambda argument
+  "CPY001", # Missing copyright notice, the LICENSE file covers this
   "D", # Missing or badly formatted docstrings
   "E501", # Line too long (>88)
   "EM101", # Exception must not use a string literal, assign to variable first
@@ -134,7 +135,6 @@ lint.ignore = [
 
   # Required for `ruff format` to work correctly
   "COM812", # Checks for the absence of trailing commas
-  "ISC001", # Checks for implicitly concatenated strings on a single line
 ]
 
 [tool.ruff.lint.extend-per-file-ignores]

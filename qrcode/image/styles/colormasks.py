@@ -220,7 +220,7 @@ class ImageColorMask(QRColorMask):
 
     def initialize(self, styledPilImage, image):
         self.paint_color = styledPilImage.paint_color
-        self.color_img = self.color_img.resize(image.size)
+        self.color_img = self.color_img.convert(image.mode).resize(image.size)
 
     def get_fg_pixel(self, image, x, y):
         return self.color_img.getpixel((x, y))
