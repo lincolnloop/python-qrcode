@@ -104,6 +104,8 @@ class QRCode(Generic[GenericImage]):
         if value is not None:
             value = int(value)
             util.check_version(value)
+        if value != self._version:
+            self.data_cache = None
         self._version = value
 
     @property
