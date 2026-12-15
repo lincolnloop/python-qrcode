@@ -38,13 +38,12 @@ def test_glog_zero_data_with_leading_zeros():
 
 def test_glog_zero_binary_data_at_capacity():
     """Regression test for issue #423: glog(0) with binary null bytes at capacity limit."""
-    from qrcode.util import QRData, MODE_8BIT_BYTE
+    from qrcode.util import MODE_8BIT_BYTE, QRData
 
     # Version 5 + Q = 60 bytes capacity, data padded with trailing null bytes
     data = (
         b"\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x16"
-        b"Hello from kakaworld!!"
-        + b"\x00" * 26
+        b"Hello from kakaworld!!" + b"\x00" * 26
     )
     assert len(data) == 60
     qr = qrcode.QRCode(version=5, error_correction=qrcode.constants.ERROR_CORRECT_Q)
@@ -326,7 +325,8 @@ def test_print_tty_stdout():
     qr = qrcode.QRCode()
     with mock.patch("sys.stdout") as fake_stdout:
         fake_stdout.isatty.return_value = None
-        pytest.raises(OSError, qr.print_tty)
+        with pytest.raises(OSError, match="Not a tty"):
+            qr.print_tty()
         assert fake_stdout.isatty.called
 
 
