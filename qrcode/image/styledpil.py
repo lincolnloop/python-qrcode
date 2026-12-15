@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import warnings
-from typing import overload
 
-import deprecation
 from PIL import Image
 
 import qrcode.image.base
@@ -94,12 +92,6 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
 
         super().__init__(*args, **kwargs)
 
-    @overload
-    def drawrect(self, row, col):
-        """
-        Not used.
-        """
-
     def new_image(self, **kwargs):
         mode = (
             "RGBA"
@@ -122,15 +114,6 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
         self.color_mask.apply_mask(self._img)
         if self.embedded_image:
             self.draw_embedded_image()
-
-    @deprecation.deprecated(
-        deprecated_in="9.0",
-        removed_in="8.3",
-        current_version="8.2",
-        details="Use draw_embedded_image() instead",
-    )
-    def draw_embeded_image(self):
-        return self.draw_embedded_image()
 
     def draw_embedded_image(self):
         if not self.embedded_image:

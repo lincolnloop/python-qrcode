@@ -31,12 +31,6 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         self.unit_size = self.units(self.box_size)
 
     @overload
-    def drawrect(self, row, col):
-        """
-        Not used.
-        """
-
-    @overload
     def units(self, pixels: int | Decimal, text: Literal[False]) -> Decimal: ...
 
     @overload
@@ -68,17 +62,19 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
     def new_image(self, **kwargs):
         return self._svg(**kwargs)
 
-    def _svg(self, tag=None, version="1.1", **kwargs):
-        if tag is None:
-            tag = ET.QName(self._SVG_namespace, "svg")
+    def _svg(self, tag="svg", version="1.1", **kwargs):
         dimension = self.units(self.pixel_size)
-        return ET.Element(
+        svg = ET.Element(
             tag,
             width=dimension,
             height=dimension,
             version=version,
             **kwargs,
         )
+        # A plain default namespace, which the unprefixed children also get and
+        # which works when inlined in HTML.
+        svg.set("xmlns", self._SVG_namespace)
+        return svg
 
     def _write(self, stream):
         ET.ElementTree(self._img).write(stream, xml_declaration=False)
@@ -100,7 +96,6 @@ class SvgImage(SvgFragmentImage):
 
     def _svg(self, tag="svg", **kwargs):
         svg = super()._svg(tag=tag, **kwargs)
-        svg.set("xmlns", self._SVG_namespace)
         if self.background:
             svg.append(
                 ET.Element(

@@ -19,6 +19,10 @@ class PilImage(qrcode.image.base.BaseImage):
 
         try:
             fill_color = fill_color.lower()
+        except AttributeError:
+            pass
+
+        try:
             back_color = back_color.lower()
         except AttributeError:
             pass

@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 DrawerAliases = dict[str, tuple[type[QRModuleDrawer], dict[str, Any]]]
 
 
-class BaseImage(abc.ABC):
+class BaseImage:
     """
     Base QRCode image output class.
     """
@@ -74,7 +74,7 @@ class BaseImage(abc.ABC):
         Build the image class. Subclasses should return the class created.
         """
 
-    def init_new_image(self):  # noqa: B027
+    def init_new_image(self):
         pass
 
     def get_image(self, **kwargs):
