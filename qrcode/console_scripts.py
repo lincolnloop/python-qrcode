@@ -130,7 +130,7 @@ def main(args=None):
 
     if opts.output:
         if opts.ascii and image_factory is None:
-            with Path(opts.output).open("w") as out:
+            with Path(opts.output).open("w", encoding="utf-8") as out:
                 qr.print_ascii(out=out, tty=False)
         else:
             img = qr.make_image()
@@ -138,6 +138,7 @@ def main(args=None):
                 img.save(out)
     else:
         if image_factory is None and (os.isatty(sys.stdout.fileno()) or opts.ascii):
+            _ensure_stdout_can_print_blocks()
             qr.print_ascii(tty=not opts.ascii)
             return
 
@@ -159,6 +160,18 @@ def main(args=None):
 
         sys.stdout.flush()
         img.save(sys.stdout.buffer)
+
+
+def _ensure_stdout_can_print_blocks() -> None:
+    """
+    Switch stdout to UTF-8 if it can't encode the block characters.
+
+    Windows uses the ANSI code page for redirected output, which lacks them.
+    """
+    try:
+        "\u2588\u2580\u2584".encode(sys.stdout.encoding)
+    except UnicodeEncodeError:
+        sys.stdout.reconfigure(encoding="utf-8")
 
 
 def get_factory(module: str) -> type[BaseImage]:

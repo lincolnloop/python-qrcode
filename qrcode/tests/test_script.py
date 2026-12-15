@@ -1,3 +1,5 @@
+import os
+import subprocess
 import sys
 from unittest import mock
 
@@ -103,7 +105,26 @@ def test_ascii_output(tmp_path):
     out = tmp_path / "test.txt"
     main(["testtext", "--ascii", "--output", str(out)])
     assert not out.read_bytes().startswith(b"\x89PNG")
-    assert "█" in out.read_text()
+    assert "█" in out.read_text(encoding="utf-8")
+
+
+def test_ascii_output_with_non_utf8_locale(tmp_path):
+    # The file encoding must not depend on the locale. A subprocess is needed
+    # because the default encoding is fixed when the interpreter starts.
+    out = tmp_path / "test.txt"
+    env = {**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"}
+    command = [sys.executable, "-m", "qrcode", "testtext", "--ascii", "--output", out]
+    subprocess.run(command, env=env, check=True)
+    assert "█" in out.read_text(encoding="utf-8")
+
+
+def test_ascii_redirected_stdout_that_cannot_encode_blocks(tmp_path, monkeypatch):
+    # Windows uses the ANSI code page, such as cp1252, for redirected stdout.
+    out = tmp_path / "test.txt"
+    with out.open("w", encoding="cp1252") as stdout:
+        monkeypatch.setattr(sys, "stdout", stdout)
+        main(["testtext", "--ascii"])
+    assert "█" in out.read_text(encoding="utf-8")
 
 
 def test_factory_drawer_none(capsys):
