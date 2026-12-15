@@ -18,7 +18,7 @@ Removed in v9.0:
 
 - Calling ``QRCode.make_image`` or ``StyledPilImage`` with the arguments ``embeded_image``
   or ``embeded_image_path`` have been deprecated due to typographical errors. Update
-  your code to use the correct arguments ``embedded_image`` and ``embededd_image_path``:
+  your code to use the correct arguments ``embedded_image`` and ``embedded_image_path``:
 
   .. code-block:: python
 
@@ -37,37 +37,70 @@ Removed in v9.0:
 Change Log
 ==========
 
-WIP 8.x
--------
+8.3 (unreleased)
+----------------
 
-- **Added** ``QRCode.get_ascii()`` to return ASCII QR codes as strings.
-- **Added** ``GappedCircleModuleDrawer`` (PIL) to render QR code modules as non-contiguous circles. (BenwestGate in `#373`_)
-- **Added** ability to execute as a Python module: ``python -m qrcode --output qrcode.png "hello world"`` (stefansjs in `#400`_)
-- **Added** ``--mask-pattern`` option to the ``qr`` command line script to select a specific mask pattern instead of the automatically chosen one. (ChrisJr404 in `#433`_)
-- **Removed** the hardcoded 'id' argument from SVG elements. The fixed element ID caused conflicts when embedding multiple QR codes in a single document. (m000 in `#385`_)
-- **Fixed** typos in code that used ``embeded`` instead of ``embedded``. For backwards compatibility, the misspelled parameter names are still accepted but now emit deprecation warnings. These deprecated parameter names will be removed in v9.0. (benjnicholls in `#349`_)
-- **Fixed** an issue where an ``<svg:`` prefix in the SVG output caused invalid markup when inlined within HTML documents. (bartTC in `#412`_)
-- Migrate pyproject.toml to PEP 621-compliant [project] metadata format. (hroncok in `#399`_)
-- Improved test coveraged (akx in `#315`_)
-- Implement Ruff rules and perform comprehensive code cleanup. (bartTC in `#408`_)
-- Modernize development setup: use ``uv`` and ``just``, add support for Python 3.14, and drop support for Python 3.9. (hugovk in `#420`_)
-- Fix ``QRCode.clear()`` to properly reset the internal state, allowing instance reuse. (m000 in `#411`_)
-- Significant performance improvement for ``SolidFillColorMask``. (heitor in `#397`_)
-- Fix thread safety issue in ``bisect_left`` usage. (Fixes `#421`_)
-- Fix ``ValueError: glog(0)`` when encoding zero-heavy data. (Fixes `#330`_)
-- Fix mask evaluation to include format info, version info, and the dark module per ISO 18004 §7.8.3.1. (Jaimeetxebarria in `#389`_)
-- Fix the ``qr`` CLI ignoring ``--ascii`` when ``--output`` is given; it now writes ascii art to the file instead of a PNG image. (apoorvdarshan in `#430`_, fixes `#428`_)
-- Fix ``UnicodeEncodeError`` from ``qr --ascii`` when stdout or the locale can't encode the block characters, such as redirected output on Windows. The output is written as UTF-8.
-- Fix oversized data raising ``ValueError: Invalid version (was 41, ...)`` instead of ``DataOverflowError``, which now has a message and subclasses ``ValueError``. The ``qr`` script exits with that message instead of a traceback. Encoding invalid characters in alphanumeric mode now raises ``ValueError``. (nssmd in `#425`_)
-- Fix circles disappearing from path based SVG output with a small ``size_ratio``. (bug-origin in `#442`_)
-- Fix a stale QR matrix after changing ``version``. (malawadd in `#448`_)
-- Fix ``get_matrix()`` border rows sharing a single list. (binggao1230 in `#429`_)
-- Fix image color masks crashing with non RGB images. (longint2 in `#447`_)
-- Embedded images now keep their aspect ratio. (Arjun220905 in `#446`_)
-- Fix ``ModuleNotFoundError`` from ``make_image()`` and ``qr`` when Pillow is not installed. (M-Colley in `#444`_)
-- Fix saving a pure Python PNG to a ``pathlib.Path``. (shguild in `#438`_)
+**Upgrade notes:**
+
+- Dropped support for Python 3.9. Python 3.10 or later is now required. (hugovk in `#420`_)
+- Added a runtime dependency on the ``deprecation`` package.
+- The same data may now produce a different looking code than 8.2 did, as mask
+  evaluation now includes format info, version info, and the dark module per
+  ISO 18004 §7.8.3.1. (Jaimeetxebarria in `#389`_)
+- The ``test`` argument was removed from ``QRCode.makeImpl``,
+  ``setup_type_info`` and ``setup_type_number``. Code which calls or overrides
+  these needs updating.
+- Embedded images now keep their aspect ratio instead of being stretched to a
+  square. (Arjun220905 in `#446`_)
+- ``DataOverflowError`` is now a subclass of ``ValueError``.
+- The hardcoded ``id`` attribute was removed from SVG elements, as it caused
+  conflicts when embedding multiple QR codes in one document. (m000 in `#385`_)
+- The misspelled ``embeded_*`` parameters, and importing PIL drawers from
+  ``qrcode.image.styles.moduledrawers``, still work but now emit deprecation
+  warnings. Both will be removed in v9.0. (benjnicholls in `#349`_)
+
+**Added:**
+
+- ``QRCode.get_ascii()`` to return ASCII QR codes as strings. (NixMelon in `#437`_)
+- ``GappedCircleModuleDrawer`` (PIL) to render QR code modules as non-contiguous circles. (BenwestGate in `#373`_)
+- Running as a Python module: ``python -m qrcode --output qrcode.png "hello world"`` (stefansjs in `#400`_)
+- ``--mask-pattern`` option for the ``qr`` script. (ChrisJr404 in `#433`_)
+
+**Fixed:**
+
+- Oversized data raised ``ValueError: Invalid version (was 41, ...)`` instead of
+  ``DataOverflowError``. The error now has a message, and the ``qr`` script exits
+  with it instead of a traceback. (nssmd in `#425`_)
+- ``ValueError: glog(0)`` when encoding zero-heavy data. (`#330`_)
+- Thread safety issue in ``bisect_left`` usage. (`#421`_)
+- Invalid characters in alphanumeric mode were silently mis-encoded; they now
+  raise ``ValueError``. (nssmd in `#425`_)
+- A stale QR matrix after changing ``version``. (malawadd in `#448`_)
+- ``QRCode.clear()`` not fully resetting the instance. (m000 in `#411`_)
+- ``get_matrix()`` border rows sharing a single list. (binggao1230 in `#429`_)
+- ``make_image()`` and ``qr`` raising ``ModuleNotFoundError`` when Pillow is not
+  installed. (M-Colley in `#444`_)
+- Saving a pure Python PNG to a ``pathlib.Path``. (shguild in `#438`_)
+- Image color masks crashing with non RGB images. (longint2 in `#447`_)
+- ``SolidFillColorMask`` crashing with a transparent background, and color masks
+  producing a blank image with a black background.
+- Circles disappearing from path based SVG output with a small ``size_ratio``.
+  (bug-origin in `#442`_)
+- Invalid markup when inlining SVG output in HTML, due to an ``<svg:`` prefix.
+  (bartTC in `#412`_)
+- ``qr --ascii`` being ignored with ``--output``, which wrote a PNG instead.
+  (apoorvdarshan in `#430`_, `#428`_)
+- ``UnicodeEncodeError`` from ``qr --ascii`` when stdout or the locale can't
+  encode the block characters, such as redirected output on Windows.
+
+**Other:**
+
 - ``StyledPilImage`` now warns that it ignores ``fill_color`` and ``back_color``. (`#324`_)
-- Fix ``SolidFillColorMask`` producing a blank image with a dark or transparent background, and color masks failing on a black background.
+- Faster ``SolidFillColorMask``. (heitor in `#397`_)
+- Migrated to PEP 621 ``[project]`` metadata. (hroncok in `#399`_)
+- Added Python 3.14 support, and development now uses ``uv`` and ``just``. (hugovk in `#420`_)
+- Ruff rules and a code cleanup. (bartTC in `#408`_)
+- Improved test coverage. (akx in `#315`_)
 
 .. _#315: https://github.com/lincolnloop/python-qrcode/pull/315
 .. _#349: https://github.com/lincolnloop/python-qrcode/pull/349
@@ -94,6 +127,7 @@ WIP 8.x
 .. _#446: https://github.com/lincolnloop/python-qrcode/pull/446
 .. _#444: https://github.com/lincolnloop/python-qrcode/pull/444
 .. _#438: https://github.com/lincolnloop/python-qrcode/pull/438
+.. _#437: https://github.com/lincolnloop/python-qrcode/pull/437
 .. _#324: https://github.com/lincolnloop/python-qrcode/issues/324
 
 8.2 (01 May 2025)
