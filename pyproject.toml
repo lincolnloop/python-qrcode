@@ -49,9 +49,13 @@ changelog = "https://github.com/lincolnloop/python-qrcode/blob/main/CHANGES.rst"
 qr = "qrcode.console_scripts:main"
 
 [dependency-groups]
-dev = [
+# Just enough to run the tests, so the image libraries come only from extras.
+test = [
   "pytest",
   "pytest-cov",
+]
+dev = [
+  { include-group = "test" },
   # Pinned to a minor series, as new releases add rules (lint.select is "ALL").
   "ruff==0.17.*",
   "pypng",

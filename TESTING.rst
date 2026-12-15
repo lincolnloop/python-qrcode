@@ -29,6 +29,9 @@ To run tests for a specific Python version and variant (pil, png, none)::
 
     just test 3.12 pil
 
+Each variant runs in its own environment with only that image library
+installed. Coverage is measured on Python 3.12 and later.
+
 Linting
 -------
 

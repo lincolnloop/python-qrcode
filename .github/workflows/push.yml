@@ -22,10 +22,10 @@ jobs:
           cache-dependency-glob: "uv.lock"
 
       - name: Test with pil
-        run: uv run --extra pil --group dev pytest
+        run: uv run --isolated --no-default-groups --group test --extra pil pytest
 
       - name: Test with png
-        run: uv run --extra png --group dev pytest
+        run: uv run --isolated --no-default-groups --group test --extra png pytest
 
       - name: Test with none
-        run: uv run --group dev pytest
+        run: uv run --isolated --no-default-groups --group test pytest

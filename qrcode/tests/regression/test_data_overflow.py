@@ -12,12 +12,18 @@ from qrcode.exceptions import DataOverflowError
 @pytest.mark.parametrize("error_correction", range(4))
 def test_best_fit_overflow(version, error_correction):
     max_bytes = (util.BIT_LIMIT_TABLE[error_correction][40] - 4 - 16) // 8
-    qr = qrcode.QRCode(version=version, error_correction=error_correction)
+    # A fixed mask pattern skips scoring all eight, which is slow at version 40.
+    options = {
+        "version": version,
+        "error_correction": error_correction,
+        "mask_pattern": 0,
+    }
+    qr = qrcode.QRCode(**options)
     qr.add_data(b"\xff" * max_bytes, optimize=0)
     qr.make()
     assert qr.version == 40
 
-    qr = qrcode.QRCode(version=version, error_correction=error_correction)
+    qr = qrcode.QRCode(**options)
     qr.add_data(b"\xff" * (max_bytes + 1), optimize=0)
     with pytest.raises(DataOverflowError, match="too large"):
         qr.make()
