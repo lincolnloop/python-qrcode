@@ -1,4 +1,5 @@
 import io
+import warnings
 
 import pytest
 
@@ -206,3 +207,19 @@ def test_image_color_mask_modes_from_file(mode, tmp_path):
     qr.add_data("color modes")
     img = qr.make_image(image_factory=StyledPilImage, color_mask=mask).get_image()
     assert img.getpixel((8, 8)) == source.convert("RGB").getpixel((0, 0))
+
+
+@pytest.mark.parametrize("kwargs", [{"fill_color": "red"}, {"back_color": "blue"}])
+def test_styled_image_warns_that_colors_are_ignored(kwargs):
+    qr = qrcode.QRCode()
+    qr.add_data("x")
+    with pytest.warns(UserWarning, match="color_mask"):
+        qr.make_image(image_factory=StyledPilImage, **kwargs)
+
+
+def test_styled_image_without_colors_does_not_warn():
+    qr = qrcode.QRCode()
+    qr.add_data("x")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        qr.make_image(image_factory=StyledPilImage)

@@ -58,6 +58,14 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
                 stacklevel=2,
             )
 
+        if "fill_color" in kwargs or "back_color" in kwargs:
+            warnings.warn(
+                "StyledPilImage ignores 'fill_color' and 'back_color'. Use "
+                "'color_mask' instead, such as "
+                "SolidFillColorMask(front_color=(255, 0, 0)).",
+                stacklevel=3,
+            )
+
         # allow embeded_ parameters with typos for backwards compatibility
         embedded_image_path = kwargs.get(
             "embedded_image_path", kwargs.get("embeded_image_path")
