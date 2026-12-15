@@ -122,20 +122,25 @@ Or in Python:
 
 .. code:: python
 
+
     import qrcode
     import qrcode.image.svg
-
+    
+    method = input("What method? (basic, fragment, path): ")
+    
     if method == 'basic':
         # Simple factory, just a set of rects.
         factory = qrcode.image.svg.SvgImage
     elif method == 'fragment':
-        # Fragment factory (also just a set of rects)
+        # Fragment factory (no standalone header)
         factory = qrcode.image.svg.SvgFragmentImage
     else:
         # Combined path factory, fixes white space that may occur when zooming
         factory = qrcode.image.svg.SvgPathImage
-
+    
     img = qrcode.make('Some data here', image_factory=factory)
+    
+    img.save('some_file.svg')
 
 Two other related factories are available that work the same, but also fill the
 background of the SVG with white::
@@ -237,18 +242,15 @@ and an embedded image:
 Examples
 ========
 
-Get the text content from `print_ascii`:
+Get a QR code as an ASCII string:
 
 .. code:: python
 
-    import io
     import qrcode
     qr = qrcode.QRCode()
     qr.add_data("Some text")
-    f = io.StringIO()
-    qr.print_ascii(out=f)
-    f.seek(0)
-    print(f.read())
+    ascii_qr = qr.get_ascii()
+    print(ascii_qr)
 
 The `add_data` method will append data to the current QR object. To add new data by replacing previous content in the same object, first use clear method:
 

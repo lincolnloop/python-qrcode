@@ -39,23 +39,42 @@ WIP (9.0)
 WIP 8.x
 -------
 
+- **Added** ``QRCode.get_ascii()`` to return ASCII QR codes as strings.
 - **Added** ``GappedCircleModuleDrawer`` (PIL) to render QR code modules as non-contiguous circles. (BenwestGate in `#373`_)
 - **Added** ability to execute as a Python module: ``python -m qrcode --output qrcode.png "hello world"`` (stefansjs in `#400`_)
+- **Added** ``--mask-pattern`` option to the ``qr`` command line script to select a specific mask pattern instead of the automatically chosen one. (ChrisJr404 in `#433`_)
 - **Removed** the hardcoded 'id' argument from SVG elements. The fixed element ID caused conflicts when embedding multiple QR codes in a single document. (m000 in `#385`_)
 - **Fixed** typos in code that used ``embeded`` instead of ``embedded``. For backwards compatibility, the misspelled parameter names are still accepted but now emit deprecation warnings. These deprecated parameter names will be removed in v9.0. (benjnicholls in `#349`_)
 - **Fixed** an issue where an ``<svg:`` prefix in the SVG output caused invalid markup when inlined within HTML documents. (bartTC in `#412`_)
 - Migrate pyproject.toml to PEP 621-compliant [project] metadata format. (hroncok in `#399`_)
 - Improved test coveraged (akx in `#315`_)
 - Implement Ruff rules and perform comprehensive code cleanup. (bartTC in `#408`_)
+- Modernize development setup: use ``uv`` and ``just``, add support for Python 3.14, and drop support for Python 3.9. (hugovk in `#420`_)
+- Fix ``QRCode.clear()`` to properly reset the internal state, allowing instance reuse. (m000 in `#411`_)
+- Significant performance improvement for ``SolidFillColorMask``. (heitor in `#397`_)
+- Fix thread safety issue in ``bisect_left`` usage. (Fixes `#421`_)
+- Fix ``ValueError: glog(0)`` when encoding zero-heavy data. (Fixes `#330`_)
+- Fix mask evaluation to include format info, version info, and the dark module per ISO 18004 §7.8.3.1. (Jaimeetxebarria in `#389`_)
+- Fix the ``qr`` CLI ignoring ``--ascii`` when ``--output`` is given; it now writes ascii art to the file instead of a PNG image. (apoorvdarshan in `#430`_, fixes `#428`_)
+- Fix ``UnicodeEncodeError`` from ``qr --ascii`` when stdout or the locale can't encode the block characters, such as redirected output on Windows. The output is written as UTF-8.
 
 .. _#315: https://github.com/lincolnloop/python-qrcode/pull/315
 .. _#349: https://github.com/lincolnloop/python-qrcode/pull/349
 .. _#373: https://github.com/lincolnloop/python-qrcode/pull/373
 .. _#385: https://github.com/lincolnloop/python-qrcode/pull/385
+.. _#389: https://github.com/lincolnloop/python-qrcode/pull/389
+.. _#397: https://github.com/lincolnloop/python-qrcode/pull/397
 .. _#399: https://github.com/lincolnloop/python-qrcode/pull/399
 .. _#400: https://github.com/lincolnloop/python-qrcode/pull/400
+.. _#433: https://github.com/lincolnloop/python-qrcode/pull/433
 .. _#408: https://github.com/lincolnloop/python-qrcode/pull/408
+.. _#411: https://github.com/lincolnloop/python-qrcode/pull/411
 .. _#412: https://github.com/lincolnloop/python-qrcode/pull/412
+.. _#330: https://github.com/lincolnloop/python-qrcode/issues/330
+.. _#420: https://github.com/lincolnloop/python-qrcode/pull/420
+.. _#421: https://github.com/lincolnloop/python-qrcode/issues/421
+.. _#428: https://github.com/lincolnloop/python-qrcode/issues/428
+.. _#430: https://github.com/lincolnloop/python-qrcode/pull/430
 
 8.2 (01 May 2025)
 -----------------

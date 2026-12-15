@@ -80,7 +80,7 @@ class QRColorMask:
     # find the interpolation coefficient between two numbers
     def extrap_color(self, col1, col2, interped_color):
         normed = []
-        for c1, c2, ci in zip(col1, col2, interped_color):
+        for c1, c2, ci in zip(col1, col2, interped_color, strict=False):
             extrap = self.extrap_num(c1, c2, ci)
             if extrap is not None:
                 normed.append(extrap)
@@ -105,13 +105,15 @@ class SolidFillColorMask(QRColorMask):
             # black and white, so if these are also our mask colors we don't
             # need to do anything. This is much faster than actually applying a
             # mask.
-            pass
-        else:
-            # There's probably a way to use PIL.ImageMath instead of doing
-            # the individual pixel comparisons that the base class uses, which
-            # would be a lot faster. (In fact doing this would probably remove
-            # the need for the B&W optimization above.)
-            QRColorMask.apply_mask(self, image, use_cache=True)
+            return
+
+        image.paste(
+            Image.composite(
+                Image.new("RGB", image.size, self.front_color),
+                Image.new("RGB", image.size, self.back_color),
+                image.convert("L").point(lambda p: 255 if p < 128 else 0),
+            )
+        )
 
     def get_fg_pixel(self, image, x, y):
         return self.front_color
@@ -221,5 +223,4 @@ class ImageColorMask(QRColorMask):
         self.color_img = self.color_img.resize(image.size)
 
     def get_fg_pixel(self, image, x, y):
-        width, _ = image.size
         return self.color_img.getpixel((x, y))
