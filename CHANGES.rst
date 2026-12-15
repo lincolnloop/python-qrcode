@@ -67,6 +67,7 @@ WIP 8.x
 - Fix ``ModuleNotFoundError`` from ``make_image()`` and ``qr`` when Pillow is not installed. (M-Colley in `#444`_)
 - Fix saving a pure Python PNG to a ``pathlib.Path``. (shguild in `#438`_)
 - ``StyledPilImage`` now warns that it ignores ``fill_color`` and ``back_color``. (`#324`_)
+- Fix ``SolidFillColorMask`` producing a blank image with a dark or transparent background, and color masks failing on a black background.
 
 .. _#315: https://github.com/lincolnloop/python-qrcode/pull/315
 .. _#349: https://github.com/lincolnloop/python-qrcode/pull/349

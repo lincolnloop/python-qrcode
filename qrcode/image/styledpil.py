@@ -87,6 +87,10 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
         self.paint_color = tuple(0 for i in self.color_mask.back_color)
         if self.color_mask.has_transparency:
             self.paint_color = (*self.color_mask.back_color[:3], 255)
+        # Modules must be distinguishable from the background.
+        if self.paint_color == tuple(self.color_mask.back_color):
+            inverted = (255 - c for c in self.color_mask.back_color[:3])
+            self.paint_color = (*inverted, *self.paint_color[3:])
 
         super().__init__(*args, **kwargs)
 
