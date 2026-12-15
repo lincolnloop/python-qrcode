@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import overload
-
 from PIL import Image, ImageColor
 
 import qrcode.image.base
@@ -95,12 +93,6 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
         if len(front) == 4 and len(back) == 3:
             back = (*back, 255)
         return SolidFillColorMask(front_color=front, back_color=back)
-
-    @overload
-    def drawrect(self, row, col):
-        """
-        Not used.
-        """
 
     def new_image(self, **kwargs):
         mode = (

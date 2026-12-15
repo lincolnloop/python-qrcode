@@ -68,6 +68,8 @@ GenericImageLocal = TypeVar("GenericImageLocal", bound=BaseImage)
 class QRCode(Generic[GenericImage]):
     modules: ModulesType
     _version: int | None = None
+    # The version asked for by the caller, rather than one fitted to the data.
+    _requested_version: int | None = None
 
     def __init__(
         self,
@@ -103,6 +105,10 @@ class QRCode(Generic[GenericImage]):
         if value is not None:
             value = int(value)
             util.check_version(value)
+        self._requested_version = value
+        self._set_version(value)
+
+    def _set_version(self, value: int | None) -> None:
         if value != self._version:
             self.data_cache = None
         self._version = value
@@ -124,7 +130,7 @@ class QRCode(Generic[GenericImage]):
         self.modules_count = 0
         self.data_cache = None
         self.data_list = []
-        self._version = None
+        self._version = self._requested_version
 
     def add_data(self, data, optimize=20):
         """
@@ -152,11 +158,11 @@ class QRCode(Generic[GenericImage]):
         if fit or (self.version is None):
             self.best_fit(start=self.version)
         if self.mask_pattern is None:
-            self.makeImpl(self.best_mask_pattern())
+            self.makeImpl(False, self.best_mask_pattern())
         else:
-            self.makeImpl(self.mask_pattern)
+            self.makeImpl(False, self.mask_pattern)
 
-    def makeImpl(self, mask_pattern):
+    def makeImpl(self, test, mask_pattern):
         self.modules_count = self.version * 4 + 17
 
         if self.version in precomputed_qr_blanks:
@@ -173,10 +179,10 @@ class QRCode(Generic[GenericImage]):
 
             precomputed_qr_blanks[self.version] = copy_2d_array(self.modules)
 
-        self.setup_type_info(mask_pattern)
+        self.setup_type_info(test, mask_pattern)
 
         if self.version >= 7:
-            self.setup_type_number()
+            self.setup_type_number(test)
 
         if self.data_cache is None:
             self.data_cache = util.create_data(
@@ -234,7 +240,7 @@ class QRCode(Generic[GenericImage]):
                 f"Data size ({needed_bits} bits) > size available in version 40 "
                 f"({bit_limit} bits)"
             )
-        self.version = new_version
+        self._set_version(new_version)
 
         # Now check whether we need more bits for the mode sizes, recursing if
         # our guess was too low
@@ -250,7 +256,7 @@ class QRCode(Generic[GenericImage]):
         pattern = 0
 
         for i in range(8):
-            self.makeImpl(i)
+            self.makeImpl(False, i)
 
             lost_point = util.lost_point(self.modules)
 
@@ -439,24 +445,24 @@ class QRCode(Generic[GenericImage]):
                         else:
                             self.modules[row + r][col + c] = False
 
-    def setup_type_number(self):
+    def setup_type_number(self, test):
         bits = util.BCH_type_number(self.version)
 
         for i in range(18):
-            mod = ((bits >> i) & 1) == 1
+            mod = not test and ((bits >> i) & 1) == 1
             self.modules[i // 3][i % 3 + self.modules_count - 8 - 3] = mod
 
         for i in range(18):
-            mod = ((bits >> i) & 1) == 1
+            mod = not test and ((bits >> i) & 1) == 1
             self.modules[i % 3 + self.modules_count - 8 - 3][i // 3] = mod
 
-    def setup_type_info(self, mask_pattern):
+    def setup_type_info(self, test, mask_pattern):
         data = (self.error_correction << 3) | mask_pattern
         bits = util.BCH_type_info(data)
 
         # vertical
         for i in range(15):
-            mod = ((bits >> i) & 1) == 1
+            mod = not test and ((bits >> i) & 1) == 1
 
             if i < 6:
                 self.modules[i][8] = mod
@@ -467,7 +473,7 @@ class QRCode(Generic[GenericImage]):
 
         # horizontal
         for i in range(15):
-            mod = ((bits >> i) & 1) == 1
+            mod = not test and ((bits >> i) & 1) == 1
 
             if i < 8:
                 self.modules[8][self.modules_count - i - 1] = mod
@@ -477,7 +483,7 @@ class QRCode(Generic[GenericImage]):
                 self.modules[8][15 - i - 1] = mod
 
         # fixed module
-        self.modules[self.modules_count - 8][8] = True
+        self.modules[self.modules_count - 8][8] = not test
 
     def map_data(self, data, mask_pattern):
         inc = -1

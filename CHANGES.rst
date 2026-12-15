@@ -52,13 +52,16 @@ WIP (9.0)
 **Upgrade notes:**
 
 - Dropped support for Python 3.9. Python 3.10 or later is now required. (hugovk in `#420`_)
-- Added a runtime dependency on the ``deprecation`` package.
 - The same data may now produce a different looking code than 8.2 did, as mask
   evaluation now includes format info, version info, and the dark module per
   ISO 18004 §7.8.3.1. (Jaimeetxebarria in `#389`_)
-- The ``test`` argument was removed from ``QRCode.makeImpl``,
-  ``setup_type_info`` and ``setup_type_number``. Code which calls or overrides
-  these needs updating.
+- ``SvgFragmentImage`` output now starts with a plain ``<svg xmlns="...">``
+  element rather than ``<svg:svg xmlns:svg="...">``.
+- The ``tag_qname`` attribute was removed from the SVG module drawers.
+- ``from qrcode.image.styles.moduledrawers import *`` no longer imports the PIL
+  drawers. Import them by name from the ``pil`` module.
+- With colours other than black on white, ``SolidFillColorMask`` subclasses
+  which override ``get_fg_pixel`` no longer have it called.
 - Embedded images now keep their aspect ratio instead of being stretched to a
   square. (Arjun220905 in `#446`_)
 - ``DataOverflowError`` is now a subclass of ``ValueError``.
@@ -85,7 +88,8 @@ WIP (9.0)
 - Invalid characters in alphanumeric mode were silently mis-encoded; they now
   raise ``ValueError``. (nssmd in `#425`_)
 - A stale QR matrix after changing ``version``. (malawadd in `#448`_)
-- ``QRCode.clear()`` not fully resetting the instance. (m000 in `#411`_)
+- ``QRCode.clear()`` not fully resetting the instance. It now also forgets a
+  version fitted to earlier data, while keeping one you set. (m000 in `#411`_)
 - ``get_matrix()`` border rows sharing a single list. (binggao1230 in `#429`_)
 - ``make_image()`` and ``qr`` raising ``ModuleNotFoundError`` when Pillow is not
   installed. (M-Colley in `#444`_)
@@ -95,7 +99,7 @@ WIP (9.0)
   producing a blank image with a black background.
 - Circles disappearing from path based SVG output with a small ``size_ratio``.
   (bug-origin in `#442`_)
-- Invalid markup when inlining SVG output in HTML, due to an ``<svg:`` prefix.
+- SVG output not displaying when inlined in HTML, due to an ``<svg:`` prefix.
   (bartTC in `#412`_)
 - ``qr --ascii`` being ignored with ``--output``, which wrote a PNG instead.
   (apoorvdarshan in `#430`_, `#428`_)
