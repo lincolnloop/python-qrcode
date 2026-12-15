@@ -4,15 +4,23 @@ Pure python QR Code generator
 
 Generate QR codes.
 
-A standard install uses pypng_ to generate PNG files and can also render QR
-codes directly to the console. A standard install is just::
+A standard install can render QR codes directly to the console or generate SVG
+files without any extra dependencies::
 
     pip install qrcode
+
+For PNG image output using pypng_, install qrcode with the ``png`` extra::
+
+    pip install "qrcode[png]"
 
 For more image functionality, install qrcode with the ``pil`` dependency so
 that pillow_ is installed and can be used for generating images::
 
     pip install "qrcode[pil]"
+
+To install both optional image backends::
+
+    pip install "qrcode[all]"
 
 .. _pypng: https://pypi.python.org/pypi/pypng
 .. _pillow: https://pypi.python.org/pypi/Pillow
@@ -172,8 +180,9 @@ Additional keyword arguments are forwarded to ElementTrees ``tostring()``:
 Pure Python PNG
 ---------------
 
-If Pillow is not installed, the default image factory will be a pure Python PNG
-encoder that uses `pypng`.
+If Pillow is not installed and ``pypng`` is installed (via
+``pip install "qrcode[png]"``), the default image factory will be a pure
+Python PNG encoder that uses ``pypng``.
 
 You can use the factory explicitly from your command line::
 
