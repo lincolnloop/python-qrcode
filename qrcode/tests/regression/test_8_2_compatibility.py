@@ -95,7 +95,9 @@ class ImageWithoutDrawrect(BaseImageWithDrawer):
         return None
 
     def save(self, stream, kind=None):
-        pass
+        """
+        Nothing saves this image.
+        """
 
 
 def test_image_factory_does_not_need_drawrect():

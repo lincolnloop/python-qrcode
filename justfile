@@ -56,17 +56,24 @@ _test-matrix:
 
 # Run a specific test environment (internal)
 _test-env PYTHON VARIANT:
-	@printf "Testing: Python %-5s - %-5s " "{{ PYTHON }}" "{{ VARIANT }}"
-	@if [ "{{ VARIANT }}" = "pil" ]; then \
-		uv run --quiet --python {{ PYTHON }} --extra pil --group dev coverage run -m pytest -q; \
-	elif [ "{{ VARIANT }}" = "png" ]; then \
-		uv run --quiet --python {{ PYTHON }} --extra png --group dev coverage run -m pytest -q; \
-	elif [ "{{ VARIANT }}" = "none" ]; then \
-		uv run --quiet --python {{ PYTHON }} --group dev coverage run -m pytest -q; \
-	else \
-		echo "Unknown variant: {{ VARIANT }}"; exit 1; \
-	fi
-	@echo "✓"
+	#!/usr/bin/env bash
+	set -euo pipefail
+
+	# Isolated, so the only image library installed is the variant's own.
+	RUN=(uv run --quiet --isolated --python {{ PYTHON }} --no-default-groups --group test)
+	case "{{ VARIANT }}" in
+		pil|png) RUN+=(--extra "{{ VARIANT }}") ;;
+		none) ;;
+		*) echo "Unknown variant: {{ VARIANT }}"; exit 1 ;;
+	esac
+
+	printf "Testing: Python %-5s - %-5s " "{{ PYTHON }}" "{{ VARIANT }}"
+	case "{{ PYTHON }}" in
+		# Coverage is several times slower here; newer versions measure it.
+		3.10|3.11) "${RUN[@]}" pytest -q ;;
+		*) COVERAGE_CORE=sysmon "${RUN[@]}" coverage run -m pytest -q ;;
+	esac
+	echo "✓"
 
 # Generate coverage report (internal)
 _coverage-report:
