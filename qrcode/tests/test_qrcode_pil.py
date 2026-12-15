@@ -156,3 +156,31 @@ def test_embedded_image_and_error_correction(tmp_path):
 
 def test_shortcut():
     qrcode.make("image")
+
+
+@pytest.mark.parametrize("mode", ["L", "P", "RGB", "RGBA", "CMYK"])
+@pytest.mark.parametrize("back_color", [(255, 255, 255), (255, 255, 255, 0)])
+def test_image_color_mask_modes(mode, back_color):
+    source = Image.new("RGB", (2, 2), (20, 40, 60)).convert(mode)
+    original = source.tobytes()
+    mask = colormasks.ImageColorMask(back_color=back_color, color_mask_image=source)
+    qr = qrcode.QRCode(box_size=2)
+    qr.add_data("color modes")
+    img = qr.make_image(image_factory=StyledPilImage, color_mask=mask).get_image()
+    output_mode = "RGBA" if len(back_color) == 4 else "RGB"
+    assert img.getpixel((0, 0)) == back_color
+    assert img.getpixel((8, 8)) == source.convert(output_mode).getpixel((0, 0))
+    assert source.mode == mode
+    assert source.tobytes() == original
+
+
+@pytest.mark.parametrize("mode", ["L", "P"])
+def test_image_color_mask_modes_from_file(mode, tmp_path):
+    source = Image.new("RGB", (2, 2), (20, 40, 60)).convert(mode)
+    path = tmp_path / "mask.png"
+    source.save(path)
+    mask = colormasks.ImageColorMask(color_mask_path=path)
+    qr = qrcode.QRCode(box_size=2)
+    qr.add_data("color modes")
+    img = qr.make_image(image_factory=StyledPilImage, color_mask=mask).get_image()
+    assert img.getpixel((8, 8)) == source.convert("RGB").getpixel((0, 0))
