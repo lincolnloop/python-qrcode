@@ -46,11 +46,11 @@ Change Log
 - The same data may now produce a different looking code than 8.2 did, as mask
   evaluation now includes format info, version info, and the dark module per
   ISO 18004 §7.8.3.1. (Jaimeetxebarria in `#389`_)
-- ``SvgFragmentImage`` output now starts with a plain ``<svg xmlns="...">``
-  element rather than ``<svg:svg xmlns:svg="...">``.
+- SVG output no longer uses the ``svg:`` prefix on any element, so fragments now
+  start with a plain ``<svg xmlns="...">``. The elements of the in-memory tree
+  are no longer namespace-qualified, so search them by plain tag name, such as
+  ``rect``.
 - The ``tag_qname`` attribute was removed from the SVG module drawers.
-- ``from qrcode.image.styles.moduledrawers import *`` no longer imports the PIL
-  drawers. Import them by name from the ``pil`` module.
 - With colours other than black on white, ``SolidFillColorMask`` subclasses
   which override ``get_fg_pixel`` no longer have it called.
 - Embedded images now keep their aspect ratio instead of being stretched to a

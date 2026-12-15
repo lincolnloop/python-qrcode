@@ -11,6 +11,19 @@ import warnings
 
 from qrcode.constants import PIL_AVAILABLE
 
+# So that "import *" still gets the PIL drawers, when PIL is installed.
+__all__: list[str] = []
+if PIL_AVAILABLE:
+    __all__ += [
+        "CircleModuleDrawer",
+        "GappedCircleModuleDrawer",
+        "GappedSquareModuleDrawer",
+        "HorizontalBarsDrawer",
+        "RoundedModuleDrawer",
+        "SquareModuleDrawer",
+        "VerticalBarsDrawer",
+    ]
+
 
 def __getattr__(name):
     """Lazy import with deprecation warning for PIL drawers."""
