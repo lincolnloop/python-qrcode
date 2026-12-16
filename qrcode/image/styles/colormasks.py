@@ -69,6 +69,9 @@ class QRColorMask:
 
     # interpolate a color between two colorrs
     def interp_color(self, col1, col2, norm):
+        # An RGB color mixed into an RGBA one is opaque.
+        if len(col2) < len(col1):
+            col2 = (*col2, 255)
         return tuple(self.interp_num(col1[i], col2[i], norm) for i in range(len(col1)))
 
     # find the interpolation coefficient between two numbers
