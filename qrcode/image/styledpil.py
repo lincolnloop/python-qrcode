@@ -91,14 +91,21 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
             raise ValueError(msg)
 
         def rgb(color):
+            if isinstance(color, int):
+                # Read a number the way Pillow (and so PilImage) does.
+                return Image.new("RGB", (1, 1), color).getpixel((0, 0))
             if not isinstance(color, str):
                 return tuple(color)
             if color.lower() == "transparent":
                 return (255, 255, 255, 0)
             return ImageColor.getrgb(color)
 
-        front = rgb(kwargs.get("fill_color", "black"))
-        back = rgb(kwargs.get("back_color", "white"))
+        def color(name, default):
+            value = kwargs.get(name)
+            return rgb(default if value is None else value)
+
+        front = color("fill_color", "black")
+        back = color("back_color", "white")
         # A translucent fill needs an image with an alpha channel.
         if len(front) == 4 and len(back) == 3:
             back = (*back, 255)

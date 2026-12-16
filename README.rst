@@ -75,9 +75,11 @@ the QR Code (the smallest, version 1, is a 21x21 matrix).
 Set to ``None`` and use the ``fit`` parameter when making the code to determine
 this automatically.
 
-``fill_color`` and ``back_color`` can change the background and the painting
-color of the QR, when using the default image factory. Both parameters accept
-RGB color tuples.
+``fill_color`` and ``back_color`` change the color of the modules and of the
+background, with the Pillow factories (``PilImage``, the default when Pillow is
+installed, and ``StyledPilImage``). Both accept color names, hex strings and RGB
+tuples, and ``back_color`` may be ``"transparent"``. The pure Python PNG factory
+ignores them, and the SVG factories do not accept them (see SVG_ below).
 
 .. code:: python
 
@@ -98,7 +100,8 @@ package:
     About 30% or less errors can be corrected.
 
 The ``box_size`` parameter controls how many pixels each "box" of the QR code
-is.
+is. For SVG images it sets the units of the ``viewBox`` rather than the size on
+screen.
 
 The ``border`` parameter controls how many boxes thick the border should be
 (the default is 4, which is the minimum according to the specs).
@@ -166,6 +169,30 @@ background of the SVG with white::
 
     qrcode.image.svg.SvgFillImage
     qrcode.image.svg.SvgPathFillImage
+
+SVG images have no fixed size, so they scale to fill the space they are shown
+in. To give one a size, set ``width`` and ``height`` on the root element:
+
+.. code:: python
+
+    import qrcode
+    from qrcode.image.svg import SvgPathImage
+
+    qr = qrcode.QRCode(image_factory=SvgPathImage)
+    qr.add_data('Some data here')
+    img = qr.make_image(attrib={'width': '29mm', 'height': '29mm'})
+
+To color an SVG, subclass a factory:
+
+.. code:: python
+
+    from qrcode.image.svg import SvgPathImage
+
+    class ColoredSvg(SvgPathImage):
+        QR_PATH_STYLE = {**SvgPathImage.QR_PATH_STYLE, 'fill': 'darkblue'}
+        background = 'ivory'
+
+    img = qrcode.make('Some data here', image_factory=ColoredSvg)
 
 With the SVG factories, additional keyword arguments to ``QRCode.make_image()``
 set attributes on the root element of the SVG. Their values must be strings and
@@ -236,7 +263,8 @@ circles by reducing this less than the default of ``Decimal(1)``.
 
 
 The ``StyledPilImage`` additionally accepts an optional ``color_mask``
-parameter to change the colors of the QR Code, and an optional
+parameter to change the colors of the QR Code (or ``fill_color`` and
+``back_color`` for plain colors, but not both), and an optional
 ``embedded_image_path`` to embed an image in the center of the code.
 Rectangular images keep their proportions, with the longest side sized by
 ``embedded_image_ratio``.

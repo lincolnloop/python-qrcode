@@ -242,6 +242,29 @@ def test_styled_image_rejects_colors_with_a_color_mask():
         )
 
 
+@pytest.mark.parametrize(
+    ("kwargs", "pil_equivalent"),
+    [
+        ({"fill_color": 255}, {"fill_color": "red"}),
+        (
+            {"fill_color": 0, "back_color": 0x00FF00},
+            {"fill_color": "black", "back_color": "lime"},
+        ),
+        ({"fill_color": None}, {}),
+        ({"back_color": None}, {}),
+    ],
+)
+def test_styled_image_takes_number_and_none_colors(kwargs, pil_equivalent):
+    """Numbers mean what they do to PilImage; ``None`` means the default."""
+    from qrcode.image.styledpil import StyledPilImage
+
+    qr = qrcode.QRCode()
+    qr.add_data(UNICODE_TEXT)
+    img = qr.make_image(image_factory=StyledPilImage, **kwargs)
+    expected = qr.make_image(image_factory=StyledPilImage, **pil_equivalent)
+    assert img.tobytes() == expected.tobytes()
+
+
 def test_low_error_correction_warning_points_at_the_caller():
     qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_L)
     qr.add_data(UNICODE_TEXT)
