@@ -37,8 +37,8 @@ Removed in v9.0:
 Change Log
 ==========
 
-8.3.1 (unreleased)
-------------------
+8.3.1 (17 December 2026)
+------------------------
 
 - Fix changing ``mask_pattern`` after ``make()`` keeping the old code. (starkbbk
   in `#450`_)

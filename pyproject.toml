@@ -4,7 +4,7 @@ build-backend = "poetry.core.masonry.api"
 
 [project]
 name = "qrcode"
-version = "8.3.1.dev0"
+version = "8.3.1"
 description = "QR Code image generator"
 authors = [
   { name = "Lincoln Loop", email = "info@lincolnloop.com" },
