@@ -81,6 +81,9 @@ Change Log
 - The tests are no longer installed with the package. They are still included
   in the source distribution.
 
+- ``qr --factory-drawer`` with ``--output`` is now an error when the factory has
+  no drawers, as it already was without ``--output``. (`#449`_)
+
 
 **Deprecated:**
 
@@ -94,14 +97,16 @@ Change Log
   ``ERROR_CORRECT_H`` now gives a warning instead of raising ``ValueError``, as
   such codes are often still readable. (maribedran in `#418`_)
 
-**Fixed:**
 
-- Gradient color masks crashing with a transparent background.
-- Changing ``mask_pattern`` after ``make()`` keeping the old code. (starkbbk in
-  `#450`_)
-- ``qr`` ignoring ``--factory-drawer`` when writing to a file with ``--output``.
-  As without ``--output``, asking for a drawer from a factory which has none is
-  now an error. (aevumworks in `#449`_)
+
+8.3.1 (17 December 2026)
+------------------------
+
+- Fix changing ``mask_pattern`` after ``make()`` keeping the old code. (starkbbk
+  in `#450`_)
+- Fix ``qr`` ignoring ``--factory-drawer`` when writing to a file with
+  ``--output``. (aevumworks in `#449`_)
+- Fix gradient color masks crashing with a transparent background.
 
 
 8.3 (16 December 2026)
