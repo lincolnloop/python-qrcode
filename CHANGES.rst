@@ -2,14 +2,31 @@
 Changes
 =======
 
-Deprecation Warnings
-====================
+Change Log
+==========
 
-Removed in v9.0:
+9.0 (unreleased)
 ----------------
 
-- Importing a PIL drawer from ``qrcode.image.styles.moduledrawers`` has been deprecated.
-  Update your code to import directly from the ``pil`` module instead:
+**Backwards incompatible changes:**
+
+- ``StyledPilImage`` now uses ``fill_color`` and ``back_color``, which it
+  previously ignored. Passing either along with ``color_mask`` raises a
+  ``ValueError``.
+
+- Dropped support for Python 3.10, which is end-of-life. Python 3.11 or later is
+  now required.
+
+- The ``pil`` and ``all`` extras now require Pillow 13.0.0 or later, as earlier
+  versions have known security vulnerabilities.
+
+- The ``width`` and ``height`` attributes were removed from the ``<svg>`` tag.
+  Instead, the ``viewBox`` attribute is now used for defining the dimensions.
+  Additionally, all SVG elements now utilize pixel units rather than millimeters,
+  which may cause rendering differences in browsers.
+
+- Importing a PIL drawer from ``qrcode.image.styles.moduledrawers`` is no longer
+  supported. Update your code to import directly from the ``pil`` module instead:
 
   .. code-block:: python
 
@@ -17,7 +34,7 @@ Removed in v9.0:
      from qrcode.image.styles.moduledrawers.pil import SquareModuleDrawer  # New
 
 - Calling ``QRCode.make_image`` or ``StyledPilImage`` with the arguments ``embeded_image``
-  or ``embeded_image_path`` have been deprecated due to typographical errors. Update
+  or ``embeded_image_path`` has been removed, as these were typographical errors. Update
   your code to use the correct arguments ``embedded_image`` and ``embedded_image_path``:
 
   .. code-block:: python
@@ -28,20 +45,6 @@ Removed in v9.0:
 
      StyledPilImage(embeded_image=..., embeded_image_path=...)  # Old
      StyledPilImage(embedded_image=..., embedded_image_path=...)  # New
-
-- The ``width`` and ``height`` attributes will be removed from the ``<svg>`` tag.
-  Instead, the ``viewBox`` attribute is now used for defining the dimensions.
-  Additionally, all SVG elements now utilize pixel units rather than millimeters,
-  which may cause rendering differences in browsers.
-
-Change Log
-==========
-
-9.0 (unreleased)
-----------------
-
-- Nothing changed yet.
-
 
 8.3 (16 December 2026)
 ----------------------

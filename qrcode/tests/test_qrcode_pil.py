@@ -1,5 +1,4 @@
 import io
-import warnings
 
 import pytest
 
@@ -209,17 +208,29 @@ def test_image_color_mask_modes_from_file(mode, tmp_path):
     assert img.getpixel((8, 8)) == source.convert("RGB").getpixel((0, 0))
 
 
-@pytest.mark.parametrize("kwargs", [{"fill_color": "red"}, {"back_color": "blue"}])
-def test_styled_image_warns_that_colors_are_ignored(kwargs):
+@pytest.mark.parametrize(
+    ("kwargs", "expected"),
+    [
+        ({"fill_color": "red"}, {(255, 0, 0), (255, 255, 255)}),
+        ({"back_color": "Blue"}, {(0, 0, 0), (0, 0, 255)}),
+        ({"fill_color": (255, 255, 255), "back_color": "black"}, {WHITE, BLACK}),
+        ({"back_color": "transparent"}, {(0, 0, 0, 255), (255, 255, 255, 0)}),
+        ({"fill_color": "#ff000080"}, {(255, 0, 0, 128), (255, 255, 255, 255)}),
+    ],
+)
+def test_styled_image_uses_fill_and_back_color(kwargs, expected):
     qr = qrcode.QRCode()
     qr.add_data("x")
-    with pytest.warns(UserWarning, match="color_mask"):
-        qr.make_image(image_factory=StyledPilImage, **kwargs)
+    img = qr.make_image(image_factory=StyledPilImage, **kwargs).get_image()
+    assert {color for _, color in img.getcolors(1000)} == expected
 
 
-def test_styled_image_without_colors_does_not_warn():
+def test_styled_image_rejects_colors_with_a_color_mask():
     qr = qrcode.QRCode()
     qr.add_data("x")
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        qr.make_image(image_factory=StyledPilImage)
+    with pytest.raises(ValueError, match="color_mask"):
+        qr.make_image(
+            image_factory=StyledPilImage,
+            fill_color="red",
+            color_mask=colormasks.SolidFillColorMask(),
+        )

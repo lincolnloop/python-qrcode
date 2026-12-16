@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import warnings
-
-from PIL import Image
+from PIL import Image, ImageColor
 
 import qrcode.image.base
 from qrcode.image.styles.colormasks import QRColorMask, SolidFillColorMask
@@ -45,36 +43,14 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
     default_drawer_class = SquareModuleDrawer
 
     def __init__(self, *args, **kwargs):
-        self.color_mask = kwargs.get("color_mask", SolidFillColorMask())
-
-        if kwargs.get("embeded_image_path") or kwargs.get("embeded_image"):
-            warnings.warn(
-                "The 'embeded_*' parameters are deprecated. Use 'embedded_image_path' "
-                "or 'embedded_image' instead. The 'embeded_*' parameters will be "
-                "removed in v9.0.",
-                category=DeprecationWarning,
-                stacklevel=2,
-            )
-
-        if "fill_color" in kwargs or "back_color" in kwargs:
-            warnings.warn(
-                "StyledPilImage ignores 'fill_color' and 'back_color'. Use "
-                "'color_mask' instead, such as "
-                "SolidFillColorMask(front_color=(255, 0, 0)).",
-                stacklevel=3,
-            )
+        self.color_mask = self._get_color_mask(kwargs)
 
         # allow embeded_ parameters with typos for backwards compatibility
-        embedded_image_path = kwargs.get(
-            "embedded_image_path", kwargs.get("embeded_image_path")
-        )
-        self.embedded_image = kwargs.get("embedded_image", kwargs.get("embeded_image"))
-        self.embedded_image_ratio = kwargs.get(
-            "embedded_image_ratio", kwargs.get("embeded_image_ratio", 0.25)
-        )
+        embedded_image_path = kwargs.get("embedded_image_path")
+        self.embedded_image = kwargs.get("embedded_image")
+        self.embedded_image_ratio = kwargs.get("embedded_image_ratio", 0.25)
         self.embedded_image_resample = kwargs.get(
-            "embedded_image_resample",
-            kwargs.get("embeded_image_resample", Image.Resampling.LANCZOS),
+            "embedded_image_resample", Image.Resampling.LANCZOS
         )
         if not self.embedded_image and embedded_image_path:
             self.embedded_image = Image.open(embedded_image_path)
@@ -91,6 +67,32 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
             self.paint_color = (*inverted, *self.paint_color[3:])
 
         super().__init__(*args, **kwargs)
+
+    @staticmethod
+    def _get_color_mask(kwargs) -> QRColorMask:
+        """
+        Use ``color_mask``, or build a solid one from ``fill_color`` and
+        ``back_color``.
+        """
+        if "fill_color" not in kwargs and "back_color" not in kwargs:
+            return kwargs.get("color_mask", SolidFillColorMask())
+        if "color_mask" in kwargs:
+            msg = "Pass either color_mask or fill_color and back_color, not both."
+            raise ValueError(msg)
+
+        def rgb(color):
+            if not isinstance(color, str):
+                return tuple(color)
+            if color.lower() == "transparent":
+                return (255, 255, 255, 0)
+            return ImageColor.getrgb(color)
+
+        front = rgb(kwargs.get("fill_color", "black"))
+        back = rgb(kwargs.get("back_color", "white"))
+        # A translucent fill needs an image with an alpha channel.
+        if len(front) == 4 and len(back) == 3:
+            back = (*back, 255)
+        return SolidFillColorMask(front_color=front, back_color=back)
 
     def new_image(self, **kwargs):
         mode = (

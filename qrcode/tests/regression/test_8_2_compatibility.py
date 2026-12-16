@@ -148,13 +148,3 @@ def test_subclass_clear_can_use_the_constructor_attributes():
             self.scale = self.box_size * 2
 
     assert Scaled().scale == 20
-
-
-def test_star_import_of_the_pil_drawers():
-    pytest.importorskip("PIL")
-    namespace = {}
-
-    with pytest.warns(DeprecationWarning, match="directly from this module"):
-        exec("from qrcode.image.styles.moduledrawers import *", namespace)  # noqa: S102
-
-    assert "SquareModuleDrawer" in namespace

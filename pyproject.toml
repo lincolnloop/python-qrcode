@@ -18,7 +18,6 @@ classifiers = [
   "Intended Audience :: Developers",
   "Programming Language :: Python",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
@@ -27,16 +26,16 @@ classifiers = [
   "Topic :: Multimedia :: Graphics",
   "Topic :: Software Development :: Libraries :: Python Modules",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   "colorama; sys_platform == 'win32'",
 ]
 
 
 [project.optional-dependencies]
-pil = ["pillow >=9.1.0"]
+pil = ["pillow >=13.0.0"]
 png = ["pypng"]
-all = ["pypng", "pillow >=9.1.0"]
+all = ["pypng", "pillow >=13.0.0"]
 
 [project.urls]
 homepage = "https://github.com/lincolnloop/python-qrcode"
@@ -59,7 +58,7 @@ dev = [
   # Pinned to a minor series, as new releases add rules (lint.select is "ALL").
   "ruff==0.17.*",
   "pypng",
-  "pillow>=9.1.0",
+  "pillow>=13.0.0",
   "docutils>=0.21.2",
   "zest-releaser[recommended]>=9.2.0",
 ]
@@ -102,7 +101,7 @@ exclude_lines = [
 skip_covered = true
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 exclude = ["migrations"]
 lint.select = ["ALL"]
 lint.ignore = [

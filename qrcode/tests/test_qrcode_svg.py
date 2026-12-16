@@ -63,5 +63,5 @@ def test_svg_path_circle_radius_at_half_size():
         image_factory=svg.SvgPathImage,
         module_drawer=SvgPathCircleDrawer(size_ratio=Decimal("0.5")),
     )
-    # A half-width module has a 0.5-unit diameter in the SVG viewBox.
-    assert b"A0.25,0.25 " in img.to_string()
+    # A half-width module is 5px across with a box size of 10, so its radius is 2.5.
+    assert b"A2.5,2.5 " in img.to_string()

@@ -37,7 +37,7 @@ def test_change(mock_file):
         .replace("version", "3.11")
         .replace(
             "date",
-            dt.datetime.now(tz=dt.timezone.utc).strftime("%-d %b %Y"),
+            dt.datetime.now(tz=dt.UTC).strftime("%-d %b %Y"),
         )
     )
     mock_file().write.assert_has_calls(

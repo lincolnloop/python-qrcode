@@ -9,8 +9,8 @@ default:
 # Usage:
 #   just test                                  -> run all test matrices + coverage
 #   just test quick                            -> quick test with current Python (no coverage)
-#   just test [3.10|3.11|...]                  -> run specific python version (all variants)
-#   just test [3.10|...] [pil|png|none]        -> run specific python and variant
+#   just test [3.11|3.12|...]                  -> run specific python version (all variants)
+#   just test [3.11|...] [pil|png|none]        -> run specific python and variant
 test *ARGS='':
 	#!/usr/bin/env bash
 	set -euo pipefail
@@ -48,7 +48,7 @@ _test-matrix:
 	set -e
 	echo "Cleaning old coverage files..."
 	rm -rf .coverage* htmlcov
-	for py in 3.10 3.11 3.12 3.13 3.14; do
+	for py in 3.11 3.12 3.13 3.14; do
 		just _test-env $py pil
 		just _test-env $py png
 		just _test-env $py none
