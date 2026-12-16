@@ -58,7 +58,3 @@ class PyPNGImage(BaseImage):
         border_row = [1] * (self.box_size * (self.width + self.border * 2))
         for _ in range(self.border * self.box_size):
             yield border_row
-
-
-# Keeping this for backwards compatibility.
-PymagingImage = PyPNGImage

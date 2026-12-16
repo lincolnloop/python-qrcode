@@ -54,12 +54,22 @@ Change Log
   underscore and their values must be strings. Your own subclasses of the
   built-in factories are not checked. (`#333`_)
 
+- Removed the ``pymaging`` factory alias of the ``qr`` script and the
+  ``PymagingImage`` class. Use ``png`` or ``PyPNGImage``.
+
+- The tests are no longer installed with the package. They are still included
+  in the source distribution.
+
 
 **Changed:**
 
 - An embedded image with an error correction level below
   ``ERROR_CORRECT_H`` now gives a warning instead of raising ``ValueError``, as
   such codes are often still readable. (maribedran in `#418`_)
+
+**Fixed:**
+
+- Gradient color masks crashing with a transparent background.
 
 
 8.3 (16 December 2026)

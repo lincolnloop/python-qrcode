@@ -104,14 +104,15 @@ The ``border`` parameter controls how many boxes thick the border should be
 (the default is 4, which is the minimum according to the specs).
 
 With the Pillow image factory, ``make_image()`` returns a wrapper around the
-Pillow image. The wrapper's ``width`` counts QR modules before adding the
-border. For pixel dimensions including the border, use the Pillow image's
-``size`` when laying out or pasting the QR code.
+Pillow image. The wrapper's ``width`` is not in pixels: it counts QR modules,
+without the border. For the size of the image in pixels, including the border,
+use ``pixel_size`` when laying out or pasting the QR code.
 
 .. code:: python
 
-    pil_image = img.get_image()
-    width, height = pil_image.size
+    img = qrcode.make("Some data")
+    img.width  # 21 modules
+    img.pixel_size  # 290 pixels, as is img.size[0]
 
 Other image factories
 =====================

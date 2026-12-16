@@ -65,6 +65,9 @@ dev = [
 
 [tool.poetry]
 packages = [{ include = "qrcode" }]
+# Installs don't need the tests, but the sdist keeps them.
+exclude = ["qrcode/tests"]
+include = [{ path = "qrcode/tests", format = "sdist" }]
 readme = ["README.rst", "CHANGES.rst"]
 
 # There is no support for data files yet.

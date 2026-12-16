@@ -6,6 +6,7 @@ from unittest import mock
 import pytest
 
 from qrcode.console_scripts import commas, main
+from qrcode.image import pure
 
 
 def bad_read():
@@ -150,3 +151,10 @@ def test_commas():
     assert commas("AB") == "A or B"
     assert commas("ABC") == "A, B or C"
     assert commas("ABC", joiner="and") == "A, B and C"
+
+
+def test_pymaging_alias_was_removed(tmp_path):
+    with pytest.raises(SystemExit):
+        main(["testtext", "--factory=pymaging", f"--output={tmp_path / 'out'}"])
+
+    assert not hasattr(pure, "PymagingImage")
