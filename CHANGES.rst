@@ -46,6 +46,13 @@ Change Log
      StyledPilImage(embeded_image=..., embeded_image_path=...)  # Old
      StyledPilImage(embedded_image=..., embedded_image_path=...)  # New
 
+**Changed:**
+
+- An embedded image with an error correction level below
+  ``ERROR_CORRECT_H`` now gives a warning instead of raising ``ValueError``, as
+  such codes are often still readable. (maribedran in `#418`_)
+
+
 8.3 (16 December 2026)
 ----------------------
 
@@ -128,6 +135,7 @@ Change Log
 .. _#411: https://github.com/lincolnloop/python-qrcode/pull/411
 .. _#412: https://github.com/lincolnloop/python-qrcode/pull/412
 .. _#330: https://github.com/lincolnloop/python-qrcode/issues/330
+.. _#418: https://github.com/lincolnloop/python-qrcode/pull/418
 .. _#420: https://github.com/lincolnloop/python-qrcode/pull/420
 .. _#421: https://github.com/lincolnloop/python-qrcode/issues/421
 .. _#428: https://github.com/lincolnloop/python-qrcode/issues/428
