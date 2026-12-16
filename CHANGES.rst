@@ -37,8 +37,8 @@ Removed in v9.0:
 Change Log
 ==========
 
-8.3 (unreleased)
-----------------
+8.3 (16 December 2026)
+----------------------
 
 **Upgrade notes:**
 
