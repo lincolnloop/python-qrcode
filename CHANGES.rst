@@ -23,12 +23,12 @@ Change Log
 
 - SVG images no longer have a fixed size. The ``width`` and ``height``
   attributes were removed from the ``<svg>`` tag, leaving the ``viewBox``, so a
-  browser now scales the code to fill the space it is in. For a fixed size, set
-  the attributes yourself:
+  browser now scales the code to fill the space it is in. For a fixed size, pass
+  them yourself:
 
   .. code-block:: python
 
-     qr.make_image(attrib={"width": "29mm", "height": "29mm"})
+     qr.make_image(width="29mm", height="29mm")
 
   To get the same size as 8.3 whatever the data, set it on the finished image:
 
@@ -54,7 +54,8 @@ Change Log
 
 - The misspelled arguments ``embeded_image``, ``embeded_image_path``,
   ``embeded_image_ratio`` and ``embeded_image_resample`` were removed from
-  ``QRCode.make_image`` and ``StyledPilImage``. Use the ``embedded_`` spelling:
+  ``QRCode.make_image`` and ``StyledPilImage``. They raise ``TypeError``, also
+  in subclasses of ``StyledPilImage``. Use the ``embedded_`` spelling:
 
   .. code-block:: python
 
@@ -70,10 +71,9 @@ Change Log
   misspelled names, and for ``embedded_image`` or ``module_drawer`` passed
   without ``image_factory=StyledPilImage``. For SVG factories, other arguments
   still set attributes on the root element, but their names may not contain an
-  underscore and their values must be strings. In particular, ``fill_color`` and
-  ``back_color`` now raise with an SVG factory; they never changed its colors.
-  ``PyPNGImage`` still accepts and ignores them. Your own subclasses of the
-  built-in factories are not checked. (`#333`_)
+  underscore and their values must be strings. ``PyPNGImage`` still accepts and
+  ignores ``fill_color`` and ``back_color``. Your own subclasses of the built-in
+  factories are not checked. (`#333`_)
 
 - Removed the ``pymaging`` factory alias of the ``qr`` script and the
   ``PymagingImage`` class. Use ``qr --factory png`` or ``PyPNGImage``.
@@ -81,6 +81,12 @@ Change Log
 - The tests are no longer installed with the package. They are still included
   in the source distribution.
 
+
+**Deprecated:**
+
+- Passing ``fill_color`` or ``back_color`` to an SVG factory. They never changed
+  its colors, and are now ignored with a ``DeprecationWarning`` rather than added
+  to the ``<svg>`` tag. They will be rejected in 10.0.
 
 **Changed:**
 

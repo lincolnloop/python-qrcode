@@ -54,6 +54,15 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
     )
 
     def __init__(self, *args, **kwargs):
+        # Checked here, unlike other unknown arguments, so that subclasses which
+        # pass the old names don't silently lose their image.
+        misspelled = sorted(name for name in kwargs if name.startswith("embeded_"))
+        if misspelled:
+            msg = (
+                f"{type(self).__name__}: {', '.join(misspelled)} was removed, "
+                "use the embedded_ spelling."
+            )
+            raise TypeError(msg)
         self.color_mask = self._get_color_mask(kwargs)
 
         embedded_image_path = kwargs.get("embedded_image_path")

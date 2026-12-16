@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import decimal
+import warnings
 from decimal import Decimal
 from typing import TYPE_CHECKING, Literal, overload
 
@@ -24,12 +25,37 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
     allowed_kinds = ("SVG",)
     default_drawer_class: type[QRModuleDrawer] = svg_drawers.SvgSquareDrawer
     accepted_options = frozenset({"attrib"})
+    # Stack depth from _drop_color_options() to the caller of make_image().
+    _warning_stacklevel = 4
 
     def __init__(self, *args, **kwargs):
         ET.register_namespace("svg", self._SVG_namespace)
+        self._drop_color_options(kwargs)
+        # make_image() passes the size in modules positionally, so a width
+        # keyword is the SVG attribute.
+        self._svg_width = kwargs.pop("width", None) if args else None
+        if not isinstance(self._svg_width, (str, ET.QName, type(None))):
+            msg = f"{type(self).__name__} got unexpected arguments: width"
+            raise TypeError(msg)
         super().__init__(*args, **kwargs)
         # Save the unit size, for example the default box_size of 10 is '1mm'.
         self.unit_size = self.units(self.box_size)
+
+    def _drop_color_options(self, kwargs):
+        # Like the argument check, leave subclasses to their own arguments.
+        if "accepted_options" not in type(self).__dict__:
+            return
+        names = sorted({"fill_color", "back_color"} & kwargs.keys())
+        if not names:
+            return
+        for name in names:
+            del kwargs[name]
+        warnings.warn(
+            f"SVG factories ignore {', '.join(names)}, which never changed their "
+            "colors. Passing them will be an error in 10.0.",
+            DeprecationWarning,
+            stacklevel=self._warning_stacklevel,
+        )
 
     def _accepts_option(self, name, value):
         # Other arguments set attributes on the root element. No SVG attribute
@@ -90,6 +116,8 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         # A plain default namespace, which the unprefixed children also get and
         # which works when inlined in HTML.
         svg.set("xmlns", self._SVG_namespace)
+        if self._svg_width is not None:
+            svg.set("width", self._svg_width)
         return svg
 
     def _write(self, stream):
@@ -145,6 +173,8 @@ class SvgPathImage(SvgImage):
     }
 
     needs_processing = True
+    # This class has its own __init__, one frame more.
+    _warning_stacklevel = 5
     path: ET.Element | None = None
     default_drawer_class: type[QRModuleDrawer] = svg_drawers.SvgPathSquareDrawer
     drawer_aliases = {

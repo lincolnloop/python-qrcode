@@ -79,7 +79,7 @@ this automatically.
 background, with the Pillow factories (``PilImage``, the default when Pillow is
 installed, and ``StyledPilImage``). Both accept color names, hex strings and RGB
 tuples, and ``back_color`` may be ``"transparent"``. The pure Python PNG factory
-ignores them, and the SVG factories do not accept them (see SVG_ below).
+and SVG factories ignore them (see SVG_ below for coloring an SVG).
 
 .. code:: python
 
@@ -171,7 +171,7 @@ background of the SVG with white::
     qrcode.image.svg.SvgPathFillImage
 
 SVG images have no fixed size, so they scale to fill the space they are shown
-in. To give one a size, set ``width`` and ``height`` on the root element:
+in. To give one a size, pass ``width`` and ``height``:
 
 .. code:: python
 
@@ -180,7 +180,7 @@ in. To give one a size, set ``width`` and ``height`` on the root element:
 
     qr = qrcode.QRCode(image_factory=SvgPathImage)
     qr.add_data('Some data here')
-    img = qr.make_image(attrib={'width': '29mm', 'height': '29mm'})
+    img = qr.make_image(width='29mm', height='29mm')
 
 To color an SVG, subclass a factory:
 

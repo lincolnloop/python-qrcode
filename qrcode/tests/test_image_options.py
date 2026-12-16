@@ -31,7 +31,6 @@ def make_image(image_factory, **kwargs):
     "kwargs",
     [
         {"fil_color": "red"},
-        {"fill_color": "red"},
         {"fit": True},
         {"version_number": "1"},
     ],
@@ -56,6 +55,44 @@ def test_svg_accepts_root_element_attributes(image_factory):
     assert root.get("id") == "code"
     assert root.get("preserveAspectRatio") == "none"
     assert root.get("class") == "some-css-class"
+
+
+@pytest.mark.parametrize("image_factory", SVG_FACTORIES)
+def test_svg_width_and_height_size_the_image(image_factory):
+    img = make_image(image_factory, width="29mm", height="30mm")
+    root = ET.fromstring(img.to_string())
+
+    assert (root.get("width"), root.get("height")) == ("29mm", "30mm")
+    # The number of modules is left alone.
+    assert img.width == 21
+
+
+@pytest.mark.parametrize("image_factory", SVG_FACTORIES)
+def test_svg_width_must_be_a_string(image_factory):
+    with pytest.raises(TypeError, match="unexpected arguments: width"):
+        make_image(image_factory, width=100)
+
+
+@pytest.mark.parametrize("image_factory", SVG_FACTORIES)
+def test_svg_color_arguments_are_deprecated_and_ignored(image_factory):
+    """
+    8.x accepted these, though they never changed any color.
+    """
+    with pytest.warns(DeprecationWarning, match="back_color, fill_color") as record:
+        img = make_image(image_factory, fill_color="red", back_color="blue")
+
+    # Attributed to the caller, so that Python shows it in a script.
+    assert [warning.filename for warning in record] == [__file__]
+    assert img.to_string() == make_image(image_factory).to_string()
+
+
+def test_svg_subclasses_keep_their_color_arguments():
+    class Colored(svg.SvgImage):
+        def new_image(self, fill_color=None, **kwargs):
+            self.color = fill_color
+            return super().new_image(**kwargs)
+
+    assert make_image(Colored, fill_color="red").color == "red"
 
 
 def test_pypng_rejects_unknown_arguments():
@@ -88,13 +125,36 @@ def test_pil_rejects_unknown_arguments(kwargs):
         make_image(PilImage, **kwargs)
 
 
-@pytest.mark.parametrize("name", ["fil_color", "embeded_image_path"])
-def test_styled_pil_rejects_unknown_arguments(name):
+def test_styled_pil_rejects_unknown_arguments():
     pytest.importorskip("PIL", reason="Requires PIL")
     from qrcode.image.styledpil import StyledPilImage
 
-    with pytest.raises(TypeError, match=f"unexpected arguments: {name}"):
-        make_image(StyledPilImage, **{name: "x"})
+    with pytest.raises(TypeError, match="unexpected arguments: fil_color"):
+        make_image(StyledPilImage, fil_color="x")
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "embeded_image",
+        "embeded_image_path",
+        "embeded_image_ratio",
+        "embeded_image_resample",
+    ],
+)
+def test_styled_pil_rejects_the_old_spelling_even_in_subclasses(name):
+    """
+    Otherwise a subclass would silently draw a code without its logo.
+    """
+    pytest.importorskip("PIL", reason="Requires PIL")
+    from qrcode.image.styledpil import StyledPilImage
+
+    class Branded(StyledPilImage):
+        pass
+
+    for factory in (StyledPilImage, Branded):
+        with pytest.raises(TypeError, match=f"{name}.*embedded_"):
+            make_image(factory, **{name: "x"})
 
 
 def test_subclasses_may_take_their_own_arguments():
