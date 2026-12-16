@@ -166,3 +166,11 @@ def test_commas():
     assert commas("AB") == "A or B"
     assert commas("ABC") == "A, B or C"
     assert commas("ABC", joiner="and") == "A, B and C"
+
+
+def test_factory_drawer_without_drawers_still_writes_a_file(tmp_path):
+    """8.x ignored the drawer here, so a patch release must not start failing."""
+    pytest.importorskip("PIL", reason="Requires PIL")
+    out = tmp_path / "test.png"
+    main(["testtext", "--factory-drawer=circle", f"--output={out}"])
+    assert out.stat().st_size

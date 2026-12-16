@@ -37,6 +37,16 @@ Removed in v9.0:
 Change Log
 ==========
 
+8.3.1 (unreleased)
+------------------
+
+- Fix changing ``mask_pattern`` after ``make()`` keeping the old code. (starkbbk
+  in `#450`_)
+- Fix ``qr`` ignoring ``--factory-drawer`` when writing to a file with
+  ``--output``. (aevumworks in `#449`_)
+- Fix gradient color masks crashing with a transparent background.
+
+
 8.3 (16 December 2026)
 ----------------------
 
@@ -124,6 +134,8 @@ Change Log
 .. _#428: https://github.com/lincolnloop/python-qrcode/issues/428
 .. _#430: https://github.com/lincolnloop/python-qrcode/pull/430
 .. _#425: https://github.com/lincolnloop/python-qrcode/pull/425
+.. _#450: https://github.com/lincolnloop/python-qrcode/pull/450
+.. _#449: https://github.com/lincolnloop/python-qrcode/pull/449
 .. _#442: https://github.com/lincolnloop/python-qrcode/pull/442
 .. _#448: https://github.com/lincolnloop/python-qrcode/pull/448
 .. _#429: https://github.com/lincolnloop/python-qrcode/pull/429

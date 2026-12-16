@@ -145,10 +145,10 @@ def main(args=None):
         return
 
     kwargs = {}
-    if opts.factory_drawer:
-        aliases: DrawerAliases | None = getattr(
-            qr.image_factory, "drawer_aliases", None
-        )
+    aliases: DrawerAliases | None = getattr(qr.image_factory, "drawer_aliases", None)
+    # 8.x ignored --factory-drawer with --output, so only apply it there when the
+    # factory has drawers.
+    if opts.factory_drawer and (aliases or not opts.output):
         if not aliases:
             raise_error("The selected factory has no drawer aliases.")
         if opts.factory_drawer not in aliases:
