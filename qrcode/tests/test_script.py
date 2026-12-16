@@ -158,3 +158,19 @@ def test_pymaging_alias_was_removed(tmp_path):
         main(["testtext", "--factory=pymaging", f"--output={tmp_path / 'out'}"])
 
     assert not hasattr(pure, "PymagingImage")
+
+
+    def test_box_size_and_border_options(self):
+        with mock.patch("qrcode.QRCode") as mock_qr:
+            mock_qr.return_value.make_image.return_value = mock.Mock()
+            main(["--box-size=20", "--border=2", "hello"])
+            mock_qr.assert_called_once()
+            _, kwargs = mock_qr.call_args
+            self.assertEqual(kwargs["box_size"], 20)
+            self.assertEqual(kwargs["border"], 2)
+
+    def test_invalid_box_size_or_border_exits(self):
+        with self.assertRaises(SystemExit):
+            main(["--box-size=0", "hello"])
+        with self.assertRaises(SystemExit):
+            main(["--border=-1", "hello"])
