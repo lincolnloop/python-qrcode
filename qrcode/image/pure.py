@@ -13,6 +13,8 @@ class PyPNGImage(BaseImage):
     kind = "PNG"
     allowed_kinds = ("PNG",)
     needs_drawrect = False
+    # Colors are ignored, as it only draws black on white.
+    accepted_options = frozenset({"fill_color", "back_color"})
 
     def new_image(self, **kwargs):
         if not PngWriter:

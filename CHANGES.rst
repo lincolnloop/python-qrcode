@@ -46,6 +46,15 @@ Change Log
      StyledPilImage(embeded_image=..., embeded_image_path=...)  # Old
      StyledPilImage(embedded_image=..., embedded_image_path=...)  # New
 
+- ``make_image()`` now raises ``TypeError`` for arguments the image factory does
+  not take, which used to be silently ignored or to fail when saving. Check for
+  misspelled names, and for ``embedded_image`` or ``module_drawer`` passed
+  without ``image_factory=StyledPilImage``. For SVG factories, other arguments
+  still set attributes on the root element, but their names may not contain an
+  underscore and their values must be strings. Your own subclasses of the
+  built-in factories are not checked. (`#333`_)
+
+
 **Changed:**
 
 - An embedded image with an error correction level below
@@ -135,6 +144,7 @@ Change Log
 .. _#411: https://github.com/lincolnloop/python-qrcode/pull/411
 .. _#412: https://github.com/lincolnloop/python-qrcode/pull/412
 .. _#330: https://github.com/lincolnloop/python-qrcode/issues/330
+.. _#333: https://github.com/lincolnloop/python-qrcode/issues/333
 .. _#418: https://github.com/lincolnloop/python-qrcode/pull/418
 .. _#420: https://github.com/lincolnloop/python-qrcode/pull/420
 .. _#421: https://github.com/lincolnloop/python-qrcode/issues/421

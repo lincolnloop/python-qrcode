@@ -41,11 +41,21 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
     needs_processing = True
     color_mask: QRColorMask
     default_drawer_class = SquareModuleDrawer
+    accepted_options = frozenset(
+        {
+            "color_mask",
+            "fill_color",
+            "back_color",
+            "embedded_image",
+            "embedded_image_path",
+            "embedded_image_ratio",
+            "embedded_image_resample",
+        }
+    )
 
     def __init__(self, *args, **kwargs):
         self.color_mask = self._get_color_mask(kwargs)
 
-        # allow embeded_ parameters with typos for backwards compatibility
         embedded_image_path = kwargs.get("embedded_image_path")
         self.embedded_image = kwargs.get("embedded_image")
         self.embedded_image_ratio = kwargs.get("embedded_image_ratio", 0.25)

@@ -157,29 +157,29 @@ def test_embedded_image_and_error_correction(tmp_path):
     )
 
     with pytest.warns(match=message):
-        qr.make_image(embedded_image_path=tmpfile)
+        qr.make_image(image_factory=StyledPilImage, embedded_image_path=tmpfile)
     with pytest.warns(match=message):
-        qr.make_image(embedded_image=embedded_img)
+        qr.make_image(image_factory=StyledPilImage, embedded_image=embedded_img)
 
     qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_M)
     qr.add_data(UNICODE_TEXT)
     with pytest.warns(match=message):
-        qr.make_image(embedded_image_path=tmpfile)
+        qr.make_image(image_factory=StyledPilImage, embedded_image_path=tmpfile)
     with pytest.warns(match=message):
-        qr.make_image(embedded_image=embedded_img)
+        qr.make_image(image_factory=StyledPilImage, embedded_image=embedded_img)
 
     qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_Q)
     qr.add_data(UNICODE_TEXT)
     with pytest.warns(match=message):
-        qr.make_image(embedded_image_path=tmpfile)
+        qr.make_image(image_factory=StyledPilImage, embedded_image_path=tmpfile)
     with pytest.warns(match=message):
-        qr.make_image(embedded_image=embedded_img)
+        qr.make_image(image_factory=StyledPilImage, embedded_image=embedded_img)
 
     # The only accepted correction level when an embedded image is provided
     qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_H)
     qr.add_data(UNICODE_TEXT)
-    qr.make_image(embedded_image_path=tmpfile)
-    qr.make_image(embedded_image=embedded_img)
+    qr.make_image(image_factory=StyledPilImage, embedded_image_path=tmpfile)
+    qr.make_image(image_factory=StyledPilImage, embedded_image=embedded_img)
 
 
 def test_shortcut():
@@ -247,6 +247,9 @@ def test_low_error_correction_warning_points_at_the_caller():
     qr.add_data(UNICODE_TEXT)
 
     with pytest.warns(UserWarning, match="Low error correction") as warned:
-        qr.make_image(embedded_image=Image.new("RGB", (10, 10), color="red"))
+        qr.make_image(
+            image_factory=StyledPilImage,
+            embedded_image=Image.new("RGB", (10, 10), color="red"),
+        )
 
     assert warned[0].filename == __file__

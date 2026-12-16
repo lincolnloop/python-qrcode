@@ -9,6 +9,7 @@ class PilImage(qrcode.image.base.BaseImage):
     """
 
     kind = "PNG"
+    accepted_options = frozenset({"fill_color", "back_color"})
 
     def new_image(self, **kwargs):
         if not Image:

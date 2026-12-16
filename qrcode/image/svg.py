@@ -23,12 +23,20 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
     kind = "SVG"
     allowed_kinds = ("SVG",)
     default_drawer_class: type[QRModuleDrawer] = svg_drawers.SvgSquareDrawer
+    accepted_options = frozenset({"attrib"})
 
     def __init__(self, *args, **kwargs):
         ET.register_namespace("svg", self._SVG_namespace)
         super().__init__(*args, **kwargs)
         # Save the unit size, for example the default box_size of 10 is '1mm'.
         self.unit_size = self.units(self.box_size)
+
+    def _accepts_option(self, name, value):
+        # Other arguments set attributes on the root element. No SVG attribute
+        # has an underscore in its name, and their values are strings.
+        return name in self.accepted_options or (
+            "_" not in name and isinstance(value, (str, ET.QName))
+        )
 
     @overload
     def units(self, pixels: int | Decimal, text: Literal[False]) -> Decimal: ...
@@ -95,6 +103,7 @@ class SvgImage(SvgFragmentImage):
     Creates a QR-code image as a standalone SVG document.
     """
 
+    accepted_options = frozenset({"attrib"})
     background: str | None = None
     drawer_aliases: qrcode.image.base.DrawerAliases = {
         "circle": (svg_drawers.SvgCircleDrawer, {}),
@@ -127,6 +136,7 @@ class SvgPathImage(SvgImage):
     between individual QR points).
     """
 
+    accepted_options = frozenset({"attrib"})
     QR_PATH_STYLE = {
         "fill": "#000000",
         "fill-opacity": "1",
@@ -177,6 +187,7 @@ class SvgFillImage(SvgImage):
     """
 
     background = "white"
+    accepted_options = frozenset({"attrib"})
 
 
 class SvgPathFillImage(SvgPathImage):
@@ -185,3 +196,4 @@ class SvgPathFillImage(SvgPathImage):
     """
 
     background = "white"
+    accepted_options = frozenset({"attrib"})

@@ -166,9 +166,10 @@ background of the SVG with white::
     qrcode.image.svg.SvgFillImage
     qrcode.image.svg.SvgPathFillImage
 
-The ``QRCode.make_image()`` method forwards additional keyword arguments to the
-underlying ElementTree XML library. This helps to fine tune the root element of
-the resulting SVG:
+With the SVG factories, additional keyword arguments to ``QRCode.make_image()``
+set attributes on the root element of the SVG. Their values must be strings and
+their names may not contain an underscore. Use ``attrib`` for names which are not
+valid in Python:
 
 .. code:: python
 

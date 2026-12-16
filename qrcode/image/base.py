@@ -22,6 +22,9 @@ class BaseImage:
     needs_context = False
     needs_processing = False
     needs_drawrect = True
+    # The make_image() arguments this factory takes. Only enforced for the class
+    # which declares them, so that subclasses can take their own.
+    accepted_options: frozenset[str] | None = None
 
     def __init__(self, border, width, box_size, *args, **kwargs):
         self.border = border
@@ -29,8 +32,27 @@ class BaseImage:
         self.box_size = box_size
         self.pixel_size = (self.width + self.border * 2) * self.box_size
         self.modules = kwargs.pop("qrcode_modules")
+        self._check_options(kwargs)
         self._img = self.new_image(**kwargs)
         self.init_new_image()
+
+    def _check_options(self, options: dict[str, Any]) -> None:
+        if "accepted_options" not in type(self).__dict__:
+            return
+        unexpected = sorted(
+            name
+            for name, value in options.items()
+            if not self._accepts_option(name, value)
+        )
+        if unexpected:
+            msg = (
+                f"{type(self).__name__} got unexpected arguments: "
+                f"{', '.join(unexpected)}"
+            )
+            raise TypeError(msg)
+
+    def _accepts_option(self, name: str, value: Any) -> bool:
+        return name in self.accepted_options
 
     @abc.abstractmethod
     def drawrect(self, row, col):
