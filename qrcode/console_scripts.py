@@ -82,6 +82,19 @@ def main(args=None):
         "M (15%, default), Q (25%), and H (30%).",
     )
     parser.add_option(
+        "--box-size",
+        type=int,
+        default=10,
+        help="The size of each box in pixels, or in SVG units (default: 10).",
+    )
+    parser.add_option(
+        "--border",
+        type=int,
+        default=4,
+        help="The border thickness in boxes (default: 4, the minimum in the "
+        "specification).",
+    )
+    parser.add_option(
         "--mask-pattern",
         type=int,
         help="The mask pattern (0-7) to use. By default the pattern that "
@@ -109,6 +122,8 @@ def main(args=None):
 
     try:
         qr = qrcode.QRCode(
+            box_size=opts.box_size,
+            border=opts.border,
             error_correction=error_correction[opts.error_correction],
             mask_pattern=opts.mask_pattern,
             image_factory=image_factory,

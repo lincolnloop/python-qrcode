@@ -85,6 +85,11 @@ Change Log
   no drawers, as it already was without ``--output``. (`#449`_)
 
 
+**Added:**
+
+- ``--box-size`` and ``--border`` options of the ``qr`` command. (ashishdhillon
+  in `#451`_, closes `#114`_)
+
 **Deprecated:**
 
 - Passing ``fill_color`` or ``back_color`` to an SVG factory. They never changed
@@ -199,6 +204,8 @@ Change Log
 .. _#430: https://github.com/lincolnloop/python-qrcode/pull/430
 .. _#425: https://github.com/lincolnloop/python-qrcode/pull/425
 .. _#442: https://github.com/lincolnloop/python-qrcode/pull/442
+.. _#451: https://github.com/lincolnloop/python-qrcode/pull/451
+.. _#114: https://github.com/lincolnloop/python-qrcode/issues/114
 .. _#450: https://github.com/lincolnloop/python-qrcode/pull/450
 .. _#449: https://github.com/lincolnloop/python-qrcode/pull/449
 .. _#448: https://github.com/lincolnloop/python-qrcode/pull/448

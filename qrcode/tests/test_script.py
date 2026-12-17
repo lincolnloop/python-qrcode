@@ -1,3 +1,4 @@
+import io
 import os
 import subprocess
 import sys
@@ -5,6 +6,8 @@ from unittest import mock
 
 import pytest
 
+import qrcode
+from qrcode.compat.etree import ET
 from qrcode.console_scripts import commas, main
 from qrcode.image import pure
 
@@ -174,3 +177,62 @@ def test_pymaging_alias_was_removed(tmp_path):
         main(["testtext", "--factory=pymaging", f"--output={tmp_path / 'out'}"])
 
     assert not hasattr(pure, "PymagingImage")
+
+
+def modules_with_border(border, box_size):
+    qr = qrcode.QRCode()
+    qr.add_data("testtext")
+    qr.make()
+    return (qr.modules_count + border * 2) * box_size
+
+
+@pytest.mark.parametrize(
+    ("args", "box_size", "border"),
+    [
+        (["--box-size=5"], 5, 4),
+        (["--border=1"], 10, 1),
+        (["--box-size=3", "--border=0"], 3, 0),
+    ],
+)
+def test_box_size_and_border_size_the_image(tmp_path, args, box_size, border):
+    pil_image = pytest.importorskip("PIL.Image", reason="Requires PIL")
+    out = tmp_path / "test.png"
+
+    main(["testtext", *args, f"--output={out}"])
+
+    expected = modules_with_border(border, box_size)
+    with pil_image.open(out) as img:
+        assert img.size == (expected, expected)
+
+
+def test_box_size_and_border_size_the_svg(capfdbinary):
+    main(["testtext", "--factory=svg", "--box-size=5", "--border=1"])
+
+    root = ET.fromstring(capfdbinary.readouterr().out)
+    size = modules_with_border(1, 5)
+    assert root.get("viewBox") == f"0 0 {size} {size}"
+
+
+def test_border_applies_to_ascii_output(capsys):
+    main(["testtext", "--ascii", "--border=0"])
+
+    qr = qrcode.QRCode(border=0)
+    qr.add_data("testtext")
+    expected = io.StringIO()
+    qr.print_ascii(out=expected)
+    assert capsys.readouterr().out == expected.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("option", "message"),
+    [
+        ("--box-size=0", "Invalid box size"),
+        ("--box-size=-3", "Invalid box size"),
+        ("--border=-1", "Invalid border"),
+    ],
+)
+def test_invalid_box_size_or_border_is_an_error(capsys, option, message):
+    with pytest.raises(SystemExit):
+        main(["testtext", option])
+
+    assert message in capsys.readouterr().err
