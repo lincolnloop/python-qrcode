@@ -81,6 +81,9 @@ Change Log
 - The tests are no longer installed with the package. They are still included
   in the source distribution.
 
+- ``qr --factory-drawer`` with ``--output`` is now an error when the factory has
+  no drawers, as it already was without ``--output``. (`#449`_)
+
 
 **Deprecated:**
 
@@ -94,9 +97,16 @@ Change Log
   ``ERROR_CORRECT_H`` now gives a warning instead of raising ``ValueError``, as
   such codes are often still readable. (maribedran in `#418`_)
 
-**Fixed:**
 
-- Gradient color masks crashing with a transparent background.
+
+8.3.1 (17 December 2026)
+------------------------
+
+- Fix changing ``mask_pattern`` after ``make()`` keeping the old code. (starkbbk
+  in `#450`_)
+- Fix ``qr`` ignoring ``--factory-drawer`` when writing to a file with
+  ``--output``. (aevumworks in `#449`_)
+- Fix gradient color masks crashing with a transparent background.
 
 
 8.3 (16 December 2026)
@@ -189,6 +199,8 @@ Change Log
 .. _#430: https://github.com/lincolnloop/python-qrcode/pull/430
 .. _#425: https://github.com/lincolnloop/python-qrcode/pull/425
 .. _#442: https://github.com/lincolnloop/python-qrcode/pull/442
+.. _#450: https://github.com/lincolnloop/python-qrcode/pull/450
+.. _#449: https://github.com/lincolnloop/python-qrcode/pull/449
 .. _#448: https://github.com/lincolnloop/python-qrcode/pull/448
 .. _#429: https://github.com/lincolnloop/python-qrcode/pull/429
 .. _#447: https://github.com/lincolnloop/python-qrcode/pull/447

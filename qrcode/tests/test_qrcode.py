@@ -174,6 +174,18 @@ def test_mask_pattern_setter():
         qr.mask_pattern = 8
 
 
+@pytest.mark.parametrize("pattern", [0, None])
+def test_change_mask_pattern_after_make(pattern):
+    qr = qrcode.QRCode(mask_pattern=1)
+    qr.add_data("hello")
+    qr.make()
+    qr.mask_pattern = pattern
+
+    expected = qrcode.QRCode(mask_pattern=pattern)
+    expected.add_data("hello")
+    assert qr.get_matrix() == expected.get_matrix()
+
+
 def test_qrcode_bad_factory():
     with pytest.raises(TypeError):
         qrcode.QRCode(image_factory="not_BaseImage")

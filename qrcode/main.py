@@ -69,6 +69,7 @@ GenericImageLocal = TypeVar("GenericImageLocal", bound=BaseImage)
 class QRCode(Generic[GenericImage]):
     modules: ModulesType
     _version: int | None = None
+    _mask_pattern: int | None = None
     # The version asked for by the caller, rather than one fitted to the data.
     _requested_version: int | None = None
 
@@ -122,6 +123,8 @@ class QRCode(Generic[GenericImage]):
     @mask_pattern.setter
     def mask_pattern(self, pattern):
         _check_mask_pattern(pattern)
+        if pattern != self._mask_pattern:
+            self.data_cache = None
         self._mask_pattern = pattern
 
     def clear(self):

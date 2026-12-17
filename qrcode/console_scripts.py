@@ -150,36 +150,37 @@ def main(args=None):
     except qrcode.exceptions.DataOverflowError as e:
         raise_error(str(e))
 
-    if opts.output:
-        if opts.ascii and image_factory is None:
+    if image_factory is None and (
+        opts.ascii or (not opts.output and os.isatty(sys.stdout.fileno()))
+    ):
+        if opts.output:
             with Path(opts.output).open("w", encoding="utf-8") as out:
                 qr.print_ascii(out=out, tty=False)
         else:
-            img = qr.make_image()
-            with Path(opts.output).open("wb") as out:
-                img.save(out)
-    else:
-        if image_factory is None and (os.isatty(sys.stdout.fileno()) or opts.ascii):
             _ensure_stdout_can_print_blocks()
             qr.print_ascii(tty=not opts.ascii)
-            return
+        return
 
-        kwargs = {}
+    kwargs = {}
+    if opts.factory_drawer:
         aliases: DrawerAliases | None = getattr(
             qr.image_factory, "drawer_aliases", None
         )
-        if opts.factory_drawer:
-            if not aliases:
-                raise_error("The selected factory has no drawer aliases.")
-            if opts.factory_drawer not in aliases:
-                raise_error(
-                    f"{opts.factory_drawer} factory drawer not found."
-                    f" Expected {commas(aliases)}"
-                )
-            drawer_cls, drawer_kwargs = aliases[opts.factory_drawer]
-            kwargs["module_drawer"] = drawer_cls(**drawer_kwargs)
-        img = qr.make_image(**kwargs)
+        if not aliases:
+            raise_error("The selected factory has no drawer aliases.")
+        if opts.factory_drawer not in aliases:
+            raise_error(
+                f"{opts.factory_drawer} factory drawer not found."
+                f" Expected {commas(aliases)}"
+            )
+        drawer_cls, drawer_kwargs = aliases[opts.factory_drawer]
+        kwargs["module_drawer"] = drawer_cls(**drawer_kwargs)
+    img = qr.make_image(**kwargs)
 
+    if opts.output:
+        with Path(opts.output).open("wb") as out:
+            img.save(out)
+    else:
         sys.stdout.flush()
         img.save(sys.stdout.buffer)
 
