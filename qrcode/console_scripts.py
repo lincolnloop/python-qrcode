@@ -85,7 +85,8 @@ def main(args=None):
         "--box-size",
         type=int,
         default=10,
-        help="The size of each box in pixels, or in SVG units (default: 10).",
+        help="The size of each box in pixels, or in SVG units (default: 10). "
+        "Ignored for terminal output.",
     )
     parser.add_option(
         "--border",
