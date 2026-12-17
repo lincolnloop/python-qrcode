@@ -3,7 +3,7 @@
 .SH NAME
 qr \- script to create QR codes at the command line
 .SH SYNOPSIS
-qr [\-\-help] [\-\-factory=FACTORY] [\-\-optimize=OPTIMIZE] [\-\-error\-correction=LEVEL] [\-\-mask\-pattern=PATTERN] [data]
+qr [\-\-help] [\-\-factory=FACTORY] [\-\-optimize=OPTIMIZE] [\-\-error\-correction=LEVEL] [\-\-box\-size=SIZE] [\-\-border=BOXES] [\-\-mask\-pattern=PATTERN] [data]
 .SH DESCRIPTION
 This script uses the python qrcode module. It can take data from stdin or from the commandline and generate a QR code.
 Normally it will output the QR code as ascii art to the terminal. If the output is piped to a file, it will output the image (default type of PNG).
@@ -37,6 +37,21 @@ method. Use 0 to turn off chunk optimization.
 .RS 4
 The error correction level to use. Choices are L (7%),
 M (15%, default), Q (25%), and H (30%).
+.RE
+
+.PP
+\fB\ \-\-box\-size=SIZE\fR
+.RS 4
+The size of each box in pixels, or in SVG units (default: 10).
+SVG images scale to the space they are shown in, so this does not
+change their size on screen.
+.RE
+
+.PP
+\fB\ \-\-border=BOXES\fR
+.RS 4
+The border thickness in boxes (default: 4, the minimum in the
+specification).
 .RE
 
 .PP

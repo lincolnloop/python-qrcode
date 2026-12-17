@@ -42,6 +42,11 @@ From the command line, use the installed ``qr`` script::
 
     qr "Some text" > test.png
 
+Use ``--box-size`` and ``--border`` to change the size of the image, which is
+``(modules + 2 * border) * box_size`` pixels square::
+
+    qr --box-size=20 --border=2 "Some text" > test.png
+
 Or in Python, use the ``make`` shortcut function:
 
 .. code:: python
