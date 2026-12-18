@@ -1,5 +1,6 @@
 import math
 import re
+from functools import cache
 
 from qrcode import LUT, base, exceptions
 from qrcode.base import RSBlock
@@ -453,6 +454,51 @@ class BitBuffer:
         self.length += 1
 
 
+@cache
+def _rs_generator(ec_count: int) -> tuple[list[int], dict[int, int]]:
+    """
+    Return the generator polynomial for this many error correction codewords
+    (less its leading 1), and somewhere to keep its multiples.
+    """
+    if ec_count in LUT.rsPoly_LUT:
+        rsPoly = base.Polynomial(LUT.rsPoly_LUT[ec_count], 0)
+    else:
+        rsPoly = base.Polynomial([1], 0)
+        for i in range(ec_count):
+            rsPoly = rsPoly * base.Polynomial([1, base.gexp(i)], 0)
+    return rsPoly.num[1:], {}
+
+
+def _rs_remainder(data: list[int], ec_count: int) -> list[int]:
+    """
+    Return the error correction codewords for a block of data codewords.
+
+    This is long division by the generator polynomial. The remainder is kept
+    as one integer, a byte per coefficient, so that each step is a shift and
+    an XOR with the generator multiplied by the leading coefficient.
+    """
+    generator, multiples = _rs_generator(ec_count)
+    top = 8 * (ec_count - 1)
+    keep = (1 << top) - 1
+    remainder = 0
+    for codeword in data:
+        factor = codeword ^ (remainder >> top)
+        remainder = (remainder & keep) << 8
+        if factor:
+            multiple = multiples.get(factor)
+            if multiple is None:
+                log = base.glog(factor)
+                multiple = multiples[factor] = int.from_bytes(
+                    bytes(
+                        base.gexp(log + base.glog(coefficient)) if coefficient else 0
+                        for coefficient in generator
+                    ),
+                    "big",
+                )
+            remainder ^= multiple
+    return list(remainder.to_bytes(ec_count, "big"))
+
+
 def create_bytes(buffer: BitBuffer, rs_blocks: list[RSBlock]):
     offset = 0
 
@@ -472,22 +518,7 @@ def create_bytes(buffer: BitBuffer, rs_blocks: list[RSBlock]):
         current_dc = [0xFF & buffer.buffer[i + offset] for i in range(dcCount)]
         offset += dcCount
 
-        # Get error correction polynomial.
-        if ecCount in LUT.rsPoly_LUT:
-            rsPoly = base.Polynomial(LUT.rsPoly_LUT[ecCount], 0)
-        else:
-            rsPoly = base.Polynomial([1], 0)
-            for i in range(ecCount):
-                rsPoly = rsPoly * base.Polynomial([1, base.gexp(i)], 0)
-
-        rawPoly = base.Polynomial(current_dc, len(rsPoly) - 1)
-
-        modPoly = rawPoly % rsPoly
-        current_ec = []
-        mod_offset = len(modPoly) - ecCount
-        for i in range(ecCount):
-            modIndex = i + mod_offset
-            current_ec.append(modPoly[modIndex] if (modIndex >= 0) else 0)
+        current_ec = _rs_remainder(current_dc, ecCount)
 
         dcdata.append(current_dc)
         ecdata.append(current_ec)

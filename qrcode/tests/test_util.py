@@ -1,7 +1,7 @@
 import pytest
 
 import qrcode
-from qrcode import util
+from qrcode import base, util
 
 
 def test_check_wrong_version():
@@ -107,3 +107,18 @@ def test_bit_buffer_put():
 
         assert buffer.buffer == expected.buffer
         assert len(buffer) == len(expected)
+
+
+# 7 is in the generator polynomial lookup table, 3 is not.
+@pytest.mark.parametrize("ec_count", [7, 3])
+def test_rs_remainder(ec_count):
+    generator = base.Polynomial([1], 0)
+    for i in range(ec_count):
+        generator = generator * base.Polynomial([1, base.gexp(i)], 0)
+    for size in range(1, 60):
+        # Some zeros, including leading ones, among the data.
+        data = [(i * size * 37) % 256 * (i % 3 > 0) for i in range(size)]
+        remainder = base.Polynomial(data, ec_count) % generator
+        expected = [0] * (ec_count - len(remainder)) + list(remainder)
+
+        assert util._rs_remainder(data, ec_count) == expected[-ec_count:]
