@@ -69,9 +69,10 @@ def main(args=None):
     parser.add_option(
         "--optimize",
         type=int,
-        help="Optimize the data by looking for chunks "
-        "of at least this many characters that could use a more efficient "
-        "encoding method. Use 0 to turn off chunk optimization.",
+        help="Use 0 to encode the data as a single chunk rather than "
+        "splitting it into the numeric, alphanumeric and byte chunks which make "
+        "the smallest QR code (the default). Other numbers are accepted for "
+        "compatibility and turn optimizing on.",
     )
     parser.add_option(
         "--error-correction",

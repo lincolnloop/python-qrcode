@@ -105,6 +105,15 @@ Change Log
 
 **Changed:**
 
+- Data is now split into numeric, alphanumeric and byte chunks in the way that
+  takes the fewest bits, for the version it ends up in, rather than by looking
+  for runs of at least 20 characters. Many codes come out smaller, and none
+  larger; some come out the same size with different data chunks, and so look
+  different. ``optimize`` (``--optimize`` for the ``qr`` command) still turns
+  this off when ``0``. Any other number turns it on, as it no longer sets a
+  minimum run length, and its default is now ``True``. Pass ``optimize=0`` or
+  your own ``QRData`` chunks to keep a particular encoding.
+
 - An embedded image with an error correction level below
   ``ERROR_CORRECT_H`` now gives a warning instead of raising ``ValueError``, as
   such codes are often still readable. (maribedran in `#418`_)
@@ -119,6 +128,9 @@ Change Log
 - Changing ``error_correction`` after ``make()`` now gives the code for the new
   level, rather than keeping the old level's data and version beside the new
   level's format bits.
+- Optimizing data could make a larger code than not optimizing it, as runs of
+  alphanumeric characters shorter than 20 beside digits were encoded as bytes.
+  ``"A" * 14 + "1" * 20 + "B"`` gave version 3 instead of 2.
 - An ``error_correction`` that isn't one of the ``ERROR_CORRECT_*`` constants
   now raises ``ValueError``. ``-1`` used to hang ``make()``, and other numbers
   gave an ``IndexError``.
