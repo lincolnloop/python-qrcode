@@ -114,6 +114,14 @@ Change Log
   minimum run length, and its default is now ``True``. Pass ``optimize=0`` or
   your own ``QRData`` chunks to keep a particular encoding.
 
+- ``SvgPathImage`` and ``SvgPathFillImage`` output is much smaller, about a
+  seventh of the size for a typical code. The path now draws the outlines of the
+  dark areas rather than a square for each module, in units of one module with a
+  ``transform="scale(...)"`` for the ``box_size``, and is filled with
+  ``fill-rule="evenodd"`` whatever ``QR_PATH_STYLE`` says. The picture is the
+  same, but the markup is not, so update anything which compares the SVG text
+  or reads the path data. Module drawers other than the default
+  ``SvgPathSquareDrawer`` still draw each module.
 - An embedded image with an error correction level below
   ``ERROR_CORRECT_H`` now gives a warning instead of raising ``ValueError``, as
   such codes are often still readable. (maribedran in `#418`_)

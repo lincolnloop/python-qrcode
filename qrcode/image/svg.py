@@ -158,10 +158,76 @@ class SvgImage(SvgFragmentImage):
         ET.ElementTree(self._img).write(stream, encoding="UTF-8", xml_declaration=True)
 
 
+def _outline_path(modules, border: int) -> str:
+    """
+    Return the path data for the dark modules, in units of one module.
+
+    Rather than a square for each module, this draws the outlines of the dark
+    areas (and of the holes in them), which takes the fewest lines. It collects
+    every side of a module which has dark on one side and light on the other,
+    then follows them around, each exactly once, until none are left.
+
+    Where two dark modules touch only at a corner, four of these sides meet and
+    the outline runs straight on, crossing itself. The even-odd fill rule
+    draws that correctly whichever way round each loop goes, since a point is
+    inside the shape when there is an odd number of lines between it and the
+    outside.
+    """
+    size = len(modules)
+    blank = [False] * (size + 2)
+    rows = [blank, *([False, *map(bool, row), False] for row in modules), blank]
+    # The sides, as (x, y, is_vertical) of their left or top end. This order
+    # makes the first one left of any outline the top side of its top left
+    # corner.
+    sides = {}
+    for y in range(size + 1):
+        above, below = rows[y], rows[y + 1]
+        for x in range(size + 1):
+            if above[x + 1] != below[x + 1]:
+                sides[x, y, False] = True
+            if below[x] != below[x + 1]:
+                sides[x, y, True] = True
+
+    path = []
+    # Start each outline relative to the start of the last, where "z" ends.
+    last_x = last_y = -border
+    for start in tuple(sides):
+        if start not in sides:
+            continue
+        x, y, _ = start
+        path.append(f"m{x - last_x} {y - last_y}")
+        last_x, last_y = x, y
+        dx, dy = 1, 0
+        length = 0
+        while True:
+            # Straight on where possible, otherwise turn right or left.
+            for step_x, step_y in ((dx, dy), (-dy, dx), (dy, -dx)):
+                # A step up or to the left takes the side which ends here.
+                side = (x + min(step_x, 0), y + min(step_y, 0), step_x == 0)
+                if sides.pop(side, False):
+                    break
+            else:
+                # Back at the start: "z" draws the last line.
+                path.append("z")
+                break
+            if (step_x, step_y) != (dx, dy):
+                path.append(f"{'h' if dx else 'v'}{length * (dx + dy)}")
+                dx, dy = step_x, step_y
+                length = 0
+            x += dx
+            y += dy
+            length += 1
+    # The first move is from the corner of the image, so it is absolute.
+    return "".join(path).replace("m", "M", 1)
+
+
 class SvgPathImage(SvgImage):
     """
     SVG image builder with one single <path> element (removes white spaces
     between individual QR points).
+
+    Square modules are merged into the outlines of the dark areas, which makes
+    a much smaller file. Other module drawers add a shape for each module.
     """
 
     accepted_options = frozenset({"attrib"})
@@ -192,6 +258,15 @@ class SvgPathImage(SvgImage):
     def __init__(self, *args, **kwargs):
         self._subpaths: list[str] = []
         super().__init__(*args, **kwargs)
+        # Whole squares can be merged, which process() does from the matrix.
+        self._merge_modules = all(
+            type(drawer) is svg_drawers.SvgPathSquareDrawer and drawer.size_ratio == 1
+            for drawer in (self.module_drawer, self.eye_drawer)
+        )
+
+    def drawrect_context(self, row, col, qr):
+        if not self._merge_modules:
+            super().drawrect_context(row, col, qr)
 
     def _svg(self, viewBox=None, **kwargs):
         if viewBox is None:
@@ -200,13 +275,17 @@ class SvgPathImage(SvgImage):
         return super()._svg(viewBox=viewBox, **kwargs)
 
     def process(self):
+        attrib = {"d": "".join(self._subpaths), **self.QR_PATH_STYLE}
+        if self._merge_modules:
+            attrib["d"] = _outline_path(self.modules, self.border)
+            # The outlines cross where modules touch at a corner.
+            attrib["fill-rule"] = "evenodd"
+            # They are in modules, which keeps the numbers short.
+            if self.box_size != 1:
+                attrib["transform"] = f"scale({self.units(self.box_size)})"
         # Store the path just in case someone wants to use it again or in some
         # unique way.
-        self.path = ET.Element(
-            ET.QName("path"),
-            d="".join(self._subpaths),
-            **self.QR_PATH_STYLE,
-        )
+        self.path = ET.Element(ET.QName("path"), attrib)
         self._subpaths = []
         self._img.append(self.path)
 

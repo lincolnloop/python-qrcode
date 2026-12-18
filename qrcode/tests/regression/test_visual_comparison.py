@@ -10,6 +10,7 @@ import qrcode
 from qrcode.compat.etree import ET
 from qrcode.image import pure, svg
 from qrcode.tests.test_qrcode_pure_png import read_png
+from qrcode.tests.test_svg_path import path_matrix
 
 DATA = "HELLO WORLD"
 VERSION = 1
@@ -164,8 +165,7 @@ def test_pypng_render_matches_reference(mask_pattern: int):
 def svg_module_positions(svg_bytes: bytes, unit: Decimal) -> set[tuple[int, int]]:
     """
     Return the (row, col) grid positions of every dark module encoded in an
-    SVG document, whether modules were emitted as <rect> elements or merged
-    into a single <path>. Each must be a square of one module.
+    SVG document as <rect> elements. Each must be a square of one module.
 
     ``unit`` is the width of a module in the document's own units.
     """
@@ -185,15 +185,6 @@ def svg_module_positions(svg_bytes: bytes, unit: Decimal) -> set[tuple[int, int]
             assert number(element.get("width")) == unit
             assert number(element.get("height")) == unit
             positions.append(position(element.get("x"), element.get("y")))
-        elif tag == "path" and element.get("d"):
-            data = element.get("d")
-            square = r"M([\d.]+),([\d.]+)H([\d.]+)V([\d.]+)H([\d.]+)z"
-            assert re.sub(square, "", data) == ""
-            for x0, y0, x1, y1, x2 in re.findall(square, data):
-                assert number(x1) - number(x0) == unit
-                assert number(y1) - number(y0) == unit
-                assert x2 == x0
-                positions.append(position(x0, y0))
     assert len(positions) == len(set(positions))
     return set(positions)
 
@@ -204,15 +195,13 @@ def svg_module_positions(svg_bytes: bytes, unit: Decimal) -> set[tuple[int, int]
         svg.SvgImage,
         svg.SvgFragmentImage,
         svg.SvgFillImage,
-        svg.SvgPathImage,
-        svg.SvgPathFillImage,
     ],
 )
 @pytest.mark.parametrize("mask_pattern", [0, 7])
 def test_svg_render_matches_reference(image_factory, mask_pattern: int):
     """
-    Both SVG module shapes (per-module <rect> elements and the single
-    <path> variants) must encode the reference matrix exactly.
+    The SVG factories which add a <rect> for each module must encode the
+    reference matrix exactly.
 
     https://github.com/lincolnloop/python-qrcode/issues/410
     """
@@ -229,3 +218,29 @@ def test_svg_render_matches_reference(image_factory, mask_pattern: int):
         if cell == "1"
     }
     assert positions == expected
+
+
+@pytest.mark.parametrize("image_factory", [svg.SvgPathImage, svg.SvgPathFillImage])
+@pytest.mark.parametrize("mask_pattern", [0, 7])
+def test_svg_path_render_matches_reference(image_factory, mask_pattern: int):
+    """
+    The single <path> of the path factories must fill the modules of the
+    reference matrix exactly.
+
+    https://github.com/lincolnloop/python-qrcode/issues/410
+    """
+    img = make_qr(mask_pattern).make_image(image_factory=image_factory)
+    stream = io.BytesIO()
+    img.save(stream)
+
+    blank = [False] * (WIDTH + 2 * BORDER)
+    quiet = [False] * BORDER
+    expected = [
+        *[blank] * BORDER,
+        *(
+            [*quiet, *(cell == "1" for cell in line), *quiet]
+            for line in REFERENCE_MODULES[mask_pattern]
+        ),
+        *[blank] * BORDER,
+    ]
+    assert path_matrix(stream.getvalue(), WIDTH + 2 * BORDER) == expected
