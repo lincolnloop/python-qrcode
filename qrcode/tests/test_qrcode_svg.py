@@ -65,3 +65,13 @@ def test_svg_path_circle_radius_at_half_size():
     )
     # A half-width module is 5px across with a box size of 10, so its radius is 2.5.
     assert b"A2.5,2.5 " in img.to_string()
+
+
+def test_svg_unknown_drawer_alias():
+    import pytest
+
+    with pytest.raises(ValueError, match="Unknown drawer 'nope'"):
+        qrcode.make("test", image_factory="svg-path", module_drawer="nope")
+
+    with pytest.raises(ValueError, match="SvgFragmentImage has no drawer aliases"):
+        qrcode.make("test", image_factory="svg-fragment", module_drawer="circle")

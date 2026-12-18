@@ -229,6 +229,14 @@ class BaseImageWithDrawer(BaseImage):
     def get_drawer(self, drawer: QRModuleDrawer | str | None) -> QRModuleDrawer | None:
         if not isinstance(drawer, str):
             return drawer
+        if drawer not in self.drawer_aliases:
+            if not self.drawer_aliases:
+                raise ValueError(f"{type(self).__name__} has no drawer aliases")
+            valid = ", ".join(sorted(self.drawer_aliases))
+            raise ValueError(
+                f"Unknown drawer {drawer!r} for {type(self).__name__}; "
+                f"expected one of {valid}"
+            )
         drawer_cls, kwargs = self.drawer_aliases[drawer]
         return drawer_cls(**kwargs)
 

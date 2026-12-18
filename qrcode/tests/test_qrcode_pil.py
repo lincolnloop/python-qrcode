@@ -322,3 +322,64 @@ def test_draw_embedded_image_is_only_called_with_an_image():
             assert self.embedded_image is not None
 
     qrcode.make("test", image_factory=Logo)
+
+
+def test_pil_string_factory_aliases_and_exports():
+    assert qrcode.image.PilImage is PilImage
+    assert qrcode.image.StyledPilImage is StyledPilImage
+    assert isinstance(qrcode.make("test", image_factory="pil"), PilImage)
+    assert isinstance(qrcode.make("test", image_factory="styled-pil"), StyledPilImage)
+
+
+def test_auto_selects_styled_pil_for_styling_kwargs():
+    img = qrcode.make("test", module_drawer="rounded", eye_drawer="square")
+    assert isinstance(img, StyledPilImage)
+    assert isinstance(img.module_drawer, moduledrawers.pil.RoundedModuleDrawer)
+    assert isinstance(img.eye_drawer, moduledrawers.pil.SquareModuleDrawer)
+
+    logo = Image.new("RGB", (10, 10), "red")
+    img2 = qrcode.make("test", error_correction="H", embedded_image=logo)
+    assert isinstance(img2, StyledPilImage)
+
+    img3 = qrcode.make("test", eye_drawer="circle")
+    assert isinstance(img3, StyledPilImage)
+    assert isinstance(img3.eye_drawer, moduledrawers.pil.CircleModuleDrawer)
+
+    img4 = qrcode.make("test", color_mask=colormasks.SolidFillColorMask())
+    assert isinstance(img4, StyledPilImage)
+
+    # Explicit PilImage does not auto-switch.
+    with pytest.raises(TypeError, match="unexpected arguments: module_drawer"):
+        qrcode.make("test", image_factory="pil", module_drawer="rounded")
+
+    # Per-call factory overrides constructor factory, including styling kwargs.
+    qr = qrcode.QRCode(image_factory="pil")
+    qr.add_data("test")
+    overridden = qr.make_image(image_factory="styled-pil", module_drawer="rounded")
+    assert isinstance(overridden, StyledPilImage)
+
+    # Repeated alias resolutions return independent drawer instances.
+    second = qr.make_image(image_factory="styled-pil", module_drawer="rounded")
+    assert overridden.module_drawer is not second.module_drawer
+
+
+@pytest.mark.parametrize(
+    ("alias", "expected_cls"),
+    [
+        ("square", moduledrawers.pil.SquareModuleDrawer),
+        ("gapped-square", moduledrawers.pil.GappedSquareModuleDrawer),
+        ("circle", moduledrawers.pil.CircleModuleDrawer),
+        ("gapped-circle", moduledrawers.pil.GappedCircleModuleDrawer),
+        ("rounded", moduledrawers.pil.RoundedModuleDrawer),
+        ("vertical-bars", moduledrawers.pil.VerticalBarsDrawer),
+        ("horizontal-bars", moduledrawers.pil.HorizontalBarsDrawer),
+    ],
+)
+def test_styled_pil_drawer_aliases(alias, expected_cls):
+    img = qrcode.make("test", image_factory="styled-pil", module_drawer=alias)
+    assert isinstance(img.module_drawer, expected_cls)
+
+
+def test_styled_pil_unknown_drawer_alias():
+    with pytest.raises(ValueError, match="Unknown drawer 'nope'"):
+        qrcode.make("test", image_factory="styled-pil", module_drawer="nope")

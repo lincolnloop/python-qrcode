@@ -254,20 +254,28 @@ def test_change_mask_pattern_after_make(pattern):
 
 
 def test_qrcode_bad_factory():
-    with pytest.raises(TypeError):
+    with pytest.raises(ValueError, match="Invalid image factory"):
         qrcode.QRCode(image_factory="not_BaseImage")
 
     with pytest.raises(TypeError, match="Invalid image factory"):
         qrcode.QRCode(image_factory=dict)
 
 
-@pytest.mark.parametrize("factory", [dict, "not_BaseImage", object()])
+@pytest.mark.parametrize("factory", [dict, object()])
 def test_make_image_bad_factory(factory):
     qr = qrcode.QRCode()
     qr.add_data("test")
 
     with pytest.raises(TypeError, match="Invalid image factory"):
         qr.make_image(image_factory=factory)
+
+
+def test_make_image_unknown_factory_name():
+    qr = qrcode.QRCode()
+    qr.add_data("test")
+
+    with pytest.raises(ValueError, match="Invalid image factory"):
+        qr.make_image(image_factory="not_BaseImage")
 
 
 def test_bad_factory_checked_with_optimizations(tmp_path):
@@ -850,3 +858,56 @@ def test_make_warning_points_at_caller():
     with pytest.warns(UserWarning, match="version 1") as warned:
         qrcode.make("test", image_factory=Factory)
     assert warned[0].filename == __file__
+
+
+@pytest.mark.parametrize(
+    ("name", "expected_cls"),
+    [
+        ("png", qrcode.image.PurePngImage),
+        ("PNG", qrcode.image.PurePngImage),
+        ("svg", qrcode.image.SvgImage),
+        ("svg-fill", qrcode.image.SvgFillImage),
+        ("svg-fragment", qrcode.image.SvgFragmentImage),
+        ("svg-path", qrcode.image.SvgPathImage),
+        ("svg-path-fill", qrcode.image.SvgPathFillImage),
+    ],
+)
+def test_string_image_factory_aliases(name, expected_cls):
+    qr = qrcode.QRCode(image_factory=name)
+    assert qr.image_factory is expected_cls
+    img = qrcode.make("test", image_factory=name)
+    assert isinstance(img, expected_cls)
+
+
+def test_string_image_factory_on_make_image_and_attribute():
+    qr = qrcode.QRCode()
+    qr.add_data("test")
+    assert isinstance(
+        qr.make_image(image_factory="svg-path"), qrcode.image.SvgPathImage
+    )
+
+    qr.image_factory = "png"
+    assert isinstance(qr.make_image(), qrcode.image.PurePngImage)
+
+
+def test_pil_factory_alias_without_pil_raises_helpful_error(monkeypatch):
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    monkeypatch.delitem(sys.modules, "qrcode.image.pil", raising=False)
+    monkeypatch.delitem(sys.modules, "qrcode.image.styledpil", raising=False)
+
+    with pytest.raises(ImportError, match=r"qrcode\[pil\]"):
+        qrcode.make("test", image_factory="pil")
+
+    with pytest.raises(ImportError, match=r"qrcode\[pil\]"):
+        qrcode.make("test", module_drawer="rounded")
+
+    with pytest.raises(ImportError, match=r"qrcode\[pil\]"):
+        _ = qrcode.image.PilImage
+
+
+def test_qrcode_image_unknown_attribute():
+    assert {"PilImage", "StyledPilImage", "SvgPathImage"} <= set(dir(qrcode.image))
+    assert "PilImage" not in qrcode.image.__all__
+    assert "StyledPilImage" not in qrcode.image.__all__
+    with pytest.raises(AttributeError, match="NoSuchFactory"):
+        _ = qrcode.image.NoSuchFactory

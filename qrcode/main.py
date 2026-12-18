@@ -6,6 +6,7 @@ from bisect import bisect_left
 from typing import Generic, NamedTuple, TypeVar, cast, overload
 
 from qrcode import constants, exceptions, util
+from qrcode.image import resolve_factory
 from qrcode.image.base import BaseImage, _external_stacklevel
 from qrcode.image.pure import PyPNGImage
 
@@ -99,13 +100,17 @@ def _parse_error_correction(error_correction) -> int:
     )
 
 
-def _check_image_factory(image_factory):
-    # Not an assert, which python -O would skip.
-    if not (isinstance(image_factory, type) and issubclass(image_factory, BaseImage)):
-        raise TypeError(
-            f"Invalid image factory (was {image_factory!r}, expected a "
-            "subclass of qrcode.image.base.BaseImage)"
-        )
+_STYLED_PIL_OPTIONS = frozenset(
+    {
+        "module_drawer",
+        "eye_drawer",
+        "color_mask",
+        "embedded_image",
+        "embedded_image_path",
+        "embedded_image_ratio",
+        "embedded_image_resample",
+    }
+)
 
 
 def copy_2d_array(x):
@@ -363,7 +368,7 @@ class QRCode(Generic[GenericImage]):
         error_correction=constants.ERROR_CORRECT_M,
         box_size=10,
         border=4,
-        image_factory: type[GenericImage] | None = None,
+        image_factory: type[GenericImage] | str | None = None,
         mask_pattern=None,
     ):
         _check_box_size(box_size)
@@ -376,7 +381,7 @@ class QRCode(Generic[GenericImage]):
         self.border = int(border)
         self.mask_pattern = mask_pattern
         if image_factory is not None:
-            _check_image_factory(image_factory)
+            image_factory = resolve_factory(image_factory)
         self.image_factory = image_factory
         # Last, so that subclasses overriding it can use the attributes above.
         self.clear()
@@ -649,8 +654,11 @@ class QRCode(Generic[GenericImage]):
 
     @overload
     def make_image(
-        self, image_factory: type[GenericImageLocal] | None = None, **kwargs
+        self, image_factory: type[GenericImageLocal], **kwargs
     ) -> GenericImageLocal: ...
+
+    @overload
+    def make_image(self, image_factory: str, **kwargs) -> BaseImage: ...
 
     def make_image(self, image_factory=None, **kwargs):
         """
@@ -663,17 +671,19 @@ class QRCode(Generic[GenericImage]):
             self.make()
 
         if image_factory is not None:
-            _check_image_factory(image_factory)
+            image_factory = resolve_factory(image_factory)
+        elif self.image_factory is not None:
+            image_factory = resolve_factory(self.image_factory)
+        elif kwargs.keys() & _STYLED_PIL_OPTIONS:
+            image_factory = resolve_factory("styled-pil")
         else:
-            image_factory = self.image_factory
-            if image_factory is None:
-                # Use PIL by default if available, otherwise use PyPNG.
-                try:
-                    from qrcode.image.pil import PilImage  # noqa: PLC0415
-                except ImportError:
-                    image_factory = PyPNGImage
-                else:
-                    image_factory = PilImage
+            # Use PIL by default if available, otherwise use PyPNG.
+            try:
+                from qrcode.image.pil import PilImage  # noqa: PLC0415
+            except ImportError:
+                image_factory = PyPNGImage
+            else:
+                image_factory = PilImage
 
         im = image_factory(
             self.border,

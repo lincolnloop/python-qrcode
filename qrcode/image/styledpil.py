@@ -7,7 +7,15 @@ from PIL import Image, ImageColor
 import qrcode.image.base
 from qrcode.constants import ERROR_CORRECT_H
 from qrcode.image.styles.colormasks import QRColorMask, SolidFillColorMask
-from qrcode.image.styles.moduledrawers.pil import SquareModuleDrawer
+from qrcode.image.styles.moduledrawers.pil import (
+    CircleModuleDrawer,
+    GappedCircleModuleDrawer,
+    GappedSquareModuleDrawer,
+    HorizontalBarsDrawer,
+    RoundedModuleDrawer,
+    SquareModuleDrawer,
+    VerticalBarsDrawer,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -49,6 +57,15 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
     needs_processing = True
     color_mask: QRColorMask
     default_drawer_class = SquareModuleDrawer
+    drawer_aliases: qrcode.image.base.DrawerAliases = {
+        "square": (SquareModuleDrawer, {}),
+        "gapped-square": (GappedSquareModuleDrawer, {}),
+        "circle": (CircleModuleDrawer, {}),
+        "gapped-circle": (GappedCircleModuleDrawer, {}),
+        "rounded": (RoundedModuleDrawer, {}),
+        "vertical-bars": (VerticalBarsDrawer, {}),
+        "horizontal-bars": (HorizontalBarsDrawer, {}),
+    }
     accepted_options = frozenset(
         {
             "color_mask",
