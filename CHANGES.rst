@@ -122,12 +122,14 @@ Change Log
   same, but the markup is not, so update anything which compares the SVG text
   or reads the path data. Module drawers other than the default
   ``SvgPathSquareDrawer`` still draw each module.
+
+- Making a QR code is several times faster (around four times for a small code,
+  and five to seven for the largest). This alone does not change the codes
+  produced.
+
 - An embedded image with an error correction level below
   ``ERROR_CORRECT_H`` now gives a warning instead of raising ``ValueError``, as
   such codes are often still readable. (maribedran in `#418`_)
-
-- Making a QR code is several times faster (around four times for a small code,
-  seven for the largest), with no change to the codes produced.
 
 - ``qrcode.util.lost_point()`` now raises an error for a matrix holding
   anything other than ``True``, ``False``, ``1`` or ``0``, where it used to

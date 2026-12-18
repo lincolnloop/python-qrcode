@@ -76,8 +76,8 @@ this automatically.
 ``fill_color`` and ``back_color`` change the color of the modules and of the
 background, with the Pillow factories (``PilImage``, the default when Pillow is
 installed, and ``StyledPilImage``). Both accept color names, hex strings and RGB
-tuples, and ``back_color`` may be ``"transparent"``. The pure Python PNG factory takes them
-too. SVG factories ignore them (see SVG_ below for coloring an SVG).
+tuples, and ``back_color`` may be ``"transparent"``. The pure Python PNG factory
+takes them too. SVG factories ignore them (see SVG_ below for coloring an SVG).
 
 .. code:: python
 
@@ -116,9 +116,10 @@ use ``pixel_size`` when laying out or pasting the QR code.
     img.pixel_size  # 290 pixels, as is img.size[0]
 
 To put the image straight into a page, ``to_data_uri()`` gives a ``data:`` URI
-for an ``<img src>`` or a CSS ``url()``. A PNG one is a small fraction of the
-size of the same code as SVG. Email clients usually block them: attach the image
-and refer to it by Content-ID there instead.
+for an ``<img src>`` or a CSS ``url()``. A PNG one is the smallest: less than
+half the size of the same code from the SVG path factory, and a small fraction
+of the size of one from the simple SVG factory. Email clients usually block
+them: attach the image and refer to it by Content-ID there instead.
 
 .. code:: python
 
