@@ -578,8 +578,11 @@ def write_data_list(buffer: BitBuffer, data_list, version: int) -> None:
     """
     mode_sizes = mode_sizes_for_version(version)
     for data in data_list:
+        size = mode_sizes.get(data.mode)
+        if size is None:
+            raise TypeError(f"Invalid mode ({data.mode})")
         buffer.put(data.mode, 4)
-        buffer.put(len(data), mode_sizes[data.mode])
+        buffer.put(len(data), size)
         data.write(buffer)
 
 

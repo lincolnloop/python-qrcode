@@ -79,11 +79,14 @@ def copy_2d_array(x):
 
 # The patterns which every code of a version has, and the format and version
 # information, set on a matrix of modules. QRCode's setup_*() methods call
-# these on its own matrix, and can be overridden.
+# these on its own matrix, and can be overridden. Each takes the size of the
+# code (modules_count) rather than taking it from the matrix, which a subclass
+# may have made larger.
 
 
-def _setup_position_probe_pattern(modules: ModulesType, row: int, col: int) -> None:
-    count = len(modules)
+def _setup_position_probe_pattern(
+    modules: ModulesType, count: int, row: int, col: int
+) -> None:
     for r in range(-1, 8):
         if row + r <= -1 or count <= row + r:
             continue
@@ -99,8 +102,8 @@ def _setup_position_probe_pattern(modules: ModulesType, row: int, col: int) -> N
             )
 
 
-def _setup_timing_pattern(modules: ModulesType) -> None:
-    for i in range(8, len(modules) - 8):
+def _setup_timing_pattern(modules: ModulesType, count: int) -> None:
+    for i in range(8, count - 8):
         if modules[i][6] is None:
             modules[i][6] = i % 2 == 0
         if modules[6][i] is None:
@@ -122,8 +125,9 @@ def _setup_position_adjust_pattern(modules: ModulesType, version: int) -> None:
                     )
 
 
-def _setup_type_number(modules: ModulesType, version: int, test=False) -> None:
-    count = len(modules)
+def _setup_type_number(
+    modules: ModulesType, count: int, version: int, test=False
+) -> None:
     bits = util.BCH_type_number(version)
 
     for i in range(18):
@@ -133,9 +137,12 @@ def _setup_type_number(modules: ModulesType, version: int, test=False) -> None:
 
 
 def _setup_type_info(
-    modules: ModulesType, error_correction: int, mask_pattern: int, test=False
+    modules: ModulesType,
+    count: int,
+    error_correction: int,
+    mask_pattern: int,
+    test=False,
 ) -> None:
-    count = len(modules)
     data = (error_correction << 3) | mask_pattern
     bits = util.BCH_type_info(data)
 
@@ -165,12 +172,11 @@ def _setup_type_info(
     modules[count - 8][8] = not test
 
 
-def _data_modules(modules: ModulesType) -> tuple[bytes, bytes]:
+def _data_modules(modules: ModulesType, count: int) -> tuple[bytes, bytes]:
     """
     Return the row of each unset module, and the column of each, in the order
     that the data is placed.
     """
-    count = len(modules)
     rows = bytearray()
     cols = bytearray()
     row_range = range(count - 1, -1, -1)
@@ -204,14 +210,14 @@ def _data_placement(version: int) -> DataPlacement:
         count = version * 4 + 17
         modules: ModulesType = [[None] * count for _ in range(count)]
         for row, col in ((0, 0), (count - 7, 0), (0, count - 7)):
-            _setup_position_probe_pattern(modules, row, col)
+            _setup_position_probe_pattern(modules, count, row, col)
         _setup_position_adjust_pattern(modules, version)
-        _setup_timing_pattern(modules)
-        _setup_type_info(modules, 0, 0)
+        _setup_timing_pattern(modules, count)
+        _setup_type_info(modules, count, 0, 0)
         if version >= 7:
-            _setup_type_number(modules, version)
+            _setup_type_number(modules, count, version)
         unset = [row.count(None) for row in modules]
-        placement = (*_data_modules(modules), unset, {})
+        placement = (*_data_modules(modules, count), unset, {})
         _data_placements[version] = placement
     return placement
 
@@ -230,7 +236,9 @@ class _AddedData:
     def __init__(self) -> None:
         # QRData to keep as they are, and bytes to split.
         self._items: list[util.QRData | bytes] = []
+        # A copy of the last split, and the list which data_list was given.
         self._chunks: list[util.QRData] = []
+        self._data_list: list[util.QRData] = []
         # The length sizes of the versions which the chunks were split for.
         self._mode_sizes: dict[int, int] | None = None
 
@@ -241,6 +249,7 @@ class _AddedData:
         if data_list != self._chunks:
             self._items = list(data_list)
             self._mode_sizes = None
+        self._data_list = data_list
 
     def add(self, item: util.QRData | bytes) -> None:
         self._items.append(item)
@@ -248,11 +257,12 @@ class _AddedData:
 
     def chunks_for(self, version: int) -> list[util.QRData]:
         """
-        The chunks for this version: the last split if it was for versions
-        with the same length sizes, otherwise a new one (which is not kept).
+        The chunks for this version: ``data_list`` if it was split for
+        versions with the same length sizes, otherwise a new split (which is
+        not kept).
         """
         if util.mode_sizes_for_version(version) is self._mode_sizes:
-            return self._chunks
+            return self._data_list
         chunks = []
         for item in self._items:
             if isinstance(item, util.QRData):
@@ -263,12 +273,14 @@ class _AddedData:
 
     def keep(self, chunks: list[util.QRData], version: int) -> list[util.QRData]:
         """
-        Keep these chunks as the split for this version, and return a copy
-        for ``data_list``.
+        Keep these chunks as the split for this version, and return them for
+        ``data_list``. A list which is already ``data_list`` stays the same
+        list, for anyone holding on to it.
         """
-        self._chunks = chunks
+        self._chunks = list(chunks)
+        self._data_list = chunks
         self._mode_sizes = util.mode_sizes_for_version(version)
-        return list(chunks)
+        return chunks
 
     def fewest_bits(self, version: int) -> int:
         """
@@ -458,7 +470,7 @@ class QRCode(Generic[GenericImage]):
         self.setup_timing_pattern()
 
     def setup_position_probe_pattern(self, row, col):
-        _setup_position_probe_pattern(self.modules, row, col)
+        _setup_position_probe_pattern(self.modules, self.modules_count, row, col)
 
     def best_fit(self, start=None):
         """
@@ -661,16 +673,18 @@ class QRCode(Generic[GenericImage]):
         )
 
     def setup_timing_pattern(self):
-        _setup_timing_pattern(self.modules)
+        _setup_timing_pattern(self.modules, self.modules_count)
 
     def setup_position_adjust_pattern(self):
         _setup_position_adjust_pattern(self.modules, self.version)
 
     def setup_type_number(self, test):
-        _setup_type_number(self.modules, self.version, test)
+        _setup_type_number(self.modules, self.modules_count, self.version, test)
 
     def setup_type_info(self, test, mask_pattern):
-        _setup_type_info(self.modules, self.error_correction, mask_pattern, test)
+        _setup_type_info(
+            self.modules, self.modules_count, self.error_correction, mask_pattern, test
+        )
 
     def map_data(self, data, mask_pattern):
         mask_func = util.mask_func(mask_pattern)
@@ -679,7 +693,7 @@ class QRCode(Generic[GenericImage]):
         if [row.count(None) for row in modules] != unset:
             # Something has set other modules (a subclass, say), so work out
             # where the data goes in this matrix alone.
-            rows, cols = _data_modules(modules)
+            rows, cols = _data_modules(modules, self.modules_count)
             masks = {}
             if not rows:
                 return

@@ -206,3 +206,11 @@ def test_write_data_list(version):
     util.write_data_list(buffer, data_list, version)
 
     assert (buffer.buffer, len(buffer)) == (expected.buffer, len(expected))
+
+
+def test_create_data_rejects_an_invalid_mode():
+    data = util.QRData("abc")
+    data.mode = 3
+
+    with pytest.raises(TypeError, match=r"Invalid mode \(3\)"):
+        util.create_data(1, 0, [data])
