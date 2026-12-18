@@ -5,10 +5,10 @@ QR codes need just two colors, so the image is a 1-bit PNG: greyscale for
 black on white, and a two-entry palette for anything else.
 """
 
+import os
 import struct
 import zlib
 from collections.abc import Iterator
-from pathlib import Path
 
 from qrcode.image.base import BaseImage
 
@@ -30,8 +30,14 @@ def to_rgba(color) -> tuple[int, int, int, int]:
         return (255, 255, 255, 0)
     if name in ("black", "white"):
         return BLACK if name == "black" else WHITE
-    if name.startswith("#") and len(name) in (4, 7):
-        digits = name[1:] if len(name) == 7 else "".join(c * 2 for c in name[1:])
+    if name.startswith("#"):
+        digits = name[1:]
+        if len(digits) not in (3, 6) or any(
+            c not in "0123456789abcdef" for c in digits
+        ):
+            raise ValueError(f"Invalid color {color!r}")
+        if len(digits) == 3:
+            digits = "".join(c * 2 for c in digits)
         return (*bytes.fromhex(digits), 255)
     try:
         from PIL import ImageColor  # noqa: PLC0415
@@ -70,14 +76,24 @@ class PurePngImage(BaseImage):
         # Black on white is the common case, and greyscale needs no palette.
         self.greyscale = (self.fill_color, self.back_color) == (BLACK, WHITE)
 
-    def save(self, stream, kind=None):
+    def _resolve_save_kind(self, kind=None, format=None):
+        if format is not None:
+            if kind is not None and str(format).upper() != str(kind).upper():
+                raise ValueError(f"Conflicting kind ({kind!r}) and format ({format!r})")
+            kind = format
+        return self.check_kind(kind=kind)
+
+    def save(self, stream, kind=None, *, format=None):
+        self._resolve_save_kind(kind=kind, format=format)
         data = self.to_bytes()
-        if isinstance(stream, (str, Path)):
-            Path(stream).write_bytes(data)
+        if isinstance(stream, (str, bytes, os.PathLike)):
+            with open(stream, "wb") as f:  # noqa: PTH123 (Path rejects bytes PathLike)
+                f.write(data)
         else:
             stream.write(data)
 
-    def to_bytes(self) -> bytes:
+    def to_bytes(self, kind=None, *, format=None) -> bytes:
+        self._resolve_save_kind(kind=kind, format=format)
         size = self.pixel_size
         if self.greyscale:
             color_chunks = b""

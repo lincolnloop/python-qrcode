@@ -74,16 +74,21 @@ def test_svg_width_must_be_a_string(image_factory):
 
 
 @pytest.mark.parametrize("image_factory", SVG_FACTORIES)
-def test_svg_color_arguments_are_deprecated_and_ignored(image_factory):
-    """
-    8.x accepted these, though they never changed any color.
-    """
-    with pytest.warns(DeprecationWarning, match="back_color, fill_color") as record:
-        img = make_image(image_factory, fill_color="red", back_color="blue")
+def test_svg_accepts_color_arguments(image_factory):
+    img = make_image(image_factory, fill_color="red", back_color="blue")
+    root = ET.fromstring(img.to_string())
 
-    # Attributed to the caller, so that Python shows it in a script.
-    assert [warning.filename for warning in record] == [__file__]
-    assert img.to_string() == make_image(image_factory).to_string()
+    bg_rects = [
+        el for el in root if el.tag.endswith("rect") and el.get("width") == "100%"
+    ]
+    assert len(bg_rects) == 1
+    assert bg_rects[0].get("fill") == "blue"
+
+    if issubclass(image_factory, svg.SvgPathImage):
+        assert img.path.get("fill") == "red"
+        assert "fill" not in root.attrib
+    else:
+        assert root.get("fill") == "red"
 
 
 def test_svg_subclasses_keep_their_color_arguments():
@@ -175,16 +180,6 @@ def test_subclass_of_a_raster_factory_may_take_its_own_arguments():
             return super().new_image(**kwargs)
 
     assert make_image(Labelled, label="hello").label == "hello"
-
-
-@pytest.mark.parametrize("image_factory", SVG_FACTORIES)
-def test_svg_color_warning_points_at_the_caller_when_made_directly(image_factory):
-    modules = [[False] * 21 for _ in range(21)]
-
-    with pytest.warns(DeprecationWarning, match="fill_color") as record:
-        image_factory(4, 21, 10, qrcode_modules=modules, fill_color="red")
-
-    assert [warning.filename for warning in record] == [__file__]
 
 
 @pytest.mark.parametrize("image_factory", SVG_FACTORIES)

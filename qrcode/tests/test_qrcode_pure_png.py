@@ -1,4 +1,5 @@
 import io
+import os
 import struct
 import sys
 import zlib
@@ -234,3 +235,49 @@ def test_save_to_path(tmp_path, path_type):
     img.save(path_type(output_path))
 
     assert output_path.read_bytes() == expected.getvalue()
+
+
+def test_save_to_pathlike_and_kind_validation(tmp_path):
+    class CustomPath:
+        def __init__(self, path):
+            self._path = path
+
+        def __fspath__(self):
+            return str(self._path)
+
+    class BytesPath:
+        def __init__(self, path):
+            self._path = path
+
+        def __fspath__(self):
+            return os.fsencode(self._path)
+
+    img = qrcode.make("test", image_factory=PurePngImage)
+    assert img.modules_count == img.width
+
+    out = tmp_path / "custom.png"
+    img.save(CustomPath(out), format="png")
+    assert out.read_bytes() == img.to_bytes(kind="PNG")
+    assert img.to_bytes(kind="PNG", format="png") == img.to_bytes()
+
+    bytes_out = tmp_path / "bytes.png"
+    img.save(BytesPath(bytes_out))
+    assert bytes_out.read_bytes() == img.to_bytes()
+
+    with pytest.raises(ValueError, match="Cannot set PurePngImage type to JPEG"):
+        img.save(out, kind="JPEG")
+    with pytest.raises(ValueError, match="Cannot set PurePngImage type to JPEG"):
+        img.to_bytes(format="JPEG")
+    with pytest.raises(ValueError, match="Conflicting kind"):
+        img.to_bytes(kind="PNG", format="JPEG")
+
+
+def test_pure_png_subclass_with_no_arg_to_bytes(tmp_path):
+    class CustomPng(PurePngImage):
+        def to_bytes(self) -> bytes:
+            return b"custom-png"
+
+    img = qrcode.make("test", image_factory=CustomPng)
+    out = tmp_path / "sub.png"
+    img.save(out)
+    assert out.read_bytes() == b"custom-png"

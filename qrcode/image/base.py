@@ -81,6 +81,13 @@ class BaseImage(abc.ABC):
         self._img = self.new_image(**kwargs)
         self.init_new_image()
 
+    @property
+    def modules_count(self) -> int:
+        """
+        Matrix width in modules, excluding the border.
+        """
+        return self.width
+
     def _check_options(self, options: dict[str, Any]) -> None:
         if not self._checks_options:
             return
@@ -125,6 +132,17 @@ class BaseImage(abc.ABC):
         Save the image file.
         """
 
+    def to_bytes(self, **kwargs) -> bytes:
+        """
+        Return the encoded image as ``bytes``.
+
+        Keyword arguments are forwarded to :meth:`save`, so a factory which can
+        write more than one format takes ``format=`` to choose it.
+        """
+        buffer = io.BytesIO()
+        self.save(buffer, **kwargs)
+        return buffer.getvalue()
+
     def to_data_uri(self, **kwargs) -> str:
         """
         The image as a ``data:`` URI, for ``<img src=...>`` or a CSS ``url()``.
@@ -136,9 +154,8 @@ class BaseImage(abc.ABC):
         mime_type = _MIME_TYPES.get(kind)
         if mime_type is None:
             raise ValueError(f"Cannot make a data URI of a {kind} image")
-        buffer = io.BytesIO()
-        self.save(buffer, **kwargs)
-        return f"data:{mime_type};base64,{base64.b64encode(buffer.getvalue()).decode()}"
+        data = self.to_bytes(**kwargs)
+        return f"data:{mime_type};base64,{base64.b64encode(data).decode()}"
 
     def pixel_box(self, row, col):
         """
@@ -180,6 +197,8 @@ class BaseImage(abc.ABC):
         """
         if kind is None:
             kind = self.kind
+        elif isinstance(kind, str):
+            kind = kind.upper()
         if self.allowed_kinds and kind not in self.allowed_kinds:
             raise ValueError(f"Cannot set {type(self).__name__} type to {kind}")
         return kind

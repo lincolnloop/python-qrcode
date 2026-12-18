@@ -383,3 +383,18 @@ def test_styled_pil_drawer_aliases(alias, expected_cls):
 def test_styled_pil_unknown_drawer_alias():
     with pytest.raises(ValueError, match="Unknown drawer 'nope'"):
         qrcode.make("test", image_factory="styled-pil", module_drawer="nope")
+
+
+@pytest.mark.parametrize("factory", ["pil", "styled-pil"])
+def test_pil_to_bytes_and_dimensions(factory):
+    img = qrcode.make("test", image_factory=factory)
+    assert img.modules_count == img.width
+    data = img.to_bytes()
+    assert data.startswith(b"\x89PNG\r\n\x1a\n")
+    gif_data = img.to_bytes(format="GIF")
+    assert gif_data.startswith(b"GIF")
+
+    with pytest.warns(UserWarning, match=r"\.height returns pixels") as warned:
+        height = img.height
+    assert height == img.pixel_size
+    assert warned[0].filename == __file__

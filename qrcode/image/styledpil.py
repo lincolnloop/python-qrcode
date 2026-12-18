@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING
 
 from PIL import Image, ImageColor
 
 import qrcode.image.base
 from qrcode.constants import ERROR_CORRECT_H
+from qrcode.image.base import _external_stacklevel
 from qrcode.image.styles.colormasks import QRColorMask, SolidFillColorMask
 from qrcode.image.styles.moduledrawers.pil import (
     CircleModuleDrawer,
@@ -213,4 +215,12 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
             img = self.__dict__["_img"]
         except KeyError:
             raise AttributeError(name) from None
+        if name == "height":
+            warnings.warn(
+                f"{type(self).__name__}.height returns pixels from Pillow while "
+                f"{type(self).__name__}.width returns QR modules. Use "
+                "img.pixel_size, img.size, or img.get_image().height instead.",
+                UserWarning,
+                stacklevel=_external_stacklevel(),
+            )
         return getattr(img, name)

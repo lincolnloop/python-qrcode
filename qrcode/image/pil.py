@@ -1,6 +1,9 @@
+import warnings
+
 from PIL import Image, ImageDraw
 
 import qrcode.image.base
+from qrcode.image.base import _external_stacklevel
 
 
 class PilImage(qrcode.image.base.BaseImage):
@@ -58,4 +61,12 @@ class PilImage(qrcode.image.base.BaseImage):
             img = self.__dict__["_img"]
         except KeyError:
             raise AttributeError(name) from None
+        if name == "height":
+            warnings.warn(
+                f"{type(self).__name__}.height returns pixels from Pillow while "
+                f"{type(self).__name__}.width returns QR modules. Use "
+                "img.pixel_size, img.size, or img.get_image().height instead.",
+                UserWarning,
+                stacklevel=_external_stacklevel(),
+            )
         return getattr(img, name)

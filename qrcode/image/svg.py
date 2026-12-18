@@ -1,17 +1,52 @@
 from __future__ import annotations
 
 import decimal
-import warnings
 from decimal import Decimal
 from typing import TYPE_CHECKING, Literal, overload
 
 import qrcode.image.base
 from qrcode.compat.etree import ET
-from qrcode.image.base import _external_stacklevel
 from qrcode.image.styles.moduledrawers import svg as svg_drawers
 
 if TYPE_CHECKING:
     from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
+
+
+def _format_svg_color(color) -> tuple[str | None, str | None]:
+    """
+    Format a CSS color string or RGB(A) tuple for SVG attributes.
+
+    Returns ``(color_str, opacity_str)``; ``color_str`` is ``None`` for
+    transparent or ``None``.
+    """
+    if color is None:
+        return None, None
+    if isinstance(color, str):
+        stripped = color.strip()
+        if not stripped or any(
+            ord(c) < 0x20 or ord(c) in (0x7F, 0xFFFE, 0xFFFF) for c in stripped
+        ):
+            raise ValueError(f"Invalid color {color!r}")
+        if stripped.lower() == "transparent":
+            return None, None
+        return stripped, None
+    try:
+        rgba = tuple(color)
+    except TypeError:
+        raise ValueError(f"Invalid color {color!r}") from None
+    if len(rgba) not in (3, 4) or not all(
+        isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= 255 for c in rgba
+    ):
+        raise ValueError(f"Invalid color {color!r}")
+    r, g, b = rgba[:3]
+    if len(rgba) == 4:
+        a = rgba[3]
+        if a == 0:
+            return None, None
+        if a < 255:
+            opacity = f"{a / 255:.3f}".rstrip("0").rstrip(".")
+            return f"#{r:02x}{g:02x}{b:02x}", opacity
+    return f"#{r:02x}{g:02x}{b:02x}", None
 
 
 class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
@@ -24,12 +59,18 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
     _SVG_namespace = "http://www.w3.org/2000/svg"
     kind = "SVG"
     allowed_kinds = ("SVG",)
+    background: str | None = None
+    _apply_fill_to_root = True
+    _fill_color: str | None = None
+    _fill_opacity: str | None = None
+    _back_color: str | None = None
+    _back_opacity: str | None = None
+    _back_color_set = False
     default_drawer_class: type[QRModuleDrawer] = svg_drawers.SvgSquareDrawer
-    accepted_options = frozenset({"attrib"})
+    accepted_options = frozenset({"attrib", "fill_color", "back_color"})
 
     def __init__(self, *args, **kwargs):
         ET.register_namespace("svg", self._SVG_namespace)
-        self._drop_color_options(kwargs)
         # make_image() passes the size in modules positionally, so a width
         # keyword is the SVG attribute.
         self._svg_width = kwargs.pop("width", None) if args else None
@@ -39,22 +80,6 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         super().__init__(*args, **kwargs)
         # Save the unit size, for example the default box_size of 10 is '1mm'.
         self.unit_size = self.units(self.box_size)
-
-    def _drop_color_options(self, kwargs):
-        # Like the argument check, leave subclasses to their own arguments.
-        if not self._checks_options:
-            return
-        names = sorted({"fill_color", "back_color"} & kwargs.keys())
-        if not names:
-            return
-        for name in names:
-            del kwargs[name]
-        warnings.warn(
-            f"SVG factories ignore {', '.join(names)}, which never changed their "
-            "colors. Passing them will be an error in 10.0.",
-            DeprecationWarning,
-            stacklevel=_external_stacklevel(),
-        )
 
     def _accepts_option(self, name, value):
         # Other arguments set attributes on the root element. No SVG attribute
@@ -93,14 +118,29 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
 
         return str(units)
 
-    def save(self, stream, kind=None):
+    def save(self, stream, kind=None, *, format=None):
+        if format is not None:
+            if kind is not None and str(format).upper() != str(kind).upper():
+                raise ValueError(f"Conflicting kind ({kind!r}) and format ({format!r})")
+            kind = format
         self.check_kind(kind=kind)
         self._write(stream)
 
     def to_string(self, **kwargs):
         return ET.tostring(self._img, **kwargs)
 
-    def new_image(self, **kwargs):
+    def new_image(self, *, fill_color=None, back_color=None, **kwargs):
+        if fill_color is not None:
+            color, opacity = _format_svg_color(fill_color)
+            self._fill_color = "none" if color is None else color
+            self._fill_opacity = opacity
+        else:
+            self._fill_color = None
+            self._fill_opacity = None
+
+        bg_input = self.background if back_color is None else back_color
+        self._back_color, self._back_opacity = _format_svg_color(bg_input)
+        self._back_color_set = True
         return self._svg(**kwargs)
 
     def _svg(self, tag="svg", version="1.1", **kwargs):
@@ -117,6 +157,30 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         svg.set("xmlns", self._SVG_namespace)
         if self._svg_width is not None:
             svg.set("width", self._svg_width)
+        if self._apply_fill_to_root:
+            if self._fill_color is not None:
+                svg.set("fill", self._fill_color)
+            if self._fill_opacity is not None:
+                svg.set("fill-opacity", self._fill_opacity)
+        back_color = self._back_color
+        back_opacity = self._back_opacity
+        if not self._back_color_set and self.background is not None:
+            back_color, back_opacity = _format_svg_color(self.background)
+        if back_color is not None:
+            rect_attrib = {
+                "fill": back_color,
+                "x": "0",
+                "y": "0",
+                "width": "100%",
+                "height": "100%",
+            }
+            if back_opacity is not None:
+                rect_attrib["fill-opacity"] = back_opacity
+            elif self._apply_fill_to_root and (
+                self._fill_opacity is not None or svg.get("fill-opacity") is not None
+            ):
+                rect_attrib["fill-opacity"] = "1"
+            svg.append(ET.Element("rect", rect_attrib))
         return svg
 
     def _write(self, stream):
@@ -130,27 +194,11 @@ class SvgImage(SvgFragmentImage):
     Creates a QR-code image as a standalone SVG document.
     """
 
-    background: str | None = None
     drawer_aliases: qrcode.image.base.DrawerAliases = {
         "circle": (svg_drawers.SvgCircleDrawer, {}),
         "gapped-circle": (svg_drawers.SvgCircleDrawer, {"size_ratio": Decimal("0.8")}),
         "gapped-square": (svg_drawers.SvgSquareDrawer, {"size_ratio": Decimal("0.8")}),
     }
-
-    def _svg(self, tag="svg", **kwargs):
-        svg = super()._svg(tag=tag, **kwargs)
-        if self.background:
-            svg.append(
-                ET.Element(
-                    "rect",
-                    fill=self.background,
-                    x="0",
-                    y="0",
-                    width="100%",
-                    height="100%",
-                )
-            )
-        return svg
 
     def _write(self, stream):
         ET.ElementTree(self._img).write(stream, encoding="UTF-8", xml_declaration=True)
@@ -235,6 +283,7 @@ class SvgPathImage(SvgImage):
         "stroke": "none",
     }
 
+    _apply_fill_to_root = False
     needs_processing = True
     path: ET.Element | None = None
     default_drawer_class: type[QRModuleDrawer] = svg_drawers.SvgPathSquareDrawer
@@ -265,6 +314,10 @@ class SvgPathImage(SvgImage):
 
     def process(self):
         attrib = {"d": "".join(self._subpaths), **self.QR_PATH_STYLE}
+        if self._fill_color is not None:
+            attrib["fill"] = self._fill_color
+        if self._fill_opacity is not None:
+            attrib["fill-opacity"] = self._fill_opacity
         if self._merge_modules:
             attrib["d"] = _outline_path(self.modules, self.border)
             # The outlines cross where modules touch at a corner.
