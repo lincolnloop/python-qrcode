@@ -104,6 +104,11 @@ Change Log
 
 **Fixed:**
 
+- Choosing the mask pattern now scores a 1:1:3:1:1 pattern once, as ISO/IEC
+  18004 does, rather than twice when it has light modules on both sides, and
+  counts the area past the edge of the symbol as light. Some codes now get a
+  different mask pattern, and so look different, but are no more or less
+  readable. Pass ``mask_pattern`` to ``QRCode`` to keep a particular one.
 - Changing ``error_correction`` after ``make()`` now gives the code for the new
   level, rather than keeping the old level's data and version beside the new
   level's format bits.

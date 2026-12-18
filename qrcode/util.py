@@ -265,86 +265,24 @@ def _lost_point_level2(modules, modules_count):
 
 
 def _lost_point_level3(modules, modules_count):
-    # 1 : 1 : 3 : 1 : 1 ratio (dark:light:dark:light:dark) pattern in
-    # row/column, preceded or followed by light area 4 modules wide. From ISOIEC.
-    # pattern1:     10111010000
-    # pattern2: 00001011101
-    modules_range = range(modules_count)
-    modules_range_short = range(modules_count - 10)
+    # A 1 : 1 : 3 : 1 : 1 ratio (dark:light:dark:light:dark) pattern in a row or
+    # column, preceded or followed by a light area 4 modules wide, costs 40
+    # (ISO/IEC 18004, Table 11). Each pattern costs that once, however many
+    # light areas it has beside it, and the symbol is surrounded by the light
+    # quiet zone, so the area past its edge counts as light.
+    pattern = "1011101"
+    light = "0000"
     lost_point = 0
-
-    for row in modules_range:
-        this_row = modules[row]
-        modules_range_short_iter = iter(modules_range_short)
-        col = 0
-        for col in modules_range_short_iter:
-            if (
-                not this_row[col + 1]
-                and this_row[col + 4]
-                and not this_row[col + 5]
-                and this_row[col + 6]
-                and not this_row[col + 9]
-                and (
-                    (
-                        this_row[col + 0]
-                        and this_row[col + 2]
-                        and this_row[col + 3]
-                        and not this_row[col + 7]
-                        and not this_row[col + 8]
-                        and not this_row[col + 10]
-                    )
-                    or (
-                        not this_row[col + 0]
-                        and not this_row[col + 2]
-                        and not this_row[col + 3]
-                        and this_row[col + 7]
-                        and this_row[col + 8]
-                        and this_row[col + 10]
-                    )
-                )
-            ):
+    lines = [row[:modules_count] for row in modules]
+    lines += [list(column) for column in zip(*lines, strict=True)]
+    for line in lines:
+        bits = light + "".join(["1" if module else "0" for module in line]) + light
+        start = bits.find(pattern)
+        while start != -1:
+            end = start + len(pattern)
+            if bits[start - 4 : start] == light or bits[end : end + 4] == light:
                 lost_point += 40
-            # horspool algorithm.
-            # if this_row[col + 10]:
-            #   pattern1 shift 4, pattern2 shift 2. So min=2.
-            # else:
-            #   pattern1 shift 1, pattern2 shift 1. So min=1.
-            if this_row[col + 10]:
-                next(modules_range_short_iter, None)
-
-    for col in modules_range:
-        modules_range_short_iter = iter(modules_range_short)
-        row = 0
-        for row in modules_range_short_iter:
-            if (
-                not modules[row + 1][col]
-                and modules[row + 4][col]
-                and not modules[row + 5][col]
-                and modules[row + 6][col]
-                and not modules[row + 9][col]
-                and (
-                    (
-                        modules[row + 0][col]
-                        and modules[row + 2][col]
-                        and modules[row + 3][col]
-                        and not modules[row + 7][col]
-                        and not modules[row + 8][col]
-                        and not modules[row + 10][col]
-                    )
-                    or (
-                        not modules[row + 0][col]
-                        and not modules[row + 2][col]
-                        and not modules[row + 3][col]
-                        and modules[row + 7][col]
-                        and modules[row + 8][col]
-                        and modules[row + 10][col]
-                    )
-                )
-            ):
-                lost_point += 40
-            if modules[row + 10][col]:
-                next(modules_range_short_iter, None)
-
+            start = bits.find(pattern, start + 1)
     return lost_point
 
 
