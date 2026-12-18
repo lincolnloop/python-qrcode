@@ -294,44 +294,67 @@ def _lost_point_level4(modules, modules_count):
     return rating * 10
 
 
-def optimal_data_chunks(data, minimum=4):
-    """
-    An iterator returning QRData chunks optimized to the data content.
+# Bits per character in each mode, in sixths of a bit so that numeric (10 bits
+# for 3 digits) and alphanumeric (11 bits for 2 characters) are whole numbers.
+# Rounding a segment's total up to a whole bit gives its exact size.
+_SIXTH_BITS = {MODE_NUMBER: 20, MODE_ALPHA_NUM: 33, MODE_8BIT_BYTE: 48}
+_DIGITS = frozenset(b"0123456789")
+_ALPHA_NUM_BYTES = frozenset(ALPHA_NUM)
 
-    :param minimum: The minimum number of bytes in a row to split as a chunk.
+
+def _modes_for(byte):
+    if byte in _DIGITS:
+        return (MODE_NUMBER, MODE_ALPHA_NUM, MODE_8BIT_BYTE)
+    if byte in _ALPHA_NUM_BYTES:
+        return (MODE_ALPHA_NUM, MODE_8BIT_BYTE)
+    return (MODE_8BIT_BYTE,)
+
+
+def _whole_bits(sixths):
+    return (sixths + 5) // 6 * 6
+
+
+def optimal_data_chunks(data, minimum=None, version=1):
+    """
+    An iterator returning the QRData chunks which encode the data in the fewest
+    bits for this version. The best split depends on the version, as the
+    length of each chunk takes more bits from versions 10 and 27.
+
+    :param minimum: Ignored. Before 9.0 this was the shortest run of numeric or
+        alphanumeric characters to split into a chunk.
     """
     data = to_bytestring(data)
-    num_pattern = rb"\d"
-    alpha_pattern = b"[" + re.escape(ALPHA_NUM) + b"]"
-    if len(data) <= minimum:
-        num_pattern = re.compile(b"^" + num_pattern + b"+$")
-        alpha_pattern = re.compile(b"^" + alpha_pattern + b"+$")
-    else:
-        re_repeat = b"{" + str(minimum).encode("ascii") + b",}"
-        num_pattern = re.compile(num_pattern + re_repeat)
-        alpha_pattern = re.compile(alpha_pattern + re_repeat)
-    num_bits = _optimal_split(data, num_pattern)
-    for is_num, chunk in num_bits:
-        if is_num:
-            yield QRData(chunk, mode=MODE_NUMBER, check_data=False)
-        else:
-            for is_alpha, sub_chunk in _optimal_split(chunk, alpha_pattern):
-                mode = MODE_ALPHA_NUM if is_alpha else MODE_8BIT_BYTE
-                yield QRData(sub_chunk, mode=mode, check_data=False)
+    header = {mode: (4 + length_in_bits(mode, version)) * 6 for mode in _SIXTH_BITS}
+    # For each mode, the fewest sixths of a bit that encode the data so far
+    # with its last chunk in that mode, and for each byte, the mode of the
+    # byte before it on that cheapest path.
+    cost = {None: 0}
+    came_from = []
+    for byte in data:
+        previous = min(cost, key=lambda mode: _whole_bits(cost[mode]))
+        new_chunk = _whole_bits(cost[previous])
+        next_cost, step = {}, {}
+        for mode in _modes_for(byte):
+            if mode in cost and cost[mode] <= new_chunk + header[mode]:
+                next_cost[mode], step[mode] = cost[mode], mode
+            else:
+                next_cost[mode], step[mode] = new_chunk + header[mode], previous
+            next_cost[mode] += _SIXTH_BITS[mode]
+        cost = next_cost
+        came_from.append(step)
 
+    mode = min(cost, key=lambda mode: _whole_bits(cost[mode]))
+    modes = []
+    for step in reversed(came_from):
+        modes.append(mode)
+        mode = step[mode]
+    modes.reverse()
 
-def _optimal_split(data, pattern):
-    while data:
-        match = re.search(pattern, data)
-        if not match:
-            break
-        start, end = match.start(), match.end()
-        if start:
-            yield False, data[:start]
-        yield True, data[start:end]
-        data = data[end:]
-    if data:
-        yield False, data
+    start = 0
+    for end in range(1, len(data) + 1):
+        if end == len(data) or modes[end] != modes[start]:
+            yield QRData(data[start:end], mode=modes[start], check_data=False)
+            start = end
 
 
 def to_bytestring(data):

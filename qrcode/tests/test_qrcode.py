@@ -253,14 +253,63 @@ def test_optimize():
     text = "A1abc12345def1HELLOa"
     qr.add_data(text, optimize=4)
     qr.make()
-    assert [d.mode for d in qr.data_list] == [
-        MODE_8BIT_BYTE,
-        MODE_NUMBER,
-        MODE_8BIT_BYTE,
-        MODE_ALPHA_NUM,
-        MODE_8BIT_BYTE,
+    # Splitting out the short numeric and alphanumeric runs would cost more
+    # in chunk headers than it saves.
+    assert [d.mode for d in qr.data_list] == [MODE_8BIT_BYTE]
+    assert qr.version == 2
+
+
+def test_optimize_is_never_larger_than_not_optimizing():
+    # The alphanumeric runs either side of the digits used to be split off
+    # into byte mode, which made a larger QR code than not optimizing at all.
+    text = "A" * 14 + "1" * 20 + "B"
+    qr = qrcode.QRCode()
+    qr.add_data(text)
+    qr.make()
+    assert [(d.mode, len(d)) for d in qr.data_list] == [
+        (MODE_ALPHA_NUM, 14),
+        (MODE_NUMBER, 20),
+        (MODE_ALPHA_NUM, 1),
     ]
     assert qr.version == 2
+
+    qr = qrcode.QRCode()
+    qr.add_data(text, optimize=0)
+    qr.make()
+    assert qr.version == 2
+
+
+def test_optimize_short_data():
+    # Data no longer than the old optimize length is split too.
+    qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_H)
+    qr.add_data("1111111a")
+    qr.make()
+    assert [d.mode for d in qr.data_list] == [MODE_NUMBER, MODE_8BIT_BYTE]
+    assert qr.version == 1
+
+
+def test_optimize_for_the_version():
+    # Split for versions 1 to 9, the seven digit runs would need version 11,
+    # but with the longer chunk lengths of version 10 they are better left in
+    # the byte chunk, which fits version 10.
+    qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_H)
+    qr.add_data("a1234567" * 15)
+    assert len(qr.data_list) == 30
+    qr.make()
+    assert qr.version == 10
+    assert [(d.mode, len(d)) for d in qr.data_list] == [
+        (MODE_8BIT_BYTE, 113),
+        (MODE_NUMBER, 7),
+    ]
+
+
+def test_data_list_changed_directly():
+    qr = qrcode.QRCode()
+    qr.add_data("hello")
+    qr.data_list.append(QRData("12345"))
+    qr.add_data("WORLD")
+    qr.make()
+    assert [d.data for d in qr.data_list] == [b"hello", b"12345", b"WORLD"]
 
 
 def test_optimize_short():

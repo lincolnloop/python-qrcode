@@ -165,23 +165,51 @@ class QRCode(Generic[GenericImage]):
         self.modules_count = 0
         self.data_cache = None
         self.data_list = []
+        # What was added, with any data to optimize kept whole, so it can be
+        # split again for the version that best_fit chooses, and the data_list
+        # last split from it, to notice changes made to data_list directly.
+        self._added_data = []
+        self._split_data_list = []
         self._version = self._requested_version
 
-    def add_data(self, data, optimize=20):
+    def add_data(self, data, optimize=True):
         """
         Add data to this QR Code.
 
-        :param optimize: Data will be split into multiple chunks to optimize
-            the QR size by finding to more compressed modes of at least this
-            length. Set to ``0`` to avoid optimizing at all.
+        :param optimize: Split the data into the chunks of numeric,
+            alphanumeric and byte data which make the smallest QR Code. Set to
+            ``0`` or ``False`` to encode it as a single chunk. (Before 9.0 this
+            was the shortest run of characters to split into a chunk; any
+            other number now just turns optimizing on.)
         """
+        added_data = self._get_added_data()
         if isinstance(data, util.QRData):
-            self.data_list.append(data)
+            added_data.append(data)
         elif optimize:
-            self.data_list.extend(util.optimal_data_chunks(data, minimum=optimize))
+            added_data.append(util.to_bytestring(data))
         else:
-            self.data_list.append(util.QRData(data))
+            added_data.append(util.QRData(data))
+        self._set_data_list(self._data_chunks(self._requested_version or 1))
         self.data_cache = None
+
+    def _get_added_data(self):
+        if self.data_list != self._split_data_list:
+            # data_list was changed directly, so start again from it.
+            self._added_data = list(self.data_list)
+        return self._added_data
+
+    def _set_data_list(self, data_list):
+        self.data_list = data_list
+        self._split_data_list = list(data_list)
+
+    def _data_chunks(self, version):
+        data_list = []
+        for data in self._added_data:
+            if isinstance(data, util.QRData):
+                data_list.append(data)
+            else:
+                data_list.extend(util.optimal_data_chunks(data, version=version))
+        return data_list
 
     def make(self, fit=True):
         """
@@ -251,37 +279,34 @@ class QRCode(Generic[GenericImage]):
             start = 1
         util.check_version(start)
 
-        # Corresponds to the code in util.create_data, except we don't yet know
-        # version, so optimistically assume start and check later
-        mode_sizes = util.mode_sizes_for_version(start)
-        buffer = util.BitBuffer()
-        for data in self.data_list:
-            buffer.put(data.mode, 4)
-            buffer.put(len(data), mode_sizes[data.mode])
-            data.write(buffer)
-
-        needed_bits = len(buffer)
-        # Compute the version from a thread-local view of the limit table.
-        # Bisect first, then check overflow, *before* assigning to the setter
-        # so we raise the semantically correct DataOverflowError instead of
-        # the ValueError the version setter would raise for value 41.
-        new_version = bisect_left(
-            util.BIT_LIMIT_TABLE[self.error_correction][:], needed_bits, start
+        # Use a copy of the limit table, for thread safety.
+        limits = util.BIT_LIMIT_TABLE[self.error_correction][:]
+        self._get_added_data()
+        # Chunk lengths take more bits from versions 10 and 27, which changes
+        # both the size of the data and the best way to split it, so try each
+        # range of versions in turn.
+        for band_start, last in ((1, 9), (10, 26), (27, 40)):
+            if last < start:
+                continue
+            first = max(band_start, start)
+            data_list = self._data_chunks(first)
+            mode_sizes = util.mode_sizes_for_version(first)
+            buffer = util.BitBuffer()
+            for data in data_list:
+                buffer.put(data.mode, 4)
+                buffer.put(len(data), mode_sizes[data.mode])
+                data.write(buffer)
+            needed_bits = len(buffer)
+            version = bisect_left(limits, needed_bits, first, last + 1)
+            if version <= last:
+                self._set_data_list(data_list)
+                self._set_version(version)
+                return version
+        raise exceptions.DataOverflowError(
+            "Data too large for a QR code at this error correction level. "
+            f"Data size ({needed_bits} bits) > size available in version 40 "
+            f"({limits[40]} bits)"
         )
-        if new_version == 41:
-            bit_limit = util.BIT_LIMIT_TABLE[self.error_correction][40]
-            raise exceptions.DataOverflowError(
-                "Data too large for a QR code at this error correction level. "
-                f"Data size ({needed_bits} bits) > size available in version 40 "
-                f"({bit_limit} bits)"
-            )
-        self._set_version(new_version)
-
-        # Now check whether we need more bits for the mode sizes, recursing if
-        # our guess was too low
-        if mode_sizes is not util.mode_sizes_for_version(self.version):
-            self.best_fit(start=self.version)
-        return self.version
 
     def best_mask_pattern(self):
         """
