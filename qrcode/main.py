@@ -195,8 +195,8 @@ class QRCode(Generic[GenericImage]):
         :param fit: If ``True`` (or if a size has not been provided), find the
             best fit for the data to avoid data overflow errors.
         """
-        if fit or (self.version is None):
-            self.best_fit(start=self.version)
+        if fit or self._version is None:
+            self.best_fit(start=self._version)
         if self.mask_pattern is None:
             self.makeImpl(False, self.best_mask_pattern())
         else:
@@ -260,36 +260,38 @@ class QRCode(Generic[GenericImage]):
         util.check_version(start)
 
         # Corresponds to the code in util.create_data, except we don't yet know
-        # version, so optimistically assume start and check later
-        mode_sizes = util.mode_sizes_for_version(start)
+        # the version (which only changes the size of each length field).
         buffer = util.BitBuffer()
         for data in self.data_list:
-            buffer.put(data.mode, 4)
-            buffer.put(len(data), mode_sizes[data.mode])
             data.write(buffer)
+        data_bits = len(buffer)
 
-        needed_bits = len(buffer)
-        # Compute the version from a thread-local view of the limit table.
-        # Bisect first, then check overflow, *before* assigning to the setter
-        # so we raise the semantically correct DataOverflowError instead of
-        # the ValueError the version setter would raise for value 41.
-        new_version = bisect_left(
-            util.BIT_LIMIT_TABLE[self.error_correction][:], needed_bits, start
-        )
-        if new_version == 41:
-            bit_limit = util.BIT_LIMIT_TABLE[self.error_correction][40]
-            raise exceptions.DataOverflowError(
-                "Data too large for a QR code at this error correction level. "
-                f"Data size ({needed_bits} bits) > size available in version 40 "
-                f"({bit_limit} bits)"
+        # Optimistically assume start, trying again if that guess was too low
+        # to have the right length field sizes.
+        while True:
+            mode_sizes = util.mode_sizes_for_version(start)
+            needed_bits = data_bits + sum(
+                4 + mode_sizes[data.mode] for data in self.data_list
             )
-        self._set_version(new_version)
-
-        # Now check whether we need more bits for the mode sizes, recursing if
-        # our guess was too low
-        if mode_sizes is not util.mode_sizes_for_version(self.version):
-            self.best_fit(start=self.version)
-        return self.version
+            # Compute the version from a thread-local view of the limit table.
+            # Bisect first, then check overflow, *before* assigning to the
+            # setter so we raise the semantically correct DataOverflowError
+            # instead of the ValueError the version setter would raise for
+            # value 41.
+            new_version = bisect_left(
+                util.BIT_LIMIT_TABLE[self.error_correction][:], needed_bits, start
+            )
+            if new_version == 41:
+                bit_limit = util.BIT_LIMIT_TABLE[self.error_correction][40]
+                raise exceptions.DataOverflowError(
+                    "Data too large for a QR code at this error correction level. "
+                    f"Data size ({needed_bits} bits) > size available in version 40 "
+                    f"({bit_limit} bits)"
+                )
+            self._set_version(new_version)
+            if mode_sizes is util.mode_sizes_for_version(new_version):
+                return new_version
+            start = new_version
 
     def best_mask_pattern(self):
         """
