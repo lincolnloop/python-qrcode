@@ -697,3 +697,52 @@ def test_core_does_not_warn_about_other_factories_options():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         qr.make_image(image_factory=Factory, embedded_image="logo")
+
+
+def test_data_is_split_again_after_it_did_not_fit():
+    # The ranges of versions which best_fit() tries and gives up on must not
+    # be taken for a data_list changed directly, which is never split again.
+    data = "a1234567" * 260
+    qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_H)
+    qr.add_data(data)
+    with pytest.raises(DataOverflowError):
+        qr.make()
+
+    qr.error_correction = qrcode.ERROR_CORRECT_L
+    qr.make()
+
+    fresh = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_L)
+    fresh.add_data(data)
+    fresh.make()
+    assert qr.version == fresh.version
+    assert [(d.mode, len(d)) for d in qr.data_list] == [
+        (d.mode, len(d)) for d in fresh.data_list
+    ]
+    assert len(qr.data_list) < len(data) // 8
+
+
+def test_best_fit_keeps_the_data_list_it_reuses():
+    qr = qrcode.QRCode()
+    qr.add_data("abc")
+    chunks = qr.data_list
+
+    qr.make()
+
+    assert qr.data_list is chunks
+
+
+def test_setup_methods_use_modules_count():
+    # As 8.2 did, rather than the size of the matrix, which a subclass might
+    # make larger.
+    qr = qrcode.QRCode(version=1)
+    qr.modules_count = 21
+    qr.modules = [[None] * 23 for _ in range(23)]
+
+    qr.setup_type_info(False, 0)
+    qr.setup_timing_pattern()
+    qr.setup_position_probe_pattern(qr.modules_count - 7, 0)
+
+    assert qr.modules[8][22] is None
+    assert qr.modules[22][8] is None
+    assert qr.modules[6][14] is None
+    assert qr.modules[22][0] is None

@@ -187,3 +187,30 @@ def test_rs_remainder(ec_count):
         expected = [0] * (ec_count - len(remainder)) + list(remainder)
 
         assert util._rs_remainder(data, ec_count) == expected[-ec_count:]
+
+
+@pytest.mark.parametrize("version", [1, 9, 10, 26, 27, 40])
+def test_write_data_list(version):
+    data_list = [
+        util.QRData(b"12345", mode=util.MODE_NUMBER),
+        util.QRData(b"HELLO", mode=util.MODE_ALPHA_NUM),
+        util.QRData(b"hello", mode=util.MODE_8BIT_BYTE),
+    ]
+    expected = util.BitBuffer()
+    for data in data_list:
+        expected.put(data.mode, 4)
+        expected.put(len(data), util.length_in_bits(data.mode, version))
+        data.write(expected)
+
+    buffer = util.BitBuffer()
+    util.write_data_list(buffer, data_list, version)
+
+    assert (buffer.buffer, len(buffer)) == (expected.buffer, len(expected))
+
+
+def test_create_data_rejects_an_invalid_mode():
+    data = util.QRData("abc")
+    data.mode = 3
+
+    with pytest.raises(TypeError, match=r"Invalid mode \(3\)"):
+        util.create_data(1, 0, [data])
