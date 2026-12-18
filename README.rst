@@ -169,6 +169,12 @@ Or in Python:
     
     img.save('some_file.svg')
 
+The path factory draws the outlines of the dark areas rather than a square for
+each module, in a single ``<path>`` with ``fill-rule="evenodd"``. This makes a
+file about a sixteenth of the size of the one from the simple factory, and
+leaves no hairlines between modules at any zoom level. A module drawer other
+than the default (see `Styled Image`_) draws each module separately instead.
+
 Two other related factories are available that work the same, but also fill the
 background of the SVG with white::
 
