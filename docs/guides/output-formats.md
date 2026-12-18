@@ -4,17 +4,17 @@ Pick an image factory based on where the QR code will be displayed.
 
 ## Choosing a factory
 
-| Factory | Output | Extra deps | Best for |
-| --- | --- | --- | --- |
-| `PurePngImage` | PNG | None | Small, fast PNGs without installing Pillow (default when Pillow is absent) |
-| `PilImage` | PNG, JPEG, WebP, GIF… | `qrcode[pil]` | Default when Pillow is installed; full Pillow post-processing |
-| `StyledPilImage` | PNG, JPEG, WebP… | `qrcode[pil]` | Rounded shapes, gradients, and center logos ([Styling guide](styling.md)) |
-| `SvgPathImage` | Standalone SVG | None | Crisp vector graphics; merges modules into one compact `<path>` |
-| `SvgPathFillImage` | Standalone SVG | None | Same as `SvgPathImage`, with a solid white background |
-| `SvgImage` / `SvgFillImage` | Standalone SVG | None | One `<rect>` per module (or custom SVG drawers) |
-| `SvgFragmentImage` | SVG fragment | None | Embedding `<svg>` directly inside HTML (no XML declaration) |
+| Factory | Shortcut | Output | Extra deps | Best for |
+| --- | --- | --- | --- | --- |
+| `PurePngImage` | `"png"` | PNG | None | Small, fast PNGs without installing Pillow (default when Pillow is absent) |
+| `PilImage` | `"pil"` | PNG, JPEG, WebP, GIF… | `qrcode[pil]` | Default when Pillow is installed; full Pillow post-processing |
+| `StyledPilImage` | `"styled-pil"` | PNG, JPEG, WebP… | `qrcode[pil]` | Rounded shapes, gradients, and center logos ([Styling guide](styling.md)) |
+| `SvgPathImage` | `"svg-path"` | Standalone SVG | None | Crisp vector graphics; merges modules into one compact `<path>` |
+| `SvgPathFillImage` | `"svg-path-fill"` | Standalone SVG | None | Same as `SvgPathImage`, with a solid white background |
+| `SvgImage` / `SvgFillImage` | `"svg"` / `"svg-fill"` | Standalone SVG | None | One `<rect>` per module (or custom SVG drawers) |
+| `SvgFragmentImage` | `"svg-fragment"` | SVG fragment | None | Embedding `<svg>` directly inside HTML (no XML declaration) |
 
-Pass any factory to `qrcode.make(..., image_factory=...)` or `QRCode(image_factory=...)`.
+Pass either a string shortcut (e.g. `image_factory="svg-path"`) or a factory class from `qrcode.image` to `qrcode.make(..., image_factory=...)`, `QRCode(image_factory=...)`, or `qr.make_image(image_factory=...)`.
 
 ---
 
@@ -24,14 +24,13 @@ Both `PilImage` and `PurePngImage` accept `fill_color` and `back_color` as color
 
 ```python
 import qrcode
-from qrcode.image.pure import PurePngImage
-
-qr = qrcode.QRCode(box_size=10, border=4)
-qr.add_data("Some data")
 
 # Pure Python PNG (zero dependencies)
-img = qr.make_image(
-    image_factory=PurePngImage,
+img = qrcode.make(
+    "Some data",
+    image_factory="png",
+    box_size=10,
+    border=4,
     fill_color="#1d3557",
     back_color="transparent",
 )
@@ -50,14 +49,14 @@ In benchmarks at `box_size=10`, level 1 roughly halved PNG encoding time but pro
 4–12% compared with level 6 but took 3–6 times as long.
 Level 0 disables compression. All levels produce identical pixels.
 
-### Image dimensions (`pixel_size` vs `width`)
+### Image dimensions (`pixel_size` vs `modules_count` / `width`)
 
-`img.width` counts **QR modules** (excluding the border), not pixels. Use `img.pixel_size` for pixel dimensions when pasting or laying out images:
+`img.modules_count` (also available as `img.width`) counts **QR modules** (excluding the border), not pixels. Use `img.pixel_size` for pixel dimensions when pasting or laying out images:
 
 ```python
 img = qrcode.make("Some data")
-img.width       # 21 (modules, without border)
-img.pixel_size  # 290 (pixels, including border — matches img.size[0] for Pillow)
+img.modules_count  # 21 (modules, without border)
+img.pixel_size     # 290 (pixels, including border — matches img.size[0] for Pillow)
 ```
 
 ---
@@ -68,9 +67,8 @@ img.pixel_size  # 290 (pixels, including border — matches img.size[0] for Pill
 
 ```python
 import qrcode
-from qrcode.image.svg import SvgPathImage
 
-img = qrcode.make("Some data", image_factory=SvgPathImage)
+img = qrcode.make("Some data", image_factory="svg-path")
 img.save("code.svg")
 ```
 
@@ -79,47 +77,55 @@ img.save("code.svg")
 SVGs omit fixed `width` and `height` attributes by default so they scale to fit their container via `viewBox`. Pass explicit dimensions when you want a fixed physical size:
 
 ```python
-qr = qrcode.QRCode(image_factory=SvgPathImage)
-qr.add_data("Some data")
-img = qr.make_image(width="29mm", height="29mm")
+img = qrcode.make("Some data", image_factory="svg-path", width="29mm", height="29mm")
 ```
 
 ### Colors & root attributes
 
-SVG factories ignore `fill_color` and `back_color`. Subclass a factory to change colors:
+All SVG factories accept `fill_color` and `back_color` as CSS color strings (e.g. `"#1d3557"`, `"navy"`, `"transparent"`) or RGB/RGBA tuples:
 
 ```python
-from qrcode.image.svg import SvgPathImage
-
-
-class BrandSvg(SvgPathImage):
-    QR_PATH_STYLE = {**SvgPathImage.QR_PATH_STYLE, "fill": "#1d3557"}
-    background = "#f1faee"
-
-
-img = qrcode.make("Some data", image_factory=BrandSvg)
+img = qrcode.make(
+    "Some data",
+    image_factory="svg-path",
+    fill_color="#1d3557",
+    back_color="#f1faee",
+)
 ```
 
 Extra string keyword arguments (without underscores) become attributes on the root `<svg>` element. Use `attrib` for reserved or hyphenated names:
 
 ```python
-img = qr.make_image(attrib={"class": "qr-code", "aria-label": "Scan me"})
+img = qrcode.make(
+    "Some data",
+    image_factory="svg-path",
+    attrib={"class": "qr-code", "aria-label": "Scan me"},
+)
 ```
 
-### Exporting as a string
+### Exporting as bytes or a string
 
 ```python
+svg_bytes = img.to_bytes()
 svg_text = img.to_string(encoding="unicode")
 ```
 
 ---
 
-## Web & HTML (`to_data_uri`)
+## In-memory bytes & HTML (`to_bytes`, `to_data_uri`)
 
-Every image factory provides `to_data_uri()` for inline `<img src>` or CSS `url()`:
+Every image factory provides `to_bytes()` for web responses and `to_data_uri()` for inline `<img src>` or CSS `url()`:
 
 ```python
 img = qrcode.make("Some data")
+
+# Raw encoded bytes (PNG by default)
+png_bytes = img.to_bytes()
+
+# Alternative raster formats require Pillow (qrcode[pil])
+webp_bytes = qrcode.make("Some data", image_factory="pil").to_bytes(format="WEBP")
+
+# Inline data URI
 html = f'<img src="{img.to_data_uri()}" alt="QR code">'
 ```
 
@@ -144,6 +150,7 @@ qr.print_ascii(invert=True)
 # ANSI background colors (requires a TTY)
 qr.print_tty()
 
-# Raw 2D list of booleans (includes border)
+# Raw 2D list of booleans (includes border; pass border=0 to omit)
 matrix = qr.get_matrix()
+unbordered = qr.get_matrix(border=0)
 ```

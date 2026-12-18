@@ -11,10 +11,30 @@
   `get_image()` returns `None` rather than a `png.Writer`. The `png` extra is
   kept but installs nothing.
 
-- `StyledPilImage` now uses `fill_color` and `back_color`, which it previously
-  ignored, so code which passed them will now produce a colored image. They
-  take the same values as they do for `PilImage`. Passing either along with
-  `color_mask` raises a `ValueError`.
+- `StyledPilImage` and all SVG factories now use `fill_color` and `back_color`
+  (CSS color strings or RGB/RGBA tuples), which they previously ignored, so
+  code which passed them will now produce a colored image. On `StyledPilImage`,
+  passing either along with `color_mask` raises a `ValueError`.
+
+- `qrcode.make()` now requires `data` (and raises `TypeError` for `None` rather
+  than encoding `"None"`), takes `QRCode` parameters and `optimize` explicitly,
+  and forwards all other keyword arguments to `make_image()`.
+
+- `error_correction` now accepts `"L"`, `"M"`, `"Q"`, `"H"` (case-insensitive)
+  in addition to the `ERROR_CORRECT_*` integer constants, and no longer coerces
+  booleans, floats, or numeric strings via `int()`.
+
+- `image_factory` now accepts built-in string shortcuts (`"png"`, `"pil"`,
+  `"styled-pil"`, `"svg"`, `"svg-fill"`, `"svg-fragment"`, `"svg-path"`,
+  `"svg-path-fill"`). An unrecognized string raises `ValueError`; non-string,
+  non-`BaseImage` values raise `TypeError` (rather than `AssertionError`, which
+  `python -O` skipped).
+
+- Passing an unknown string alias to `module_drawer` or `eye_drawer` now raises
+  `ValueError` listing the valid aliases rather than `KeyError`.
+
+- `PurePngImage.save()` now validates `kind`/`format` (raising `ValueError` for
+  unsupported formats) and accepts any `os.PathLike`.
 
 - Dropped support for Python 3.10, which is end-of-life. Python 3.11 or later is
   now required.
@@ -93,26 +113,30 @@
   `BitBuffer.get()`, and the `transform` argument of
   `BaseImage.check_kind()`.
 
-- An `image_factory` which isn't a subclass of `BaseImage` now raises
-  `TypeError` rather than `AssertionError`, which `python -O` skipped.
-
 **Added:**
 
-- `--box-size` and `--border` options of the `qr` command. (ashishdhillon in
-  [#451], closes [#114])
-- `to_data_uri()` on the image, for putting a QR code in a page with `<img src>`
-  or a CSS `url()`.
+- `--box-size`, `--border`, `--fill-color`, and `--back-color` options of the
+  `qr` command, automatic `svg-path` selection for `.svg` `--output` files, and
+  `styled-pil`, `svg-fill`, and `svg-path-fill` factory aliases. (ashishdhillon
+  in [#451], closes [#114])
+- `to_bytes()` and `to_data_uri()` on `BaseImage` (available on all image
+  factories), plus `modules_count` on `BaseImage`.
+- `qrcode.image` re-exports of built-in image factories (with lazy loading for
+  `PilImage` and `StyledPilImage`), automatic `StyledPilImage` selection when
+  styling options are passed with the default factory, and string
+  `drawer_aliases` on `StyledPilImage`.
+- `QRCode.get_matrix(border=...)` optional border parameter without mutating
+  `self.border`.
+- `qrcode/py.typed` PEP 561 marker and public type annotations.
 - `warnings_for(qr)` on an image factory, for warnings which `make_image()`
   gives about the image, such as that it may be hard to read. `StyledPilImage`
   gives the one about an embedded image with a low error correction level this
   way, so other factories which take an `embedded_image` argument no longer get
   it.
-
-**Deprecated:**
-
-- Passing `fill_color` or `back_color` to an SVG factory. They never changed its
-  colors, and are now ignored with a `DeprecationWarning` rather than added to
-  the `<svg>` tag. They will be rejected in 10.0.
+- `UserWarning` when accessing `.height` on `PilImage` or `StyledPilImage`
+  (since `.height` returns pixels while `.width` returns QR modules).
+- `qrcode.run_example()` now falls back to `print_ascii()` when Pillow is not
+  installed.
 
 **Changed:**
 

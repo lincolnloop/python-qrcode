@@ -3,7 +3,7 @@
 .SH NAME
 qr \- script to create QR codes at the command line
 .SH SYNOPSIS
-qr [\-\-help] [\-\-factory=FACTORY] [\-\-optimize=OPTIMIZE] [\-\-error\-correction=LEVEL] [\-\-box\-size=SIZE] [\-\-border=BOXES] [\-\-mask\-pattern=PATTERN] [data]
+qr [\-\-help] [\-\-version] [\-\-factory=FACTORY] [\-\-factory\-drawer=DRAWER] [\-\-optimize=OPTIMIZE] [\-\-error\-correction=LEVEL] [\-\-box\-size=SIZE] [\-\-border=BOXES] [\-\-mask\-pattern=PATTERN] [\-\-fill\-color=COLOR] [\-\-back\-color=COLOR] [\-\-ascii] [\-\-output=PATH] [data]
 .SH DESCRIPTION
 This script uses the python qrcode module. It can take data from stdin or from the commandline and generate a QR code.
 Normally it will output the QR code as ascii art to the terminal. If the output is piped to a file, it will output the image (default type of PNG).
@@ -15,13 +15,30 @@ Show a help message.
 .RE
 
 .PP
+\fB\ \-\-version\fR
+.RS 4
+Show the installed qrcode version and exit.
+.RE
+
+.PP
 \fB\ \-\-factory=FACTORY\fR
 .RS 4
 Full python path to the image factory class to create the
 image with. You can use the following shortcuts to the
 built-in image factory classes: pil (default), png (
-default if pillow is not installed), svg, svg-fragment,
-svg-path.
+default if pillow is not installed), styled-pil, svg,
+svg-fill, svg-fragment, svg-path, svg-path-fill. When
+\-\-factory and \-\-ascii are omitted and \-\-output ends
+with .svg, svg-path is selected automatically.
+.RE
+
+.PP
+\fB\ \-\-factory\-drawer=DRAWER\fR
+.RS 4
+Use an alternate module drawer alias supported by the selected
+factory (e.g. circle, gapped-circle, gapped-square for SVG
+factories; rounded, circle, square, vertical-bars, horizontal-bars
+for styled-pil).
 .RE
 
 .PP
@@ -61,6 +78,35 @@ specification).
 The mask pattern (0-7) to use. By default the pattern that
 scores best under the standard penalty rules is chosen
 automatically.
+.RE
+
+.PP
+\fB\ \-\-fill\-color=COLOR\fR
+.RS 4
+Foreground color for the QR modules (e.g. black, #1d3557).
+Ignored for terminal output.
+.RE
+
+.PP
+\fB\ \-\-back\-color=COLOR\fR
+.RS 4
+Background color (e.g. white, transparent, #f1faee).
+Ignored for terminal output.
+.RE
+
+.PP
+\fB\ \-\-ascii\fR
+.RS 4
+Print as Unicode ASCII art even if stdout is redirected or
+\-\-output is set (ignored when \-\-factory is given).
+.RE
+
+.PP
+\fB\ \-\-output=PATH\fR
+.RS 4
+Write output directly to a file instead of stdout. A .svg
+suffix selects the svg-path factory when \-\-factory and
+\-\-ascii are not given.
 .RE
 
 .PP

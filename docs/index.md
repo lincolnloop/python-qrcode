@@ -64,27 +64,42 @@ Add the `pil` extra for [Pillow](https://pillow.readthedocs.io/) support (extra 
 </figure>
 </div>
 
-## More control with `QRCode`
+## More control
 
-Use `QRCode` to control size, error correction, border, or colors:
+`qrcode.make()` accepts `QRCode` parameters (`version`, `error_correction`, `box_size`, `border`, `image_factory`, `mask_pattern`, `optimize`) as well as factory options like `fill_color` and `back_color`:
+
+```python
+import qrcode
+
+img = qrcode.make(
+    "https://github.com/lincolnloop/python-qrcode",
+    error_correction="M",
+    box_size=10,
+    border=4,
+    fill_color="#1d3557",
+    back_color="#f1faee",
+)
+img.save("colored.png")
+```
+
+Use `QRCode` directly when you want to append multiple chunks, reuse settings, render terminal art, or inspect the raw matrix:
 
 ```python
 import qrcode
 
 qr = qrcode.QRCode(
     version=None,  # (1)!
-    error_correction=qrcode.ERROR_CORRECT_M,
+    error_correction="M",
     box_size=10,
     border=4,
 )
 qr.add_data("https://github.com/lincolnloop/python-qrcode")
-qr.make(fit=True)
 
 img = qr.make_image(fill_color="#1d3557", back_color="#f1faee")
 img.save("colored.png")
 ```
 
-1. `version` is `1`–`40` (version 1 is a 21×21 matrix). Leave as `None` with `fit=True` to pick the smallest version that fits your data.
+1. `version` is `1`–`40` (version 1 is a 21×21 matrix). Leave as `None` to pick the smallest version that fits your data automatically.
 
 !!! tip "Reusing a `QRCode` instance"
     `add_data()` appends to existing data. Call `qr.clear()` first to generate a fresh code with the same settings.

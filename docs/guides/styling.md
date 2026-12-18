@@ -24,51 +24,43 @@ Use `StyledPilImage` (requires `qrcode[pil]`) for custom module shapes, eye styl
 
 ## PIL module drawers
 
-Pass `module_drawer=` to `make_image(image_factory=StyledPilImage, ...)`:
+Pass `module_drawer=` (as a string alias or drawer instance) to `qrcode.make()` or `make_image()`. When `image_factory` is not specified, styling options automatically select `StyledPilImage`:
 
 ```python
 import qrcode
-from qrcode.image.styledpil import StyledPilImage
-from qrcode.image.styles.moduledrawers.pil import RoundedModuleDrawer
 
-qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_H)
-qr.add_data("https://github.com/lincolnloop/python-qrcode")
-
-img = qr.make_image(
-    image_factory=StyledPilImage,
-    module_drawer=RoundedModuleDrawer(),
+img = qrcode.make(
+    "https://github.com/lincolnloop/python-qrcode",
+    error_correction="H",
+    module_drawer="rounded",
 )
 img.save("rounded.png")
 ```
 
 ![All seven PIL module drawers](../assets/images/module-drawers.png){ .qr-gallery }
 
-All drawers live in `qrcode.image.styles.moduledrawers.pil`:
+All drawers live in `qrcode.image.styles.moduledrawers.pil` and have string aliases on `StyledPilImage`:
 
-| Class | Parameters & defaults |
-| --- | --- |
-| `SquareModuleDrawer` | *(none)* — default solid squares |
-| `GappedSquareModuleDrawer` | `size_ratio=0.8` |
-| `CircleModuleDrawer` | *(none)* |
-| `GappedCircleModuleDrawer` | `size_ratio=0.9` |
-| `RoundedModuleDrawer` | `radius_ratio=1` (`0` = sharp corners, `1` = full round) |
-| `VerticalBarsDrawer` | `horizontal_shrink=0.8` |
-| `HorizontalBarsDrawer` | `vertical_shrink=0.8` |
+| Alias | Class | Parameters & defaults |
+| --- | --- | --- |
+| `"square"` | `SquareModuleDrawer` | *(none)* — default solid squares |
+| `"gapped-square"` | `GappedSquareModuleDrawer` | `size_ratio=0.8` |
+| `"circle"` | `CircleModuleDrawer` | *(none)* |
+| `"gapped-circle"` | `GappedCircleModuleDrawer` | `size_ratio=0.9` |
+| `"rounded"` | `RoundedModuleDrawer` | `radius_ratio=1` (`0` = sharp corners, `1` = full round) |
+| `"vertical-bars"` | `VerticalBarsDrawer` | `horizontal_shrink=0.8` |
+| `"horizontal-bars"` | `HorizontalBarsDrawer` | `vertical_shrink=0.8` |
 
 ### Styling the corner eyes separately
 
 Pass `eye_drawer=` to keep the three finder patterns crisp while styling data modules:
 
 ```python
-from qrcode.image.styles.moduledrawers.pil import (
-    RoundedModuleDrawer,
-    SquareModuleDrawer,
-)
-
-img = qr.make_image(
-    image_factory=StyledPilImage,
-    module_drawer=RoundedModuleDrawer(),
-    eye_drawer=SquareModuleDrawer(),
+img = qrcode.make(
+    "https://github.com/lincolnloop/python-qrcode",
+    error_correction="H",
+    module_drawer="rounded",
+    eye_drawer="square",
     fill_color="#1d3557",
     back_color="white",
 )
@@ -118,15 +110,11 @@ Center a logo using `embedded_image_path` (file path) or `embedded_image` (an op
 
 ```python
 import qrcode
-from qrcode.image.styledpil import StyledPilImage
-from qrcode.image.styles.moduledrawers.pil import RoundedModuleDrawer
 
-qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_H)
-qr.add_data("https://github.com/lincolnloop/python-qrcode")
-
-img = qr.make_image(
-    image_factory=StyledPilImage,
-    module_drawer=RoundedModuleDrawer(),
+img = qrcode.make(
+    "https://github.com/lincolnloop/python-qrcode",
+    error_correction="H",
+    module_drawer="rounded",
     embedded_image_path="logo.png",
     embedded_image_ratio=0.25,
 )

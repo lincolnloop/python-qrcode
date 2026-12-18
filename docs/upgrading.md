@@ -21,9 +21,21 @@ Summary of breaking changes and deprecations introduced in `qrcode` 9.0. For the
 - `img.get_image()` returns `None` instead of a `png.Writer`.
 - Removed the `pymaging` CLI factory alias and `PymagingImage` class — use `png` / `PurePngImage`.
 
-### `StyledPilImage` now applies `fill_color` and `back_color`
+### `qrcode.make()` requires `data` and forwards image options
 
-Code that previously passed `fill_color` or `back_color` to `StyledPilImage` (where they were ignored) will now render in those colors. Passing either alongside `color_mask` raises `ValueError`.
+`qrcode.make()` now requires `data` (and rejects `None` instead of encoding `"None"`), accepts `QRCode` parameters explicitly (plus `optimize=True`), and forwards remaining keyword arguments (such as `fill_color`, `back_color`, `width`, `module_drawer`, or `embedded_image_path`) directly to `make_image()`.
+
+### Strict `error_correction` validation and string levels
+
+`error_correction` now accepts case-insensitive `"L"`, `"M"`, `"Q"`, `"H"` alongside the `ERROR_CORRECT_*` integer constants, and rejects booleans, floats, and numeric strings (such as `"0"`–`"3"`) that were previously coerced via `int()`.
+
+### `StyledPilImage` and SVG factories now apply `fill_color` and `back_color`
+
+Code that previously passed `fill_color` or `back_color` to `StyledPilImage` or any SVG factory (where they were previously ignored or added as XML attributes) will now render in those colors. On `StyledPilImage`, passing either alongside `color_mask` raises `ValueError`.
+
+### Unknown factory strings and drawer aliases raise `ValueError`
+
+Passing a built-in factory name (like `"svg-path"`, `"png"`, `"styled-pil"`) to `image_factory=` is now supported; an unrecognized string raises `ValueError` (non-class, non-string values still raise `TypeError`). Unknown `module_drawer` / `eye_drawer` aliases now raise `ValueError` instead of `KeyError`.
 
 ### SVG sizing and coordinates
 
@@ -65,9 +77,3 @@ Custom factories must implement `new_image()` and `save()`; omitting either now 
 ### Optimal data segmentation (`optimize`)
 
 Data is now split optimally across numeric, alphanumeric, and byte segments for the target version, and `optimize` defaults to `True`. Many QR codes are smaller and some have different module patterns for the same version. Pass `optimize=0` (or `False`) or explicit `QRData` chunks to preserve single-chunk encoding.
-
----
-
-## Deprecations
-
-- Passing `fill_color` or `back_color` to an SVG factory now emits a `DeprecationWarning` and will raise an error in 10.0. Subclass the factory instead (see [Output Formats](guides/output-formats.md#colors-root-attributes)).

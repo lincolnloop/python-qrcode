@@ -3,7 +3,7 @@ from __future__ import annotations
 import sys
 import warnings
 from bisect import bisect_left
-from typing import Generic, NamedTuple, TypeVar, cast, overload
+from typing import Any, Generic, NamedTuple, TypeVar, cast, overload
 
 from qrcode import constants, exceptions, util
 from qrcode.image import resolve_factory
@@ -20,18 +20,48 @@ DataPlacement = tuple[bytes, bytes, list[int], dict[int, int]]
 _data_placements: dict[int, DataPlacement] = {}
 
 
+@overload
 def make(
-    data,
+    data: Any,
     *,
-    version=None,
-    error_correction=constants.ERROR_CORRECT_M,
-    box_size=10,
-    border=4,
-    image_factory=None,
-    mask_pattern=None,
-    optimize=True,
-    **image_kwargs,
-):
+    version: int | None = None,
+    error_correction: int | str = constants.ERROR_CORRECT_M,
+    box_size: int = 10,
+    border: int = 4,
+    image_factory: type[GenericImageLocal],
+    mask_pattern: int | None = None,
+    optimize: bool | int = True,
+    **image_kwargs: Any,
+) -> GenericImageLocal: ...
+
+
+@overload
+def make(
+    data: Any,
+    *,
+    version: int | None = None,
+    error_correction: int | str = constants.ERROR_CORRECT_M,
+    box_size: int = 10,
+    border: int = 4,
+    image_factory: str | None = None,
+    mask_pattern: int | None = None,
+    optimize: bool | int = True,
+    **image_kwargs: Any,
+) -> BaseImage: ...
+
+
+def make(
+    data: Any,
+    *,
+    version: int | None = None,
+    error_correction: int | str = constants.ERROR_CORRECT_M,
+    box_size: int = 10,
+    border: int = 4,
+    image_factory: type[BaseImage] | str | None = None,
+    mask_pattern: int | None = None,
+    optimize: bool | int = True,
+    **image_kwargs: Any,
+) -> BaseImage:
     if data is None:
         raise TypeError("data must not be None")
     qr = QRCode(
@@ -362,15 +392,49 @@ class QRCode(Generic[GenericImage]):
     # The version asked for by the caller, rather than one fitted to the data.
     _requested_version: int | None = None
 
+    @overload
+    def __init__(
+        self: QRCode[GenericImage],
+        version: int | None = None,
+        error_correction: int | str = constants.ERROR_CORRECT_M,
+        box_size: int = 10,
+        border: int = 4,
+        *,
+        image_factory: type[GenericImage],
+        mask_pattern: int | None = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(
+        self: QRCode[GenericImage],
+        version: int | None,
+        error_correction: int | str,
+        box_size: int,
+        border: int,
+        image_factory: type[GenericImage],
+        mask_pattern: int | None = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(
+        self: QRCode[BaseImage],
+        version: int | None = None,
+        error_correction: int | str = constants.ERROR_CORRECT_M,
+        box_size: int = 10,
+        border: int = 4,
+        image_factory: str | None = None,
+        mask_pattern: int | None = None,
+    ) -> None: ...
+
     def __init__(
         self,
-        version=None,
-        error_correction=constants.ERROR_CORRECT_M,
-        box_size=10,
-        border=4,
+        version: int | None = None,
+        error_correction: int | str = constants.ERROR_CORRECT_M,
+        box_size: int = 10,
+        border: int = 4,
         image_factory: type[GenericImage] | str | None = None,
-        mask_pattern=None,
-    ):
+        mask_pattern: int | None = None,
+    ) -> None:
         _check_box_size(box_size)
         _check_border(border)
         self.version = version
@@ -410,7 +474,7 @@ class QRCode(Generic[GenericImage]):
         return self._error_correction
 
     @error_correction.setter
-    def error_correction(self, value) -> None:
+    def error_correction(self, value: int | str) -> None:
         value = _parse_error_correction(value)
         if value != getattr(self, "_error_correction", None):
             self.data_cache = None
@@ -419,17 +483,17 @@ class QRCode(Generic[GenericImage]):
         self._error_correction = value
 
     @property
-    def mask_pattern(self):
+    def mask_pattern(self) -> int | None:
         return self._mask_pattern
 
     @mask_pattern.setter
-    def mask_pattern(self, pattern):
+    def mask_pattern(self, pattern: int | None) -> None:
         _check_mask_pattern(pattern)
         if pattern != self._mask_pattern:
             self.data_cache = None
         self._mask_pattern = pattern
 
-    def clear(self):
+    def clear(self) -> None:
         """
         Reset the internal data.
         """
@@ -440,7 +504,7 @@ class QRCode(Generic[GenericImage]):
         self._added_data = _AddedData()
         self._version = self._requested_version
 
-    def add_data(self, data, optimize=True):
+    def add_data(self, data: Any, optimize: bool | int = True) -> None:
         """
         Add data to this QR Code.
 
@@ -463,7 +527,7 @@ class QRCode(Generic[GenericImage]):
         )
         self.data_cache = None
 
-    def make(self, fit=True):
+    def make(self, fit: bool = True) -> None:
         """
         Compile the data into a QR Code array.
 
@@ -511,7 +575,7 @@ class QRCode(Generic[GenericImage]):
     def setup_position_probe_pattern(self, row, col):
         _setup_position_probe_pattern(self.modules, self.modules_count, row, col)
 
-    def best_fit(self, start=None):
+    def best_fit(self, start: int | None = None) -> int:
         """
         Find the minimum size required to fit in the data.
         """
@@ -549,7 +613,7 @@ class QRCode(Generic[GenericImage]):
             f"({limits[40]} bits)"
         )
 
-    def best_mask_pattern(self):
+    def best_mask_pattern(self) -> int:
         """
         Find the most efficient mask pattern.
         """
@@ -771,7 +835,7 @@ class QRCode(Generic[GenericImage]):
         for row, col, digit in zip(rows, cols, digits, strict=True):
             modules[row][col] = digit == "1"
 
-    def get_matrix(self, border: int | None = None):
+    def get_matrix(self, border: int | None = None) -> list[list[bool]]:
         """
         Return the QR Code as a multidimensional array, including the border.
 
@@ -788,7 +852,7 @@ class QRCode(Generic[GenericImage]):
             self.make()
 
         if not border:
-            return self.modules
+            return cast("list[list[bool]]", self.modules)
 
         width = len(self.modules) + border * 2
         code = [[False] * width for _ in range(border)]

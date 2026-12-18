@@ -71,11 +71,13 @@ class BaseImage(abc.ABC):
             or cls.__module__.startswith("qrcode.image.")
         )
 
-    def __init__(self, border, width, box_size, *args, **kwargs):
-        self.border = border
-        self.width = width
-        self.box_size = box_size
-        self.pixel_size = (self.width + self.border * 2) * self.box_size
+    def __init__(
+        self, border: int, width: int, box_size: int, *args: Any, **kwargs: Any
+    ) -> None:
+        self.border: int = border
+        self.width: int = width
+        self.box_size: int = box_size
+        self.pixel_size: int = (self.width + self.border * 2) * self.box_size
         self.modules = kwargs.pop("qrcode_modules")
         self._check_options(kwargs)
         self._img = self.new_image(**kwargs)
@@ -104,7 +106,7 @@ class BaseImage(abc.ABC):
             raise TypeError(msg)
 
     def _accepts_option(self, name: str, value: Any) -> bool:
-        return name in self.accepted_options
+        return self.accepted_options is not None and name in self.accepted_options
 
     def drawrect(self, row, col):  # noqa: B027 (optional, see needs_drawrect)
         """
@@ -203,7 +205,7 @@ class BaseImage(abc.ABC):
             raise ValueError(f"Cannot set {type(self).__name__} type to {kind}")
         return kind
 
-    def is_eye(self, row: int, col: int):
+    def is_eye(self, row: int, col: int) -> bool:
         """
         Find whether the referenced module is in an eye.
         """

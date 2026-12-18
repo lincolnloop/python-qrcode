@@ -3,10 +3,21 @@
 ## `qrcode.make`
 
 ```python
-qrcode.make(data=None, **kwargs) -> BaseImage
+qrcode.make(
+    data,
+    *,
+    version: int | None = None,
+    error_correction: int | str = ERROR_CORRECT_M,
+    box_size: int = 10,
+    border: int = 4,
+    image_factory: type[BaseImage] | str | None = None,
+    mask_pattern: int | None = None,
+    optimize: bool | int = True,
+    **image_kwargs,
+) -> BaseImage
 ```
 
-Shortcut that constructs a `QRCode(**kwargs)`, calls `add_data(data)`, and returns `make_image()`.
+Shortcut that constructs a `QRCode(...)`, calls `add_data(data, optimize=optimize)`, and returns `make_image(**image_kwargs)`. `data` is required and must not be `None`.
 
 ---
 
@@ -15,10 +26,10 @@ Shortcut that constructs a `QRCode(**kwargs)`, calls `add_data(data)`, and retur
 ```python
 qrcode.QRCode(
     version: int | None = None,
-    error_correction: int = ERROR_CORRECT_M,
+    error_correction: int | str = ERROR_CORRECT_M,
     box_size: int = 10,
     border: int = 4,
-    image_factory: type[BaseImage] | None = None,
+    image_factory: type[BaseImage] | str | None = None,
     mask_pattern: int | None = None,
 )
 ```
@@ -26,10 +37,10 @@ qrcode.QRCode(
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `version` | `None` | Size from `1` (21×21 modules) to `40` (177×177). `None` auto-fits when `make()` runs. |
-| `error_correction` | `ERROR_CORRECT_M` | Error correction level constant (see below). |
+| `error_correction` | `ERROR_CORRECT_M` | Error correction level: `"L"`, `"M"`, `"Q"`, `"H"` (case-insensitive) or the `ERROR_CORRECT_*` constants. |
 | `box_size` | `10` | Pixels per module (or `viewBox` units for SVG). Must be `> 0`. |
 | `border` | `4` | Quiet zone width in modules (`>= 0`; spec minimum is `4`). |
-| `image_factory` | `None` | Default factory class for `make_image()`. Defaults to `PilImage` if Pillow is installed, else `PurePngImage`. |
+| `image_factory` | `None` | Default factory class or string shortcut (`"png"`, `"pil"`, `"styled-pil"`, `"svg"`, `"svg-fill"`, `"svg-fragment"`, `"svg-path"`, `"svg-path-fill"`). Defaults to `PilImage` if Pillow is installed (or `StyledPilImage` when styling options are passed), else `PurePngImage`. |
 | `mask_pattern` | `None` | Pin a specific mask pattern (`0`–`7`). `None` picks the lowest-penalty pattern automatically. |
 
 `version`, `error_correction`, and `mask_pattern` are validated properties and can be updated before calling `make()` / `make_image()`.
@@ -44,23 +55,23 @@ qrcode.QRCode(
 | `clear()` | Reset encoded data and modules while keeping configured options (`version`, `error_correction`, `box_size`, `border`, `mask_pattern`, `image_factory`). |
 | `best_fit(start=None) -> int` | Compute and set the smallest version (`>= start`) that fits the data. Raises `DataOverflowError` if data exceeds version 40. |
 | `best_mask_pattern() -> int` | Evaluate all 8 mask patterns under ISO 18004 penalty rules and return the best index (`0`–`7`). |
-| `get_matrix() -> list[list[bool]]` | Return the full QR code (including `border`) as a 2D list of booleans (`True` = dark). |
+| `get_matrix(border=None) -> list[list[bool]]` | Return the full QR code as a 2D list of booleans (`True` = dark). Uses `self.border` by default; pass `border=0` to omit the quiet zone without mutating `self.border`. |
 | `get_ascii(tty=False, invert=False) -> str` | Return the QR code as Unicode half-block characters. `tty=True` adds ANSI colors (implies `invert=True`). |
 | `print_ascii(out=None, tty=False, invert=False)` | Write `get_ascii()` to `out` (defaults to `sys.stdout`). Raises `OSError` if `tty=True` and `out` is not a TTY. |
 | `print_tty(out=None)` | Render using ANSI background escape sequences. Requires a TTY. |
 
 ---
 
-## Error correction constants
+## Error correction levels
 
-Available on both `qrcode` and `qrcode.constants`:
+Pass either a string (`"L"`, `"M"`, `"Q"`, `"H"`, case-insensitive) or a constant from `qrcode` / `qrcode.constants`:
 
-| Constant | Recovery capacity |
-| --- | --- |
-| `ERROR_CORRECT_L` | ~7% |
-| `ERROR_CORRECT_M` *(default)* | ~15% |
-| `ERROR_CORRECT_Q` | ~25% |
-| `ERROR_CORRECT_H` | ~30% (recommended with embedded logos) |
+| String | Constant | Recovery capacity |
+| --- | --- | --- |
+| `"L"` | `ERROR_CORRECT_L` | ~7% |
+| `"M"` *(default)* | `ERROR_CORRECT_M` | ~15% |
+| `"Q"` | `ERROR_CORRECT_Q` | ~25% |
+| `"H"` | `ERROR_CORRECT_H` | ~30% (recommended with embedded logos) |
 
 ---
 
@@ -68,36 +79,38 @@ Available on both `qrcode` and `qrcode.constants`:
 
 | Exception | Base class | When raised |
 | --- | --- | --- |
-| `qrcode.exceptions.DataOverflowError` | `ValueError` | Encoded data does not fit in version 40 at the selected error correction level. |
+| `qrcode.exceptions.DataOverflowError` | `ValueError` | Encoded data does not fit in the requested `version` (with `fit=False`) or exceeds version 40 at the selected error correction level. |
 
 ---
 
 ## Image factories & `BaseImage`
 
-All built-in factories inherit from `qrcode.image.base.BaseImage`.
+All built-in factories inherit from `qrcode.image.base.BaseImage` and are re-exported from `qrcode.image` (with `PilImage` and `StyledPilImage` loaded lazily so Pillow remains optional).
 
 ### Common attributes & methods
 
 | Member | Description |
 | --- | --- |
-| `width` | Matrix width in **modules** (excluding border). |
+| `modules_count` | Matrix width in **modules** (excluding border). |
+| `width` | Alias for `modules_count` (kept for backwards compatibility). |
 | `border` | Quiet zone width in modules. |
 | `box_size` | Pixels (or SVG units) per module. |
 | `pixel_size` | Total image size in pixels: `(width + 2 * border) * box_size`. |
-| `save(stream, kind=None)` | Save to a file path or binary stream. `PilImage` / `StyledPilImage` also accept Pillow `format=` and format kwargs. |
-| `to_data_uri(**kwargs) -> str` | Return a `data:<mime>;base64,...` URI (`PNG`, `SVG`, `JPEG`, `GIF`, `WEBP`). Forwards kwargs to `save()`. |
+| `save(stream, kind=None)` | Save to a file path or binary stream. Built-in PNG and SVG factories also accept keyword-only `format=`; `PilImage` / `StyledPilImage` accept Pillow's `format=` and format kwargs. |
+| `to_bytes(**kwargs) -> bytes` | Return the encoded image as `bytes`. Forwards kwargs (such as `format=`) to `save()`. |
+| `to_data_uri(**kwargs) -> str` | Return a `data:<mime>;base64,...` URI (`PNG`, `SVG`, `JPEG`, `GIF`, `WEBP`). Forwards kwargs to `to_bytes()`. |
 | `get_image()` | Return the underlying image object (`PIL.Image.Image` for Pillow, `Element` for SVG, `None` for `PurePngImage`). |
 
 ### Built-in factories
 
-| Class | Module | Accepted `make_image()` kwargs |
-| --- | --- | --- |
-| `PurePngImage` *(alias `PyPNGImage`)* | `qrcode.image.pure` | `fill_color`, `back_color`, `compress_level` (0–9, default 6) |
-| `PilImage` | `qrcode.image.pil` | `fill_color`, `back_color` |
-| `StyledPilImage` | `qrcode.image.styledpil` | `module_drawer`, `eye_drawer`, `color_mask`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `embedded_image_resample` |
-| `SvgFragmentImage` | `qrcode.image.svg` | `module_drawer`, `eye_drawer`, `attrib`, plus any non-underscore string root SVG attribute (e.g., `width`, `height`, `viewBox`) |
-| `SvgImage` / `SvgFillImage` | `qrcode.image.svg` | Same as `SvgFragmentImage` |
-| `SvgPathImage` / `SvgPathFillImage` | `qrcode.image.svg` | Same as `SvgFragmentImage` |
+| Class | Shortcut | Module | Accepted `make_image()` kwargs |
+| --- | --- | --- | --- |
+| `PurePngImage` *(alias `PyPNGImage`)* | `"png"` | `qrcode.image.pure` | `fill_color`, `back_color`, `compress_level` (0–9, default 6) |
+| `PilImage` | `"pil"` | `qrcode.image.pil` | `fill_color`, `back_color` |
+| `StyledPilImage` | `"styled-pil"` | `qrcode.image.styledpil` | `module_drawer`, `eye_drawer`, `color_mask`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `embedded_image_resample` |
+| `SvgFragmentImage` | `"svg-fragment"` | `qrcode.image.svg` | `module_drawer`, `eye_drawer`, `fill_color`, `back_color`, `attrib`, plus any non-underscore string root SVG attribute (e.g., `width`, `height`, `viewBox`) |
+| `SvgImage` / `SvgFillImage` | `"svg"` / `"svg-fill"` | `qrcode.image.svg` | Same as `SvgFragmentImage` |
+| `SvgPathImage` / `SvgPathFillImage` | `"svg-path"` / `"svg-path-fill"` | `qrcode.image.svg` | Same as `SvgFragmentImage` |
 
 ---
 

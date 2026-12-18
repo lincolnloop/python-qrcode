@@ -29,19 +29,33 @@ img = qrcode.make("https://github.com/lincolnloop/python-qrcode")
 img.save("qrcode.png")
 ```
 
-For more control (size, error correction, border, colors, or image factories):
+`qrcode.make()` also accepts size, error correction, factory, and image options directly:
+
+```python
+import qrcode
+
+# Colored SVG with high error correction
+img = qrcode.make(
+    "https://github.com/lincolnloop/python-qrcode",
+    error_correction="H",
+    image_factory="svg-path",
+    fill_color="#1d3557",
+    back_color="#f1faee",
+)
+img.save("qrcode.svg")
+```
+
+Use `QRCode` when you need multi-chunk data, reuse, terminal output, or the raw boolean matrix:
 
 ```python
 import qrcode
 
 qr = qrcode.QRCode(
-    version=None,
-    error_correction=qrcode.ERROR_CORRECT_M,
+    error_correction="M",
     box_size=10,
     border=4,
 )
 qr.add_data("https://github.com/lincolnloop/python-qrcode")
-qr.make(fit=True)
 
 img = qr.make_image(fill_color="black", back_color="white")
 img.save("qrcode.png")
@@ -53,9 +67,9 @@ img.save("qrcode.png")
 # Print to terminal
 qr "Some text"
 
-# Save as PNG or compact SVG
+# Save as PNG or compact SVG (.svg selects svg-path automatically)
 qr --output=test.png "Some text"
-qr --factory=svg-path --output=test.svg "Some text"
+qr --output=test.svg --fill-color="#1d3557" "Some text"
 ```
 
 ## Documentation
