@@ -268,12 +268,6 @@ class SvgPathImage(SvgImage):
         if not self._merge_modules:
             super().drawrect_context(row, col, qr)
 
-    def _svg(self, viewBox=None, **kwargs):
-        if viewBox is None:
-            dimension = self.units(self.pixel_size, text=False)
-            viewBox = f"0 0 {dimension} {dimension}"
-        return super()._svg(viewBox=viewBox, **kwargs)
-
     def process(self):
         attrib = {"d": "".join(self._subpaths), **self.QR_PATH_STYLE}
         if self._merge_modules:

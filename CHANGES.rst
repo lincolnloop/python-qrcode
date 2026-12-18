@@ -94,6 +94,11 @@ Change Log
   rather than quietly making an image it can't save. ``drawrect()`` is no
   longer abstract, as a factory which draws in another way doesn't need it.
 
+- Removed code which nothing used: the ``qrcode.LUT`` module (the error
+  correction polynomials are worked out once each and kept instead),
+  ``BitBuffer.get()``, and the ``transform`` argument of
+  ``BaseImage.check_kind()``.
+
 
 **Added:**
 

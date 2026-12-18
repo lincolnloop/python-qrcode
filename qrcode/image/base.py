@@ -132,18 +132,13 @@ class BaseImage(abc.ABC):
         """
         return self._img
 
-    def check_kind(self, kind, transform=None):
+    def check_kind(self, kind):
         """
         Get the image type.
         """
         if kind is None:
             kind = self.kind
-        allowed = not self.allowed_kinds or kind in self.allowed_kinds
-        if transform:
-            kind = transform(kind)
-            if not allowed:
-                allowed = kind in self.allowed_kinds
-        if not allowed:
+        if self.allowed_kinds and kind not in self.allowed_kinds:
             raise ValueError(f"Cannot set {type(self).__name__} type to {kind}")
         return kind
 

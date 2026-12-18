@@ -12,9 +12,6 @@ class PilImage(qrcode.image.base.BaseImage):
     accepted_options = frozenset({"fill_color", "back_color"})
 
     def new_image(self, **kwargs):
-        if not Image:
-            raise ImportError("PIL library not found.")
-
         back_color = kwargs.get("back_color", "white")
         fill_color = kwargs.get("fill_color", "black")
 
@@ -32,8 +29,7 @@ class PilImage(qrcode.image.base.BaseImage):
         if fill_color == "black" and back_color == "white":
             mode = "1"
             fill_color = 0
-            if back_color == "white":
-                back_color = 255
+            back_color = 255
         elif back_color == "transparent":
             mode = "RGBA"
             back_color = None

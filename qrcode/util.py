@@ -2,7 +2,7 @@ import math
 import re
 from functools import cache
 
-from qrcode import LUT, base, exceptions
+from qrcode import base, exceptions
 from qrcode.base import RSBlock
 
 # QR encoding modes.
@@ -419,9 +419,7 @@ class QRData:
         if self.mode == MODE_NUMBER:
             # Three digits to ten bits, then four or seven bits for the rest.
             whole = len(data) - len(data) % 3
-            groups = [
-                f"{int(data[i : i + 3]) & 0x3FF:010b}" for i in range(0, whole, 3)
-            ]
+            groups = [f"{int(data[i : i + 3]):010b}" for i in range(0, whole, 3)]
             buffer.put(int("".join(groups) or "0", 2), len(groups) * 10)
             if whole < len(data):
                 chars = data[whole:]
@@ -465,10 +463,6 @@ class BitBuffer:
     def __repr__(self):
         return ".".join([str(n) for n in self.buffer])
 
-    def get(self, index):
-        buf_index = math.floor(index / 8)
-        return ((self.buffer[buf_index] >> (7 - index % 8)) & 1) == 1
-
     def put(self, num, length):
         if length <= 0:
             return
@@ -504,13 +498,10 @@ def _rs_generator(ec_count: int) -> tuple[list[int], dict[int, int]]:
     Return the generator polynomial for this many error correction codewords
     (less its leading 1), and somewhere to keep its multiples.
     """
-    if ec_count in LUT.rsPoly_LUT:
-        rsPoly = base.Polynomial(LUT.rsPoly_LUT[ec_count], 0)
-    else:
-        rsPoly = base.Polynomial([1], 0)
-        for i in range(ec_count):
-            rsPoly = rsPoly * base.Polynomial([1, base.gexp(i)], 0)
-    return rsPoly.num[1:], {}
+    rs_poly = base.Polynomial([1], 0)
+    for i in range(ec_count):
+        rs_poly = rs_poly * base.Polynomial([1, base.gexp(i)], 0)
+    return rs_poly.num[1:], {}
 
 
 def _rs_remainder(data: list[int], ec_count: int) -> list[int]:
