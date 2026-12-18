@@ -174,6 +174,37 @@ def test_mask_pattern_setter():
         qr.mask_pattern = 8
 
 
+@pytest.mark.parametrize("bad", [-1, 4, 7, 100])
+def test_invalid_error_correction(bad):
+    with pytest.raises(ValueError, match="Invalid error correction"):
+        qrcode.QRCode(error_correction=bad)
+
+    qr = qrcode.QRCode()
+    with pytest.raises(ValueError, match="Invalid error correction"):
+        qr.error_correction = bad
+    assert qr.error_correction == qrcode.constants.ERROR_CORRECT_M
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (qrcode.constants.ERROR_CORRECT_L, qrcode.constants.ERROR_CORRECT_H),
+        (qrcode.constants.ERROR_CORRECT_H, qrcode.constants.ERROR_CORRECT_L),
+    ],
+)
+def test_change_error_correction_after_make(before, after):
+    qr = qrcode.QRCode(error_correction=before, mask_pattern=0)
+    qr.add_data("hello" * 10)
+    qr.make()
+    qr.error_correction = after
+
+    expected = qrcode.QRCode(error_correction=after, mask_pattern=0)
+    expected.add_data("hello" * 10)
+    assert qr.get_matrix() == expected.get_matrix()
+    # Also the version, which was fitted to the data at the old level.
+    assert qr.version == expected.version
+
+
 @pytest.mark.parametrize("pattern", [0, None])
 def test_change_mask_pattern_after_make(pattern):
     qr = qrcode.QRCode(mask_pattern=1)

@@ -102,6 +102,15 @@ Change Log
   ``ERROR_CORRECT_H`` now gives a warning instead of raising ``ValueError``, as
   such codes are often still readable. (maribedran in `#418`_)
 
+**Fixed:**
+
+- Changing ``error_correction`` after ``make()`` now gives the code for the new
+  level, rather than keeping the old level's data and version beside the new
+  level's format bits.
+- An ``error_correction`` that isn't one of the ``ERROR_CORRECT_*`` constants
+  now raises ``ValueError``. ``-1`` used to hang ``make()``, and other numbers
+  gave an ``IndexError``.
+
 
 
 8.3.1 (17 December 2026)

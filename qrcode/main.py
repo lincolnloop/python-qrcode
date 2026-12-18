@@ -32,6 +32,14 @@ def _check_border(size):
         )
 
 
+_ERROR_CORRECTION_LEVELS = (
+    constants.ERROR_CORRECT_L,
+    constants.ERROR_CORRECT_M,
+    constants.ERROR_CORRECT_Q,
+    constants.ERROR_CORRECT_H,
+)
+
+
 def _check_mask_pattern(mask_pattern):
     if mask_pattern is None:
         return
@@ -41,6 +49,14 @@ def _check_mask_pattern(mask_pattern):
         )
     if mask_pattern < 0 or mask_pattern > 7:
         raise ValueError(f"Mask pattern should be in range(8) (got {mask_pattern})")
+
+
+def _check_error_correction(error_correction):
+    if error_correction not in _ERROR_CORRECTION_LEVELS:
+        raise ValueError(
+            f"Invalid error correction level (was {error_correction!r}, expected "
+            "one of the ERROR_CORRECT_* constants)"
+        )
 
 
 def copy_2d_array(x):
@@ -85,7 +101,7 @@ class QRCode(Generic[GenericImage]):
         _check_box_size(box_size)
         _check_border(border)
         self.version = version
-        self.error_correction = int(error_correction)
+        self.error_correction = error_correction
         self.box_size = int(box_size)
         # Spec says border should be at least four boxes wide, but allow for
         # any (e.g. for producing printable QR codes).
@@ -115,6 +131,20 @@ class QRCode(Generic[GenericImage]):
         if value != self._version:
             self.data_cache = None
         self._version = value
+
+    @property
+    def error_correction(self) -> int:
+        return self._error_correction
+
+    @error_correction.setter
+    def error_correction(self, value) -> None:
+        value = int(value)
+        _check_error_correction(value)
+        if value != getattr(self, "_error_correction", None):
+            self.data_cache = None
+            # The version fitted to the data at the old level may not suit this one.
+            self._set_version(self._requested_version)
+        self._error_correction = value
 
     @property
     def mask_pattern(self):
