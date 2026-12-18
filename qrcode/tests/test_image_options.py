@@ -96,8 +96,6 @@ def test_svg_subclasses_keep_their_color_arguments():
 
 
 def test_pypng_rejects_unknown_arguments():
-    pytest.importorskip("png", reason="PyPNG is not installed")
-
     with pytest.raises(TypeError, match="unexpected arguments: fil_color"):
         make_image(PyPNGImage, fil_color="red")
 
@@ -106,8 +104,6 @@ def test_pypng_accepts_the_color_arguments():
     """
     So that code written for Pillow still runs when only PyPNG is installed.
     """
-    pytest.importorskip("png", reason="PyPNG is not installed")
-
     make_image(PyPNGImage, fill_color="black", back_color="white")
 
 

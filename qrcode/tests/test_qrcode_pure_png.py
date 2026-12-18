@@ -1,0 +1,213 @@
+import io
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+import pytest
+
+import qrcode
+from qrcode.image.pure import PurePngImage, PyPNGImage, to_rgba
+from qrcode.tests.consts import UNICODE_TEXT
+
+
+def read_png(data):
+    """
+    Decode the 1-bit PNGs written by PurePngImage, checking every CRC.
+    """
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    chunks, pos = {}, 8
+    while pos < len(data):
+        (length,) = struct.unpack(">I", data[pos : pos + 4])
+        tag, body = data[pos + 4 : pos + 8], data[pos + 8 : pos + 8 + length]
+        (crc,) = struct.unpack(">I", data[pos + 8 + length : pos + 12 + length])
+        assert crc == zlib.crc32(tag + body)
+        assert tag not in chunks
+        chunks[tag] = body
+        pos += 12 + length
+    assert pos == len(data)
+    assert next(iter(chunks)) == b"IHDR"
+    assert list(chunks)[-2:] == [b"IDAT", b"IEND"]
+    width, height, depth, color_type, *_ = struct.unpack(">IIBBBBB", chunks[b"IHDR"])
+    assert depth == 1
+    raw = zlib.decompress(chunks[b"IDAT"])
+    stride = (width + 7) // 8 + 1
+    assert len(raw) == stride * height
+    rows, filters = [], []
+    above = bytes(stride - 1)
+    for y in range(height):
+        filter_type = raw[y * stride]
+        line = raw[y * stride + 1 : (y + 1) * stride]
+        assert filter_type in (0, 2)
+        if filter_type == 2:
+            # "Up": each byte is the difference from the byte above it.
+            line = bytes((a + b) % 256 for a, b in zip(line, above, strict=True))
+        bits = "".join(f"{byte:08b}" for byte in line)
+        rows.append([int(bit) for bit in bits[:width]])
+        above = line
+        filters.append(filter_type)
+    return color_type, chunks, rows, filters
+
+
+def expected_rows(qr, dark, light):
+    size = qr.modules_count + qr.border * 2
+    grid = [[light] * size for _ in range(size)]
+    for r, row in enumerate(qr.modules):
+        for c, module in enumerate(row):
+            if module:
+                grid[r + qr.border][c + qr.border] = dark
+    return [
+        [value for value in row for _ in range(qr.box_size)]
+        for row in grid
+        for _ in range(qr.box_size)
+    ]
+
+
+def expected_filters(qr):
+    """
+    Only the first pixel row of each module row is written out in full, and
+    in the border only the first pixel row of all.
+    """
+    box = qr.box_size
+    border = ([0] + [2] * (qr.border * box - 1))[: qr.border * box]
+    return border + ([0] + [2] * (box - 1)) * qr.modules_count + border
+
+
+@pytest.mark.parametrize(
+    ("version", "box_size", "border"),
+    [
+        (None, 1, 0),
+        (None, 1, 1),
+        (None, 1, 4),
+        (None, 2, 1),
+        (None, 3, 2),
+        (None, 7, 0),
+        (None, 8, 4),
+        (None, 10, 4),
+        (1, 10, 0),
+        (1, 40, 5),
+        (40, 1, 0),
+        (40, 2, 4),
+    ],
+)
+def test_black_on_white_is_greyscale(version, box_size, border):
+    qr = qrcode.QRCode(version=version, box_size=box_size, border=border)
+    qr.add_data(UNICODE_TEXT)
+    data = qr.make_image(image_factory=PurePngImage).to_bytes()
+
+    color_type, chunks, rows, filters = read_png(data)
+    assert color_type == 0
+    assert b"PLTE" not in chunks
+    assert rows == expected_rows(qr, dark=0, light=1)
+    assert filters == expected_filters(qr)
+
+
+@pytest.mark.parametrize(
+    ("fill_color", "back_color", "palette", "alpha"),
+    [
+        ("#f00", "white", b"\xff\xff\xff\xff\x00\x00", None),
+        ((0, 0, 255), "#00ff00", b"\x00\xff\x00\x00\x00\xff", None),
+        ("white", "black", b"\x00\x00\x00\xff\xff\xff", None),
+        ("black", "transparent", b"\xff\xff\xff\x00\x00\x00", b"\x00\xff"),
+        ((1, 2, 3, 128), "white", b"\xff\xff\xff\x01\x02\x03", b"\xff\x80"),
+    ],
+)
+@pytest.mark.parametrize(("box_size", "border"), [(1, 0), (2, 4), (9, 1)])
+def test_colors_use_a_palette(fill_color, back_color, palette, alpha, box_size, border):
+    qr = qrcode.QRCode(box_size=box_size, border=border)
+    qr.add_data("colors")
+    img = qr.make_image(
+        image_factory=PurePngImage, fill_color=fill_color, back_color=back_color
+    )
+
+    color_type, chunks, rows, filters = read_png(img.to_bytes())
+    assert color_type == 3
+    assert chunks[b"PLTE"] == palette
+    assert chunks.get(b"tRNS") == alpha
+    assert rows == expected_rows(qr, dark=1, light=0)
+    assert filters == expected_filters(qr)
+
+
+@pytest.mark.parametrize("compress_level", [0, 1, 9])
+def test_compress_level(compress_level):
+    class Compressed(PurePngImage):
+        pass
+
+    Compressed.compress_level = compress_level
+    qr = qrcode.QRCode()
+    qr.add_data(UNICODE_TEXT)
+
+    data = qr.make_image(image_factory=Compressed).to_bytes()
+    assert data != qr.make_image(image_factory=PurePngImage).to_bytes()
+    assert read_png(data)[2] == expected_rows(qr, dark=0, light=1)
+
+
+@pytest.mark.parametrize("color", ["#12345", (1, 2), (0, 0, 256), "not a color"])
+def test_invalid_colors(color):
+    with pytest.raises(ValueError):
+        to_rgba(color)
+
+
+def test_color_names_need_pillow(monkeypatch):
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    with pytest.raises(ValueError, match="install Pillow"):
+        to_rgba("red")
+
+
+def test_color_names_with_pillow():
+    pytest.importorskip("PIL")
+    assert to_rgba("red") == (255, 0, 0, 255)
+
+
+@pytest.mark.parametrize(
+    ("fill_color", "back_color"),
+    [
+        ("black", "white"),
+        ("white", "black"),
+        ("#123456", "#fedcba"),
+        ("black", "transparent"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("version", "box_size", "border"),
+    [(None, 1, 0), (None, 1, 4), (None, 3, 0), (None, 10, 4), (1, 33, 2), (40, 4, 1)],
+)
+def test_pillow_reads_the_same_pixels(
+    fill_color, back_color, version, box_size, border
+):
+    Image = pytest.importorskip("PIL.Image")
+    pil = pytest.importorskip("qrcode.image.pil")
+    qr = qrcode.QRCode(version=version, box_size=box_size, border=border)
+    qr.add_data(UNICODE_TEXT)
+    colors = {"fill_color": fill_color, "back_color": back_color}
+    data = qr.make_image(image_factory=PurePngImage, **colors).to_bytes()
+    pil_data = io.BytesIO()
+    qr.make_image(image_factory=pil.PilImage, **colors).save(pil_data)
+
+    ours, theirs = Image.open(io.BytesIO(data)), Image.open(pil_data)
+    assert ours.size == theirs.size
+    if (fill_color, back_color) == ("black", "white"):
+        assert ours.mode == theirs.mode == "1"
+
+    def on_red(image):
+        # The color of a fully transparent pixel is not seen, and differs.
+        red = Image.new("RGBA", image.size, "red")
+        return Image.alpha_composite(red, image.convert("RGBA")).tobytes()
+
+    assert on_red(ours) == on_red(theirs)
+
+
+def test_old_name():
+    assert PyPNGImage is PurePngImage
+
+
+@pytest.mark.parametrize("path_type", [str, Path])
+def test_save_to_path(tmp_path, path_type):
+    img = qrcode.make(UNICODE_TEXT, image_factory=PurePngImage)
+    expected = io.BytesIO()
+    img.save(expected)
+
+    output_path = tmp_path / "qrcode.png"
+    img.save(path_type(output_path))
+
+    assert output_path.read_bytes() == expected.getvalue()

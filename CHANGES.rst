@@ -10,6 +10,12 @@ Change Log
 
 **Backwards incompatible changes:**
 
+- PNG output without Pillow no longer needs ``pypng``: ``PurePngImage`` (still
+  importable as ``PyPNGImage``) writes the PNG itself with ``zlib``. It now uses
+  ``fill_color`` and ``back_color``, which it ignored before. ``get_image()``
+  returns ``None`` rather than a ``png.Writer``. The ``png`` extra is kept but
+  installs nothing.
+
 - ``StyledPilImage`` now uses ``fill_color`` and ``back_color``, which it
   previously ignored, so code which passed them will now produce a colored
   image. They take the same values as they do for ``PilImage``. Passing either
@@ -71,8 +77,7 @@ Change Log
   misspelled names, and for ``embedded_image`` or ``module_drawer`` passed
   without ``image_factory=StyledPilImage``. For SVG factories, other arguments
   still set attributes on the root element, but their names may not contain an
-  underscore and their values must be strings. ``PyPNGImage`` still accepts and
-  ignores ``fill_color`` and ``back_color``. Your own subclasses of the built-in
+  underscore and their values must be strings. Your own subclasses of the built-in
   factories are not checked. (`#333`_)
 
 - Removed the ``pymaging`` factory alias of the ``qr`` script and the
