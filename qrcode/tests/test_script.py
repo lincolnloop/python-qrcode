@@ -243,3 +243,136 @@ def test_invalid_box_size_or_border_is_an_error(capsys, option, message):
         main(["testtext", option])
 
     assert message in capsys.readouterr().err
+
+
+def test_svg_output_infers_svg_path_factory(tmp_path):
+    out = tmp_path / "code.SVG"
+    main(["testtext", f"--output={out}"])
+    root = ET.fromstring(out.read_bytes())
+    assert root.tag.endswith("svg")
+    assert any(el.tag.endswith("path") for el in root)
+
+    # Drawer alias works with inferred svg-path factory and draws circles (arcs)
+    dots = tmp_path / "dots.svg"
+    main(["testtext", "--factory-drawer=circle", f"--output={dots}"])
+    dots_root = ET.fromstring(dots.read_bytes())
+    dots_path = next(el for el in dots_root if el.tag.endswith("path"))
+    assert "A" in dots_path.get("d", "")
+
+    # Explicit --factory overrides .svg inference
+    rects = tmp_path / "rects.svg"
+    main(["testtext", "--factory=svg", f"--output={rects}"])
+    rects_root = ET.fromstring(rects.read_bytes())
+    assert any(el.tag.endswith("rect") for el in rects_root)
+    assert not any(el.tag.endswith("path") for el in rects_root)
+
+    # New svg-fill and svg-path-fill aliases work in CLI
+    for alias in ("svg-fill", "svg-path-fill"):
+        filled = tmp_path / f"{alias}.svg"
+        main(["testtext", f"--factory={alias}", f"--output={filled}"])
+        filled_root = ET.fromstring(filled.read_bytes())
+        bg = next(
+            el
+            for el in filled_root
+            if el.tag.endswith("rect") and el.get("width") == "100%"
+        )
+        assert bg.get("fill") == "white"
+
+    # --ascii overrides .svg inference
+    ascii_svg = tmp_path / "ascii.svg"
+    main(["testtext", "--ascii", f"--output={ascii_svg}"])
+    assert "█" in ascii_svg.read_text(encoding="utf-8")
+
+
+def test_cli_fill_and_back_colors(tmp_path):
+    svg_out = tmp_path / "colored.svg"
+    main(
+        [
+            "testtext",
+            "--fill-color=#1d3557",
+            "--back-color=#f1faee",
+            f"--output={svg_out}",
+        ]
+    )
+    root = ET.fromstring(svg_out.read_bytes())
+    path = next(el for el in root if el.tag.endswith("path"))
+    bg = next(
+        el for el in root if el.tag.endswith("rect") and el.get("width") == "100%"
+    )
+    assert path.get("fill") == "#1d3557"
+    assert bg.get("fill") == "#f1faee"
+
+    png_out = tmp_path / "colored.png"
+    main(
+        [
+            "testtext",
+            "--factory=png",
+            "--fill-color=#1d3557",
+            "--back-color=transparent",
+            f"--output={png_out}",
+        ]
+    )
+    png_bytes = png_out.read_bytes()
+    assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    # Palette has background (white) then foreground (#1d3557); tRNS has alpha (0, 255).
+    assert b"PLTE\xff\xff\xff\x1d\x35\x57" in png_bytes
+    assert b"tRNS\x00\xff" in png_bytes
+
+
+@pytest.mark.parametrize("bad_color", ["not-a-color", "#11  22"])
+def test_cli_invalid_color_preserves_output(tmp_path, capsys, bad_color):
+    out = tmp_path / "existing.png"
+    out.write_bytes(b"existing")
+    with pytest.raises(SystemExit):
+        main(
+            [
+                "testtext",
+                "--factory=png",
+                f"--fill-color={bad_color}",
+                f"--output={out}",
+            ]
+        )
+    assert capsys.readouterr().err
+    assert out.read_bytes() == b"existing"
+
+
+def test_cli_styled_pil_factory_and_drawer(tmp_path):
+    pytest.importorskip("PIL", reason="Requires PIL")
+    out = tmp_path / "styled.png"
+    main(
+        [
+            "testtext",
+            "--factory=styled-pil",
+            "--factory-drawer=rounded",
+            "--fill-color=#1d3557",
+            f"--output={out}",
+        ]
+    )
+    assert out.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+
+@pytest.mark.parametrize("factory", ["pil", "styled-pil"])
+def test_cli_pil_factory_missing_pil_is_clean_error(monkeypatch, capsys, factory):
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    monkeypatch.delitem(sys.modules, "qrcode.image.pil", raising=False)
+    monkeypatch.delitem(sys.modules, "qrcode.image.styledpil", raising=False)
+
+    with pytest.raises(SystemExit):
+        main(["testtext", f"--factory={factory}"])
+    assert "qrcode[pil]" in capsys.readouterr().err
+
+
+def test_cli_missing_custom_factory_attr_is_clean_error(capsys):
+    with pytest.raises(SystemExit):
+        main(["testtext", "--factory=qrcode.image.svg.NoSuchClass"])
+    assert "NoSuchClass" in capsys.readouterr().err
+
+
+def test_cli_drawer_help_is_sorted():
+    from qrcode.console_scripts import get_drawer_help
+
+    help_text = get_drawer_help()
+    assert (
+        "For svg, svg-fill, svg-path and svg-path-fill, use: circle, gapped-circle or gapped-square"
+        in help_text
+    )

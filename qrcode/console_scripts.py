@@ -28,13 +28,7 @@ if sys.platform.startswith(("win", "cygwin")):  # pragma: no cover
 
     colorama.init()
 
-default_factories = {
-    "pil": "qrcode.image.pil.PilImage",
-    "png": "qrcode.image.pure.PyPNGImage",
-    "svg": "qrcode.image.svg.SvgImage",
-    "svg-fragment": "qrcode.image.svg.SvgFragmentImage",
-    "svg-path": "qrcode.image.svg.SvgPathImage",
-}
+default_factories = qrcode.image.FACTORIES
 
 error_correction = {
     "L": qrcode.ERROR_CORRECT_L,
@@ -103,22 +97,37 @@ def main(args=None):
         "scores best under the standard penalty rules is chosen automatically.",
     )
     parser.add_option(
+        "--fill-color",
+        help="Foreground color for the QR modules (e.g. 'black', '#1d3557'). "
+        "Ignored for terminal output.",
+    )
+    parser.add_option(
+        "--back-color",
+        help="Background color (e.g. 'white', 'transparent', '#f1faee'). "
+        "Ignored for terminal output.",
+    )
+    parser.add_option(
         "--ascii", help="Print as ascii even if stdout is piped.", action="store_true"
     )
     parser.add_option(
         "--output",
         help="The output file. If not specified, the image is sent to "
-        "the standard output.",
+        "the standard output. A '.svg' suffix selects the 'svg-path' factory "
+        "when --factory and --ascii are not given.",
     )
 
     opts, args = parser.parse_args(args)
 
     if opts.factory:
-        module = default_factories.get(opts.factory, opts.factory)
         try:
-            image_factory = get_factory(module)
-        except ValueError as e:
+            if opts.factory.lower() in default_factories:
+                image_factory = qrcode.image.resolve_factory(opts.factory)
+            else:
+                image_factory = get_factory(opts.factory)
+        except (AttributeError, ImportError, ValueError) as e:
             raise_error(str(e))
+    elif opts.output and not opts.ascii and Path(opts.output).suffix.lower() == ".svg":
+        image_factory = qrcode.image.SvgPathImage
     else:
         image_factory = None
 
@@ -160,6 +169,10 @@ def main(args=None):
         return
 
     kwargs = {}
+    if opts.fill_color is not None:
+        kwargs["fill_color"] = opts.fill_color
+    if opts.back_color is not None:
+        kwargs["back_color"] = opts.back_color
     if opts.factory_drawer:
         aliases: DrawerAliases | None = getattr(
             qr.image_factory, "drawer_aliases", None
@@ -169,15 +182,18 @@ def main(args=None):
         if opts.factory_drawer not in aliases:
             raise_error(
                 f"{opts.factory_drawer} factory drawer not found."
-                f" Expected {commas(aliases)}"
+                f" Expected {commas(sorted(aliases))}"
             )
         drawer_cls, drawer_kwargs = aliases[opts.factory_drawer]
         kwargs["module_drawer"] = drawer_cls(**drawer_kwargs)
-    img = qr.make_image(**kwargs)
+    try:
+        img = qr.make_image(**kwargs)
+    except (TypeError, ValueError) as e:
+        raise_error(str(e))
 
     if opts.output:
-        with Path(opts.output).open("wb") as out:
-            img.save(out)
+        data = img.to_bytes()
+        Path(opts.output).write_bytes(data)
     else:
         sys.stdout.flush()
         img.save(sys.stdout.buffer)
@@ -214,11 +230,11 @@ def get_drawer_help() -> str:
         aliases: DrawerAliases | None = getattr(image, "drawer_aliases", None)
         if not aliases:
             continue
-        factories = help.setdefault(commas(aliases), set())
+        factories = help.setdefault(commas(sorted(aliases)), set())
         factories.add(alias)
 
     return ". ".join(
-        f"For {commas(factories, 'and')}, use: {aliases}"
+        f"For {commas(sorted(factories), 'and')}, use: {aliases}"
         for aliases, factories in help.items()
     )
 
