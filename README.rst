@@ -9,20 +9,13 @@ files without any extra dependencies::
 
     pip install qrcode
 
-For PNG image output using pypng_, install qrcode with the ``png`` extra::
-
-    pip install "qrcode[png]"
+PNG output needs no extra dependencies either.
 
 For more image functionality, install qrcode with the ``pil`` dependency so
 that pillow_ is installed and can be used for generating images::
 
     pip install "qrcode[pil]"
 
-To install both optional image backends::
-
-    pip install "qrcode[all]"
-
-.. _pypng: https://pypi.python.org/pypi/pypng
 .. _pillow: https://pypi.python.org/pypi/Pillow
 
 
@@ -83,8 +76,8 @@ this automatically.
 ``fill_color`` and ``back_color`` change the color of the modules and of the
 background, with the Pillow factories (``PilImage``, the default when Pillow is
 installed, and ``StyledPilImage``). Both accept color names, hex strings and RGB
-tuples, and ``back_color`` may be ``"transparent"``. The pure Python PNG factory
-and SVG factories ignore them (see SVG_ below for coloring an SVG).
+tuples, and ``back_color`` may be ``"transparent"``. The pure Python PNG factory takes them
+too. SVG factories ignore them (see SVG_ below for coloring an SVG).
 
 .. code:: python
 
@@ -234,9 +227,10 @@ Additional keyword arguments are forwarded to ElementTrees ``tostring()``:
 Pure Python PNG
 ---------------
 
-If Pillow is not installed and ``pypng`` is installed (via
-``pip install "qrcode[png]"``), the default image factory will be a pure
-Python PNG encoder that uses ``pypng``.
+If Pillow is not installed, the default image factory is a pure Python PNG
+encoder which needs no other library. It takes ``fill_color`` and
+``back_color`` (names other than black, white and transparent need Pillow; hex
+strings and RGB(A) tuples always work).
 
 You can use the factory explicitly from your command line::
 
@@ -247,8 +241,8 @@ Or in Python:
 .. code:: python
 
     import qrcode
-    from qrcode.image.pure import PyPNGImage
-    img = qrcode.make('Some data here', image_factory=PyPNGImage)
+    from qrcode.image.pure import PurePngImage
+    img = qrcode.make('Some data here', image_factory=PurePngImage)
 
 
 Styled Image

@@ -462,21 +462,11 @@ def test_negative_size_at_usage():
         qr.make_image()
 
 
-def test_make_image_falls_back_to_pypng_when_pil_missing(monkeypatch):
+def test_make_image_falls_back_to_pure_png_when_pil_missing(monkeypatch):
     """Regression test for issue #379: fallback to PyPNGImage when PIL is missing."""
     monkeypatch.setitem(sys.modules, "PIL", None)
     monkeypatch.delitem(sys.modules, "qrcode.image.pil", raising=False)
-    monkeypatch.setattr("qrcode.image.pure.PngWriter", mock.MagicMock())
 
     img = qrcode.make("test")
     assert isinstance(img, PyPNGImage)
-
-
-def test_make_image_missing_pil_and_pypng_raises_helpful_error(monkeypatch):
-    """Regression test for issue #379: clear error without PIL or pypng."""
-    monkeypatch.setitem(sys.modules, "PIL", None)
-    monkeypatch.delitem(sys.modules, "qrcode.image.pil", raising=False)
-    monkeypatch.setattr("qrcode.image.pure.PngWriter", None)
-
-    with pytest.raises(ImportError, match="PyPNG library not installed"):
-        qrcode.make("test")
+    img.save(io.BytesIO())

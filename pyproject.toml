@@ -34,8 +34,9 @@ dependencies = [
 
 [project.optional-dependencies]
 pil = ["pillow >=13.0.0"]
-png = ["pypng"]
-all = ["pypng", "pillow >=13.0.0"]
+# PNG output no longer needs pypng. Kept so that "qrcode[png]" still installs.
+png = []
+all = ["pillow >=13.0.0"]
 
 [project.urls]
 homepage = "https://github.com/lincolnloop/python-qrcode"
@@ -57,7 +58,6 @@ dev = [
   { include-group = "test" },
   # Pinned to a minor series, as new releases add rules (lint.select is "ALL").
   "ruff==0.17.*",
-  "pypng",
   "pillow>=13.0.0",
   "docutils>=0.21.2",
   "zest-releaser[recommended]>=9.2.0",
