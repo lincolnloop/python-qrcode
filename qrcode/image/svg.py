@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Literal, overload
 
 import qrcode.image.base
 from qrcode.compat.etree import ET
+from qrcode.image.base import _external_stacklevel
 from qrcode.image.styles.moduledrawers import svg as svg_drawers
 
 if TYPE_CHECKING:
@@ -25,8 +26,6 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
     allowed_kinds = ("SVG",)
     default_drawer_class: type[QRModuleDrawer] = svg_drawers.SvgSquareDrawer
     accepted_options = frozenset({"attrib"})
-    # Stack depth from _drop_color_options() to the caller of make_image().
-    _warning_stacklevel = 4
 
     def __init__(self, *args, **kwargs):
         ET.register_namespace("svg", self._SVG_namespace)
@@ -43,7 +42,7 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
 
     def _drop_color_options(self, kwargs):
         # Like the argument check, leave subclasses to their own arguments.
-        if "accepted_options" not in type(self).__dict__:
+        if not self._checks_options:
             return
         names = sorted({"fill_color", "back_color"} & kwargs.keys())
         if not names:
@@ -54,7 +53,7 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
             f"SVG factories ignore {', '.join(names)}, which never changed their "
             "colors. Passing them will be an error in 10.0.",
             DeprecationWarning,
-            stacklevel=self._warning_stacklevel,
+            stacklevel=_external_stacklevel(),
         )
 
     def _accepts_option(self, name, value):
@@ -131,7 +130,6 @@ class SvgImage(SvgFragmentImage):
     Creates a QR-code image as a standalone SVG document.
     """
 
-    accepted_options = frozenset({"attrib"})
     background: str | None = None
     drawer_aliases: qrcode.image.base.DrawerAliases = {
         "circle": (svg_drawers.SvgCircleDrawer, {}),
@@ -230,7 +228,6 @@ class SvgPathImage(SvgImage):
     a much smaller file. Other module drawers add a shape for each module.
     """
 
-    accepted_options = frozenset({"attrib"})
     QR_PATH_STYLE = {
         "fill": "#000000",
         "fill-opacity": "1",
@@ -239,8 +236,6 @@ class SvgPathImage(SvgImage):
     }
 
     needs_processing = True
-    # This class has its own __init__, one frame more.
-    _warning_stacklevel = 5
     path: ET.Element | None = None
     default_drawer_class: type[QRModuleDrawer] = svg_drawers.SvgPathSquareDrawer
     drawer_aliases = {
@@ -290,7 +285,6 @@ class SvgFillImage(SvgImage):
     """
 
     background = "white"
-    accepted_options = frozenset({"attrib"})
 
 
 class SvgPathFillImage(SvgPathImage):
@@ -299,4 +293,3 @@ class SvgPathFillImage(SvgPathImage):
     """
 
     background = "white"
-    accepted_options = frozenset({"attrib"})

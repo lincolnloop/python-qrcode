@@ -3,6 +3,9 @@ from __future__ import annotations
 import abc
 import base64
 import io
+import os
+import sys
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
@@ -23,6 +26,27 @@ _MIME_TYPES = {
 
 DrawerAliases = dict[str, tuple[type[QRModuleDrawer], dict[str, Any]]]
 
+# The qrcode package, less its tests, which are callers like any other.
+# Not resolved, so that they match the code's filenames even through a link.
+_PACKAGE_DIR = str(Path(__file__).absolute().parent.parent) + os.sep
+_TESTS_DIR = f"{_PACKAGE_DIR}tests{os.sep}"
+
+
+def _external_stacklevel() -> int:
+    """
+    The ``stacklevel`` for a ``warnings.warn()`` in the function calling this
+    which points at the first caller outside qrcode, however it was reached.
+    """
+    frame = sys._getframe(1)
+    level = 1
+    while frame.f_back is not None:
+        filename = frame.f_code.co_filename
+        if not filename.startswith(_PACKAGE_DIR) or filename.startswith(_TESTS_DIR):
+            break
+        frame = frame.f_back
+        level += 1
+    return level
+
 
 class BaseImage(abc.ABC):
     """
@@ -34,9 +58,18 @@ class BaseImage(abc.ABC):
     needs_context = False
     needs_processing = False
     needs_drawrect = True
-    # The make_image() arguments this factory takes. Only enforced for the class
-    # which declares them, so that subclasses can take their own.
+    # The make_image() arguments this factory takes. Enforced for the built-in
+    # factories, and for any other class which declares them itself, so that
+    # other subclasses can take their own.
     accepted_options: frozenset[str] | None = None
+    _checks_options = False
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        cls._checks_options = cls.accepted_options is not None and (
+            "accepted_options" in cls.__dict__
+            or cls.__module__.startswith("qrcode.image.")
+        )
 
     def __init__(self, border, width, box_size, *args, **kwargs):
         self.border = border
@@ -49,7 +82,7 @@ class BaseImage(abc.ABC):
         self.init_new_image()
 
     def _check_options(self, options: dict[str, Any]) -> None:
-        if "accepted_options" not in type(self).__dict__:
+        if not self._checks_options:
             return
         unexpected = sorted(
             name

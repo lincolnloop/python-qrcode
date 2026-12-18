@@ -175,3 +175,33 @@ def test_subclass_of_a_raster_factory_may_take_its_own_arguments():
             return super().new_image(**kwargs)
 
     assert make_image(Labelled, label="hello").label == "hello"
+
+
+@pytest.mark.parametrize("image_factory", SVG_FACTORIES)
+def test_svg_color_warning_points_at_the_caller_when_made_directly(image_factory):
+    modules = [[False] * 21 for _ in range(21)]
+
+    with pytest.warns(DeprecationWarning, match="fill_color") as record:
+        image_factory(4, 21, 10, qrcode_modules=modules, fill_color="red")
+
+    assert [warning.filename for warning in record] == [__file__]
+
+
+@pytest.mark.parametrize("image_factory", SVG_FACTORIES)
+def test_built_in_factories_check_without_declaring(image_factory):
+    # Each built-in factory is checked, whether or not it repeats the
+    # accepted_options of the class it extends.
+    with pytest.raises(TypeError, match="unexpected arguments: not_an_option"):
+        make_image(image_factory, not_an_option="x")
+
+
+def test_subclass_which_declares_options_is_checked():
+    class Strict(svg.SvgImage):
+        accepted_options = frozenset({"attrib", "title_text"})
+
+        def new_image(self, title_text=None, **kwargs):
+            return super().new_image(**kwargs)
+
+    make_image(Strict, title_text="hello")
+    with pytest.raises(TypeError, match="Strict got unexpected arguments: titel"):
+        make_image(Strict, titel_text_x=1, titel=2)
