@@ -138,8 +138,31 @@ def test_compress_level(compress_level):
     qr.add_data(UNICODE_TEXT)
 
     data = qr.make_image(image_factory=Compressed).to_bytes()
-    assert data != qr.make_image(image_factory=PurePngImage).to_bytes()
-    assert read_png(data)[2] == expected_rows(qr, dark=0, light=1)
+    img = qr.make_image(image_factory=PurePngImage, compress_level=compress_level)
+    assert img.to_bytes() == data
+    _, chunks, rows, _ = read_png(data)
+    assert zlib.decompress(chunks[b"IDAT"]) == img.scanlines()
+    assert img.compress_level == compress_level
+    assert qr.make_image(image_factory=PurePngImage).compress_level == 6
+    assert rows == expected_rows(qr, dark=0, light=1)
+
+
+def test_streamed_png_spans_multiple_uncompressed_blocks(monkeypatch):
+    qr = qrcode.QRCode(version=15)
+    qr.add_data(UNICODE_TEXT)
+    img = qr.make_image(image_factory=PurePngImage, compress_level=0)
+    expected = img.scanlines()
+    monkeypatch.setattr(img, "scanlines", lambda: pytest.fail("Buffered whole image"))
+
+    _, chunks, _, _ = read_png(img.to_bytes())
+    assert len(chunks[b"IDAT"]) >= len(expected) > 65535
+    assert zlib.decompress(chunks[b"IDAT"]) == expected
+
+
+@pytest.mark.parametrize("level", [-1, 10, 1.0, True, "6"])
+def test_invalid_compress_level(level):
+    with pytest.raises(ValueError, match="compress_level"):
+        qrcode.QRCode().make_image(image_factory=PurePngImage, compress_level=level)
 
 
 @pytest.mark.parametrize("color", ["#12345", (1, 2), (0, 0, 256), "not a color"])

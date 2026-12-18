@@ -101,3 +101,7 @@ docs:
 # Build documentation in strict mode
 docs-build:
 	uv run --group docs zensical build --clean --strict
+
+# Compare pure PNG encoding time, output size and peak memory across compression levels
+bench-png:
+	uv run --quiet python -m benchmarks.pure_png
