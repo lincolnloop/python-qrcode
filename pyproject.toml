@@ -10,7 +10,7 @@ authors = [
   { name = "Lincoln Loop", email = "info@lincolnloop.com" },
 ]
 license = { text = "BSD-3-Clause" }
-dynamic = ["readme"]
+readme = "README.md"
 keywords = ["qr", "denso-wave", "IEC18004"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
@@ -41,8 +41,8 @@ all = ["pillow >=13.0.0"]
 [project.urls]
 homepage = "https://github.com/lincolnloop/python-qrcode"
 repository = "https://github.com/lincolnloop/python-qrcode.git"
-documentation = "https://github.com/lincolnloop/python-qrcode#readme"
-changelog = "https://github.com/lincolnloop/python-qrcode/blob/main/CHANGES.rst"
+documentation = "https://lincolnloop.github.io/python-qrcode/"
+changelog = "https://github.com/lincolnloop/python-qrcode/blob/main/CHANGES.md"
 "Bug Tracker" = "https://github.com/lincolnloop/python-qrcode/issues"
 
 [project.scripts]
@@ -59,8 +59,10 @@ dev = [
   # Pinned to a minor series, as new releases add rules (lint.select is "ALL").
   "ruff==0.17.*",
   "pillow>=13.0.0",
-  "docutils>=0.21.2",
   "zest-releaser[recommended]>=9.2.0",
+]
+docs = [
+  "zensical>=0.1.6",
 ]
 
 [tool.poetry]
@@ -68,7 +70,6 @@ packages = [{ include = "qrcode" }]
 # Installs don't need the tests, but the sdist keeps them.
 exclude = ["qrcode/tests"]
 include = [{ path = "qrcode/tests", format = "sdist" }]
-readme = ["README.rst", "CHANGES.rst"]
 
 # There is no support for data files yet.
 # https://github.com/python-poetry/poetry/issues/9519

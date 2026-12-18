@@ -1,0 +1,519 @@
+# Changelog
+
+## 9.0 (unreleased)
+
+**Backwards incompatible changes:**
+
+- PNG output without Pillow no longer needs `pypng`: `PurePngImage` (still
+  importable as `PyPNGImage`) writes the PNG itself with `zlib`. It now uses
+  `fill_color` and `back_color`, which it ignored before. The new
+  `compress_level` option sets the zlib compression level (0–9, default 6).
+  `get_image()` returns `None` rather than a `png.Writer`. The `png` extra is
+  kept but installs nothing.
+
+- `StyledPilImage` now uses `fill_color` and `back_color`, which it previously
+  ignored, so code which passed them will now produce a colored image. They
+  take the same values as they do for `PilImage`. Passing either along with
+  `color_mask` raises a `ValueError`.
+
+- Dropped support for Python 3.10, which is end-of-life. Python 3.11 or later is
+  now required.
+
+- The `pil` and `all` extras now require Pillow 13.0.0 or later, as earlier
+  versions have known security vulnerabilities.
+
+- SVG images no longer have a fixed size. The `width` and `height` attributes
+  were removed from the `<svg>` tag, leaving the `viewBox`, so a browser now
+  scales the code to fill the space it is in. For a fixed size, pass them
+  yourself:
+
+  ```python
+  qr.make_image(width="29mm", height="29mm")
+  ```
+
+  To get the same size as 8.3 whatever the data, set it on the finished image:
+
+  ```python
+  img = qr.make_image()
+  size = f"{img.pixel_size / 10}mm"
+  img.get_image().set("width", size)
+  img.get_image().set("height", size)
+  ```
+
+- Coordinates inside SVG images are now plain numbers, ten times those of the
+  old millimeter values, and `units()` returns `"10"` where it returned `"1mm"`.
+  Check custom SVG drawers, and any CSS or code which relies on the old values.
+
+- Importing a PIL drawer from `qrcode.image.styles.moduledrawers` is no longer
+  supported. Update your code to import directly from the `pil` module instead:
+
+  ```python
+  from qrcode.image.styles.moduledrawers import SquareModuleDrawer  # Old
+  from qrcode.image.styles.moduledrawers.pil import SquareModuleDrawer  # New
+  ```
+
+- The misspelled arguments `embeded_image`, `embeded_image_path`,
+  `embeded_image_ratio` and `embeded_image_resample` were removed from
+  `QRCode.make_image` and `StyledPilImage`. They raise `TypeError`, also in
+  subclasses of `StyledPilImage`. Use the `embedded_` spelling:
+
+  ```python
+  qr = QRCode()
+  qr.make_image(embeded_image=..., embeded_image_path=...)  # Old
+  qr.make_image(embedded_image=..., embedded_image_path=...)  # New
+
+  StyledPilImage(embeded_image=..., embeded_image_path=...)  # Old
+  StyledPilImage(embedded_image=..., embedded_image_path=...)  # New
+  ```
+
+- `make_image()` now raises `TypeError` for arguments the image factory does not
+  take, which used to be silently ignored or to fail when saving. Check for
+  misspelled names, and for `embedded_image` or `module_drawer` passed without
+  `image_factory=StyledPilImage`. For SVG factories, other arguments still set
+  attributes on the root element, but their names may not contain an underscore
+  and their values must be strings. Your own subclasses of the built-in
+  factories are not checked. ([#333])
+
+- Removed the `pymaging` factory alias of the `qr` script and the
+  `PymagingImage` class. Use `qr --factory png` or `PyPNGImage`.
+
+- The tests are no longer installed with the package. They are still included in
+  the source distribution.
+
+- `qr --factory-drawer` with `--output` is now an error when the factory has no
+  drawers, as it already was without `--output`. ([#449])
+
+- `BaseImage` is now an abstract base class, so a factory which doesn't define
+  `new_image()` and `save()` raises `TypeError` when it is made, rather than
+  quietly making an image it can't save. `drawrect()` is no longer abstract, as
+  a factory which draws in another way doesn't need it.
+
+- Removed code which nothing used: the `qrcode.LUT` module (the error
+  correction polynomials are worked out once each and kept instead),
+  `BitBuffer.get()`, and the `transform` argument of
+  `BaseImage.check_kind()`.
+
+**Added:**
+
+- `--box-size` and `--border` options of the `qr` command. (ashishdhillon in
+  [#451], closes [#114])
+- `to_data_uri()` on the image, for putting a QR code in a page with `<img src>`
+  or a CSS `url()`.
+
+**Deprecated:**
+
+- Passing `fill_color` or `back_color` to an SVG factory. They never changed its
+  colors, and are now ignored with a `DeprecationWarning` rather than added to
+  the `<svg>` tag. They will be rejected in 10.0.
+
+**Changed:**
+
+- Data is now split into numeric, alphanumeric and byte chunks in the way that
+  takes the fewest bits, for the version it ends up in, rather than by looking
+  for runs of at least 20 characters. Many codes come out smaller, and none
+  larger; some come out the same size with different data chunks, and so look
+  different. `optimize` (`--optimize` for the `qr` command) still turns this off
+  when `0`. Any other number turns it on, as it no longer sets a minimum run
+  length, and its default is now `True`. Pass `optimize=0` or your own `QRData`
+  chunks to keep a particular encoding.
+
+- `SvgPathImage` and `SvgPathFillImage` output is much smaller, about a seventh
+  of the size for a typical code. The path now draws the outlines of the dark
+  areas rather than a square for each module, in units of one module with a
+  `transform="scale(...)"` for the `box_size`, and is filled with
+  `fill-rule="evenodd"` whatever `QR_PATH_STYLE` says. The picture is the same,
+  but the markup is not, so update anything which compares the SVG text or
+  reads the path data. Module drawers other than the default
+  `SvgPathSquareDrawer` still draw each module.
+
+- Making a QR code is several times faster (around four times for a small code,
+  and five to seven for the largest). This alone does not change the codes
+  produced.
+
+- An embedded image with an error correction level below `ERROR_CORRECT_H` now
+  gives a warning instead of raising `ValueError`, as such codes are often still
+  readable. (maribedran in [#418])
+
+- `qrcode.util.lost_point()` now raises an error for a matrix holding anything
+  other than `True`, `False`, `1` or `0`, where it used to return a meaningless
+  score.
+
+- `BitBuffer.put()` no longer calls `put_bit()` for each bit, so a subclass
+  which overrides `put_bit()` should override `put()` too.
+
+**Fixed:**
+
+- Choosing the mask pattern now scores a 1:1:3:1:1 pattern once, as ISO/IEC
+  18004 does, rather than twice when it has light modules on both sides, and
+  counts the area past the edge of the symbol as light. Some codes now get a
+  different mask pattern, and so look different, but are no more or less
+  readable. Pass `mask_pattern` to `QRCode` to keep a particular one.
+- Changing `error_correction` after `make()` now gives the code for the new
+  level, rather than keeping the old level's data and version beside the new
+  level's format bits.
+- Optimizing data could make a larger code than not optimizing it, as runs of
+  alphanumeric characters shorter than 20 beside digits were encoded as bytes.
+  `"A" * 14 + "1" * 20 + "B"` gave version 3 instead of 2.
+- An `error_correction` that isn't one of the `ERROR_CORRECT_*` constants now
+  raises `ValueError`. `-1` used to hang `make()`, and other numbers gave an
+  `IndexError`.
+
+## 8.3.1 (17 December 2026)
+
+- Fix changing `mask_pattern` after `make()` keeping the old code. (starkbbk in
+  [#450])
+- Fix `qr` ignoring `--factory-drawer` when writing to a file with `--output`.
+  (aevumworks in [#449])
+- Fix gradient color masks crashing with a transparent background.
+- Fix copying a `PilImage` or `StyledPilImage` with `copy.copy()`, which
+  recursed until it raised `RecursionError`.
+
+## 8.3 (16 December 2026)
+
+**Upgrade notes:**
+
+- Dropped support for Python 3.9. Python 3.10 or later is now required. (hugovk
+  in [#420])
+- The same data may now produce a different looking code than 8.2 did, as mask
+  evaluation now includes format info, version info, and the dark module per
+  ISO 18004 §7.8.3.1. (Jaimeetxebarria in [#389])
+- SVG output no longer uses the `svg:` prefix on any element, so fragments now
+  start with a plain `<svg xmlns="...">`. The elements of the in-memory tree are
+  no longer namespace-qualified, so search them by plain tag name, such as
+  `rect`.
+- The `tag_qname` attribute was removed from the SVG module drawers.
+- With colours other than black on white, `SolidFillColorMask` subclasses which
+  override `get_fg_pixel` no longer have it called.
+- Embedded images now keep their aspect ratio instead of being stretched to a
+  square. (Arjun220905 in [#446])
+- `DataOverflowError` is now a subclass of `ValueError`.
+- The hardcoded `id` attribute was removed from SVG elements, as it caused
+  conflicts when embedding multiple QR codes in one document. (m000 in [#385])
+- The misspelled `embeded_*` parameters, and importing PIL drawers from
+  `qrcode.image.styles.moduledrawers`, still work but now emit deprecation
+  warnings. Both will be removed in v9.0. (benjnicholls in [#349])
+
+**Added:**
+
+- `QRCode.get_ascii()` to return ASCII QR codes as strings. (NixMelon in [#437])
+- `GappedCircleModuleDrawer` (PIL) to render QR code modules as non-contiguous
+  circles. (BenwestGate in [#373])
+- Running as a Python module:
+  `python -m qrcode --output qrcode.png "hello world"` (stefansjs in [#400])
+- `--mask-pattern` option for the `qr` script. (ChrisJr404 in [#433])
+
+**Fixed:**
+
+- Oversized data raised `ValueError: Invalid version (was 41, ...)` instead of
+  `DataOverflowError`. The error now has a message, and the `qr` script exits
+  with it instead of a traceback. (nssmd in [#425])
+- `ValueError: glog(0)` when encoding zero-heavy data. ([#330])
+- Thread safety issue in `bisect_left` usage. ([#421])
+- Invalid characters in alphanumeric mode were silently mis-encoded; they now
+  raise `ValueError`. (nssmd in [#425])
+- A stale QR matrix after changing `version`. (malawadd in [#448])
+- `QRCode.clear()` not fully resetting the instance. It now also forgets a
+  version fitted to earlier data, while keeping one you set. (m000 in [#411])
+- `get_matrix()` border rows sharing a single list. (binggao1230 in [#429])
+- `make_image()` and `qr` raising `ModuleNotFoundError` when Pillow is not
+  installed. (M-Colley in [#444])
+- Saving a pure Python PNG to a `pathlib.Path`. (shguild in [#438])
+- Image color masks crashing with non RGB images. (longint2 in [#447])
+- `SolidFillColorMask` crashing with a transparent background, and color masks
+  producing a blank image with a black background.
+- Circles disappearing from path based SVG output with a small `size_ratio`.
+  (bug-origin in [#442])
+- SVG output not displaying when inlined in HTML, due to an `<svg:` prefix.
+  (bartTC in [#412])
+- `qr --ascii` being ignored with `--output`, which wrote a PNG instead.
+  (apoorvdarshan in [#430], [#428])
+- `UnicodeEncodeError` from `qr --ascii` when stdout or the locale can't encode
+  the block characters, such as redirected output on Windows.
+
+**Other:**
+
+- `StyledPilImage` now warns that it ignores `fill_color` and `back_color`.
+  ([#324])
+- Faster `SolidFillColorMask`. (heitor in [#397])
+- Migrated to PEP 621 `[project]` metadata. (hroncok in [#399])
+- Added Python 3.14 support, and development now uses `uv` and `just`. (hugovk
+  in [#420])
+- Ruff rules and a code cleanup. (bartTC in [#408])
+- Improved test coverage. (akx in [#315])
+
+## 8.2 (01 May 2025)
+
+- Optimize QRColorMask apply_mask method for enhanced performance
+- Fix typos on StyledPilImage `embeded_*` parameters. The old parameters with
+  the typos are still accepted for backward compatibility.
+
+## 8.1 (02 April 2025)
+
+- Added support for Python 3.13.
+
+## 8.0 (27 September 2024)
+
+- Added support for Python 3.11 and 3.12.
+- Drop support for Python <=3.8.
+- Change local development setup to use [Poetry](https://python-poetry.org).
+- Testsuite and code quality checks are done through Github Actions.
+- Code quality and formatting utilises [ruff](https://astral.sh/ruff).
+- Removed `typing_extensions` as a dependency, as it's no longer required with
+  having Python 3.9+ as a requirement.
+- Only allow high error correction rate (`qrcode.ERROR_CORRECT_H`) when
+  generating QR codes with embedded images to ensure content is readable.
+
+## 7.4.2 (6 February 2023)
+
+- Allow `pypng` factory to allow for saving to a string (like
+  `qr.save("some_file.png")`) in addition to file-like objects.
+
+## 7.4.1 (3 February 2023)
+
+- Fix bad over-optimization in v7.4 that broke large QR codes. Thanks to
+  mattiasj-axis!
+
+## 7.4 (1 February 2023)
+
+- Restructure the factory drawers, allowing different shapes in SVG image
+  factories as well.
+- Add a `--factory-drawer` option to the `qr` console script.
+- Optimize the output for the `SVGPathImage` factory (more than 30% reduction in
+  file sizes).
+- Add a `pypng` image factory as a pure Python PNG solution. If `pillow` is
+  *not* installed, then this becomes the default factory.
+- The `pymaging` image factory has been removed, but its factory shortcut and
+  the actual PymagingImage factory class now just link to the PyPNGImage
+  factory.
+
+## 7.3.1 (1 October 2021)
+
+- Improvements for embedded image.
+
+## 7.3 (19 August 2021)
+
+- Skip color mask if QR is black and white
+
+## 7.2 (19 July 2021)
+
+- Add Styled PIL image factory, allowing different color masks and shapes in QR
+  codes
+- Small performance improvement
+- Add check for border size parameter
+
+## 7.1 (1 July 2021)
+
+- Add `--ascii` parameter to command line interface allowing to output ascii
+  when stdout is piped
+- Add `--output` parameter to command line interface to specify output file
+- Accept RGB tuples in `fill_color` and `back_color`
+- Add `to_string` method to SVG images
+- Replace inline styles with SVG attributes to avoid CSP issues
+- Add Python 3.10 to supported versions
+
+## 7.0 (29 June 2021)
+
+- Drop Python < 3.6 support.
+
+## 6.1 (14 January 2019)
+
+- Fix short chunks of data not being optimized to the correct mode.
+- Tests fixed for Python 3
+
+## 6.0 (23 March 2018)
+
+- Fix optimize length being ignored in `QRCode.add_data`.
+- Better calculation of the best mask pattern and related optimizations. Big
+  thanks to cryptogun!
+
+## 5.3 (18 May 2016)
+
+- Fix incomplete block table for QR version 15. Thanks Rodrigo Queiro for the
+  report and Jacob Welsh for the investigation and fix.
+- Avoid unnecessary dependency for non MS platforms, thanks to Noah Vesely.
+- Make `BaseImage.get_image()` actually work.
+
+## 5.2 (25 Jan 2016)
+
+- Add `--error-correction` option to qr script.
+- Fix script piping to stdout in Python 3 and reading non-UTF-8 characters in
+  Python 3.
+- Fix script piping in Windows.
+- Add some useful behind-the-curtain methods for tinkerers.
+- Fix terminal output when using Python 2.6
+- Fix terminal output to display correctly on MS command line.
+
+## 5.2.1
+
+- Small fix to terminal output in Python 3 (and fix tests)
+
+## 5.2.2
+
+- Revert some terminal changes from 5.2 that broke Python 3's real life tty code
+  generation and introduce a better way from Jacob Welsh.
+
+## 5.1 (22 Oct 2014)
+
+- Make `qr` script work in Windows. Thanks Ionel Cristian Mărieș
+- Fixed `print_ascii` function in Python 3.
+- Out-of-bounds code version numbers are handled more consistently with a
+  `ValueError`.
+- Much better test coverage (now only officially supporting Python 2.6+)
+
+## 5.0 (17 Jun 2014)
+
+- Speed optimizations.
+- Change the output when using the `qr` script to use ASCII rather than just
+  colors, better using the terminal real estate.
+- Fix a bug in passing bytecode data directly when in Python 3.
+- Substantial speed optimizations to best-fit algorithm (thanks Jacob Welsh!).
+- Introduce a `print_ascii` method and use it as the default for the `qr` script
+  rather than `print_tty`.
+
+## 5.0.1
+
+- Update version numbers correctly.
+
+## 4.0 (4 Sep 2013)
+
+- Made qrcode work on Python 2.4 - Thanks tcely. Note: officially, qrcode only
+  supports 2.5+.
+- Support pure-python PNG generation (via pymaging) for Python 2.6+ -- thanks
+  Adam Wisniewski!
+- SVG image generation now supports alternate sizing (the default box size of
+  10 -- 1mm per rectangle).
+- SVG path image generation allows cleaner SVG output by combining all QR rects
+  into a single path. Thank you, Viktor Stískala.
+- Added some extra simple SVG factories that fill the background white.
+
+## 4.0.1
+
+- Fix the pymaging backend not able to save the image to a buffer. Thanks ilj!
+
+## 4.0.2
+
+- Fix incorrect regex causing a comma to be considered part of the alphanumeric
+  set.
+- Switch to using setuptools for setup.py.
+
+## 4.0.3
+
+- Fix bad QR code generation due to the regex comma fix in version 4.0.2.
+
+## 4.0.4
+
+- Bad version number for previous hotfix release.
+
+## 3.1 (12 Aug 2013)
+
+- Important fixes for incorrect matches of the alphanumeric encoding mode.
+  Previously, the pattern would match if a single line was alphanumeric only
+  (even if others weren't). Also, the two characters `{` and `}` had snuck in as
+  valid characters. Thanks to Eran Tromer for the report and fix.
+- Optimized chunking -- if the parts of the data stream can be encoded more
+  efficiently, the data will be split into chunks of the most efficient modes.
+
+## 3.1.1
+
+- Update change log to contain version 3.1 changes. :P
+- Give the `qr` script an `--optimize` argument to control the chunk
+  optimization setting.
+
+## 3.0 (25 Jun 2013)
+
+- Python 3 support.
+- Add `QRCode.get_matrix`, an easy way to get the matrix array of a QR code
+  including the border. Thanks Hugh Rawlinson.
+- Add in a workaround so that Python 2.6 users can use SVG generation (they must
+  install `lxml`).
+- Some initial tests! And tox support (`pip install tox`) for testing across
+  Python platforms.
+
+## 2.7 (5 Mar 2013)
+
+- Fix incorrect termination padding.
+
+## 2.6 (2 Apr 2013)
+
+- Fix the first four columns incorrectly shifted by one. Thanks to Josep
+  Gómez-Suay for the report and fix.
+- Fix strings within 4 bits of the QR version limit being incorrectly
+  terminated. Thanks to zhjie231 for the report.
+
+## 2.5 (12 Mar 2013)
+
+- The PilImage wrapper is more transparent - you can use any methods or
+  attributes available to the underlying PIL Image instance.
+- Fixed the first column of the QR Code coming up empty! Thanks to BecoKo.
+
+## 2.5.1
+
+- Fix installation error on Windows.
+
+## 2.4 (23 Apr 2012)
+
+- Use a pluggable backend system for generating images, thanks to Branko Čibej!
+  Comes with PIL and SVG backends built in.
+
+## 2.4.1
+
+- Fix a packaging issue
+
+## 2.4.2
+
+- Added a `show` method to the PIL image wrapper so the `run_example` function
+  actually works.
+
+## 2.3 (29 Jan 2012)
+
+- When adding data, auto-select the more efficient encoding methods for numbers
+  and alphanumeric data (KANJI still not supported).
+
+## 2.3.1
+
+- Encode unicode to utf-8 bytestrings when adding data to a QRCode.
+
+## 2.2 (18 Jan 2012)
+
+- Fixed tty output to work on both white and black backgrounds.
+- Added `border` parameter to allow customizing of the number of boxes used to
+  create the border of the QR code
+
+## 2.1 (17 Jan 2012)
+
+- Added a `qr` script which can be used to output a qr code to the tty using
+  background colors, or to a file via a pipe.
+
+[#114]: https://github.com/lincolnloop/python-qrcode/issues/114
+[#315]: https://github.com/lincolnloop/python-qrcode/pull/315
+[#324]: https://github.com/lincolnloop/python-qrcode/issues/324
+[#330]: https://github.com/lincolnloop/python-qrcode/issues/330
+[#333]: https://github.com/lincolnloop/python-qrcode/issues/333
+[#349]: https://github.com/lincolnloop/python-qrcode/pull/349
+[#373]: https://github.com/lincolnloop/python-qrcode/pull/373
+[#385]: https://github.com/lincolnloop/python-qrcode/pull/385
+[#389]: https://github.com/lincolnloop/python-qrcode/pull/389
+[#397]: https://github.com/lincolnloop/python-qrcode/pull/397
+[#399]: https://github.com/lincolnloop/python-qrcode/pull/399
+[#400]: https://github.com/lincolnloop/python-qrcode/pull/400
+[#408]: https://github.com/lincolnloop/python-qrcode/pull/408
+[#411]: https://github.com/lincolnloop/python-qrcode/pull/411
+[#412]: https://github.com/lincolnloop/python-qrcode/pull/412
+[#418]: https://github.com/lincolnloop/python-qrcode/pull/418
+[#420]: https://github.com/lincolnloop/python-qrcode/pull/420
+[#421]: https://github.com/lincolnloop/python-qrcode/issues/421
+[#425]: https://github.com/lincolnloop/python-qrcode/pull/425
+[#428]: https://github.com/lincolnloop/python-qrcode/issues/428
+[#429]: https://github.com/lincolnloop/python-qrcode/pull/429
+[#430]: https://github.com/lincolnloop/python-qrcode/pull/430
+[#433]: https://github.com/lincolnloop/python-qrcode/pull/433
+[#437]: https://github.com/lincolnloop/python-qrcode/pull/437
+[#438]: https://github.com/lincolnloop/python-qrcode/pull/438
+[#442]: https://github.com/lincolnloop/python-qrcode/pull/442
+[#444]: https://github.com/lincolnloop/python-qrcode/pull/444
+[#446]: https://github.com/lincolnloop/python-qrcode/pull/446
+[#447]: https://github.com/lincolnloop/python-qrcode/pull/447
+[#448]: https://github.com/lincolnloop/python-qrcode/pull/448
+[#449]: https://github.com/lincolnloop/python-qrcode/pull/449
+[#450]: https://github.com/lincolnloop/python-qrcode/pull/450
+[#451]: https://github.com/lincolnloop/python-qrcode/pull/451

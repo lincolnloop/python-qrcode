@@ -1,0 +1,68 @@
+# python-qrcode
+
+Pure Python QR code generator. Outputs **PNG**, **SVG**, **data URIs**, and **terminal art** with zero required dependencies — plus styled shapes, gradients, and embedded logos with Pillow.
+
+**[Documentation](https://lincolnloop.github.io/python-qrcode/)** · **[Changelog](https://github.com/lincolnloop/python-qrcode/blob/main/CHANGES.md)** · **[Contributing](https://github.com/lincolnloop/python-qrcode/blob/main/CONTRIBUTING.md)**
+
+## Install
+
+Requires Python 3.11+. PNG, SVG, and terminal output work out of the box:
+
+```bash
+pip install qrcode
+```
+
+Install with the `pil` extra for [Pillow](https://pypi.org/project/pillow/) support (extra image formats, custom module shapes, color gradients, and embedded logos):
+
+```bash
+pip install "qrcode[pil]"
+```
+
+## Quickstart
+
+### Python
+
+```python
+import qrcode
+
+img = qrcode.make("https://github.com/lincolnloop/python-qrcode")
+img.save("qrcode.png")
+```
+
+For more control (size, error correction, border, colors, or image factories):
+
+```python
+import qrcode
+
+qr = qrcode.QRCode(
+    version=None,
+    error_correction=qrcode.ERROR_CORRECT_M,
+    box_size=10,
+    border=4,
+)
+qr.add_data("https://github.com/lincolnloop/python-qrcode")
+qr.make(fit=True)
+
+img = qr.make_image(fill_color="black", back_color="white")
+img.save("qrcode.png")
+```
+
+### Command line
+
+```bash
+# Print to terminal
+qr "Some text"
+
+# Save as PNG or compact SVG
+qr --output=test.png "Some text"
+qr --factory=svg-path --output=test.svg "Some text"
+```
+
+## Documentation
+
+Full guides and references are in the **[documentation](https://lincolnloop.github.io/python-qrcode/)**:
+
+- [Output Formats](https://lincolnloop.github.io/python-qrcode/guides/output-formats/) — pure Python PNG, Pillow, compact SVG paths, HTML `to_data_uri()`, and terminal output
+- [Styling & Logos](https://lincolnloop.github.io/python-qrcode/guides/styling/) — module drawers, eye styles, color masks, and center logos
+- [Python API Reference](https://lincolnloop.github.io/python-qrcode/reference/api/) & [CLI Reference](https://lincolnloop.github.io/python-qrcode/reference/cli/)
+- [Upgrading to 9.0](https://lincolnloop.github.io/python-qrcode/upgrading/)

@@ -93,3 +93,11 @@ check:
 	@uv run --quiet ruff check qrcode
 	@echo "→ Testing..."
 	@just test
+
+# Serve documentation locally with live reload
+docs:
+	uv run --group docs zensical serve
+
+# Build documentation in strict mode
+docs-build:
+	uv run --group docs zensical build --clean --strict

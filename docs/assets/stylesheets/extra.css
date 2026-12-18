@@ -1,0 +1,46 @@
+/* Keep QR code examples crisp and scannable in both light and dark modes */
+.qr-card {
+  background: #ffffff;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  display: inline-block;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.qr-gallery {
+  background: #ffffff;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.5rem;
+  padding: 0.5rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.qr-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  align-items: flex-start;
+  margin: 1rem 0 1.5rem;
+}
+
+.qr-row figure {
+  margin: 0;
+  text-align: center;
+}
+
+.qr-row figure img {
+  background: #ffffff;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.5rem;
+  padding: 0.5rem;
+  width: 150px;
+  height: 150px;
+  display: block;
+}
+
+.qr-row figcaption {
+  margin-top: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--md-default-fg-color--light);
+}

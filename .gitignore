@@ -1,3 +1,4 @@
+.cache/
 *.pyc
 .coverage
 .coverage.*
@@ -9,5 +10,6 @@ cov.xml
 dist/
 htmlcov/
 poetry.lock
+site/
 uv.lock
 qrcode.egg-info/
