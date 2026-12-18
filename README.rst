@@ -122,6 +122,16 @@ use ``pixel_size`` when laying out or pasting the QR code.
     img.width  # 21 modules
     img.pixel_size  # 290 pixels, as is img.size[0]
 
+To put the image straight into a page, ``to_data_uri()`` gives a ``data:`` URI
+for an ``<img src>`` or a CSS ``url()``. A PNG one is a small fraction of the
+size of the same code as SVG. Email clients usually block them: attach the image
+and refer to it by Content-ID there instead.
+
+.. code:: python
+
+    img = qrcode.make("Some data")
+    html = f'<img src="{img.to_data_uri()}" alt="QR code">'
+
 Other image factories
 =====================
 

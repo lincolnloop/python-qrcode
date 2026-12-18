@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import abc
+import base64
+import io
 from typing import TYPE_CHECKING, Any
 
 from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
@@ -8,6 +10,14 @@ from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
 if TYPE_CHECKING:
     from qrcode.main import ActiveWithNeighbors, QRCode
 
+
+_MIME_TYPES = {
+    "GIF": "image/gif",
+    "JPEG": "image/jpeg",
+    "PNG": "image/png",
+    "SVG": "image/svg+xml",
+    "WEBP": "image/webp",
+}
 
 DrawerAliases = dict[str, tuple[type[QRModuleDrawer], dict[str, Any]]]
 
@@ -77,6 +87,21 @@ class BaseImage:
         """
         Save the image file.
         """
+
+    def to_data_uri(self, **kwargs) -> str:
+        """
+        The image as a ``data:`` URI, for ``<img src=...>`` or a CSS ``url()``.
+
+        The keyword arguments are those of :meth:`save`, so a factory which can
+        write more than one format takes ``format=`` to choose it.
+        """
+        kind = str(kwargs.get("format") or kwargs.get("kind") or self.kind).upper()
+        mime_type = _MIME_TYPES.get(kind)
+        if mime_type is None:
+            raise ValueError(f"Cannot make a data URI of a {kind} image")
+        buffer = io.BytesIO()
+        self.save(buffer, **kwargs)
+        return f"data:{mime_type};base64,{base64.b64encode(buffer.getvalue()).decode()}"
 
     def pixel_box(self, row, col):
         """
