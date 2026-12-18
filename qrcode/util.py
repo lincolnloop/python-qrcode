@@ -1,5 +1,6 @@
 import math
 import re
+from functools import cache
 
 from qrcode import LUT, base, exceptions
 from qrcode.base import RSBlock
@@ -183,111 +184,96 @@ def check_version(version):
         raise ValueError(f"Invalid version (was {version}, expected 1 to 40)")
 
 
+# Translate a row of 0/1 bytes to the ASCII digits int() wants.
+_BIT_DIGITS = bytes.maketrans(b"\x00\x01", b"01")
+# How many light modules there are after each line packed into an integer. It
+# is the width of the light area that the 1:1:3:1:1 rule looks for.
+_GAP = 4
+
+
 def lost_point(modules):
+    """
+    Return the penalty score of a (complete) matrix for mask evaluation.
+
+    Each line of modules is packed into the bits of one large integer, so the
+    rules become a few shifts and popcounts. There is one integer with a bit
+    set for each dark module and another for each light one. Both have four
+    zero bits after each line, so that nothing is found running from the end
+    of one line onto the next.
+    """
     modules_count = len(modules)
+    stride = modules_count + _GAP
+    every_module = int(("1" * modules_count + "0" * _GAP) * modules_count, 2)
 
     lost_point = 0
-
-    lost_point = _lost_point_level1(modules, modules_count)
-    lost_point += _lost_point_level2(modules, modules_count)
-    lost_point += _lost_point_level3(modules, modules_count)
-    lost_point += _lost_point_level4(modules, modules_count)
+    # Rows first, then columns (as the rows of the matrix turned on its side).
+    for lines in (modules, zip(*modules, strict=True)):
+        dark = _dark_bits(lines)
+        light = dark ^ every_module
+        lost_point += _lost_point_level1(dark) + _lost_point_level1(light)
+        lost_point += _lost_point_level3(dark)
+    # The blocks and the dark modules are the same either way around, so the
+    # last pair of integers will do.
+    lost_point += _lost_point_level2(dark, stride) + _lost_point_level2(light, stride)
+    lost_point += _lost_point_level4(dark.bit_count(), modules_count)
 
     return lost_point
 
 
-def _lost_point_level1(modules, modules_count):
-    lost_point = 0
-
-    modules_range = range(modules_count)
-    container = [0] * (modules_count + 1)
-
-    for row in modules_range:
-        this_row = modules[row]
-        previous_color = this_row[0]
-        length = 0
-        for col in modules_range:
-            if this_row[col] == previous_color:
-                length += 1
-            else:
-                if length >= 5:
-                    container[length] += 1
-                length = 1
-                previous_color = this_row[col]
-        if length >= 5:
-            container[length] += 1
-
-    for col in modules_range:
-        previous_color = modules[0][col]
-        length = 0
-        for row in modules_range:
-            if modules[row][col] == previous_color:
-                length += 1
-            else:
-                if length >= 5:
-                    container[length] += 1
-                length = 1
-                previous_color = modules[row][col]
-        if length >= 5:
-            container[length] += 1
-
-    lost_point += sum(
-        container[each_length] * (each_length - 2)
-        for each_length in range(5, modules_count + 1)
-    )
-
-    return lost_point
+def _dark_bits(lines):
+    """
+    Pack lines of modules into an integer: a bit for each module, set if it is
+    dark, the first module of the first line in the highest bit, and ``_GAP``
+    zero bits after each line.
+    """
+    gap = bytes(_GAP)
+    return int((gap.join(map(bytes, lines)) + gap).translate(_BIT_DIGITS), 2)
 
 
-def _lost_point_level2(modules, modules_count):
-    lost_point = 0
-
-    modules_range = range(modules_count - 1)
-    for row in modules_range:
-        this_row = modules[row]
-        next_row = modules[row + 1]
-        # use iter() and next() to skip next four-block. e.g.
-        # d a f   if top-right a != b bottom-right,
-        # c b e   then both abcd and abef won't lost any point.
-        modules_range_iter = iter(modules_range)
-        for col in modules_range_iter:
-            top_right = this_row[col + 1]
-            if top_right != next_row[col + 1]:
-                # reduce 33.3% of runtime via next().
-                # None: raise nothing if there is no next item.
-                next(modules_range_iter, None)
-            elif top_right != this_row[col] or top_right != next_row[col]:
-                continue
-            else:
-                lost_point += 3
-
-    return lost_point
+def _lost_point_level1(colour):
+    # Set a bit wherever it and the four above it are set, which is the start
+    # of five modules in a row.
+    runs = colour & (colour >> 1)
+    runs &= runs >> 2
+    runs &= colour >> 4
+    # A run of n modules (five or more) costs n - 2, and has n - 4 of those
+    # bits. So count the bits, then add 2 for each group of them (found by
+    # its last bit, the one with nothing set above it).
+    return runs.bit_count() + 2 * (runs & ~(runs >> 1)).bit_count()
 
 
-def _lost_point_level3(modules, modules_count):
+def _lost_point_level2(colour, stride):
+    # Each 2x2 block of one colour costs 3 (so larger blocks count overlaps).
+    # A bit is left set where it, the next, and the two a row along are set.
+    blocks = colour & (colour >> 1)
+    blocks &= blocks >> stride
+    return blocks.bit_count() * 3
+
+
+def _lost_point_level3(dark):
     # A 1 : 1 : 3 : 1 : 1 ratio (dark:light:dark:light:dark) pattern in a row or
     # column, preceded or followed by a light area 4 modules wide, costs 40
     # (ISO/IEC 18004, Table 11). Each pattern costs that once, however many
     # light areas it has beside it, and the symbol is surrounded by the light
     # quiet zone, so the area past its edge counts as light.
-    pattern = "1011101"
-    light = "0000"
-    lost_point = 0
-    lines = [row[:modules_count] for row in modules]
-    lines += [list(column) for column in zip(*lines, strict=True)]
-    for line in lines:
-        bits = light + "".join(["1" if module else "0" for module in line]) + light
-        start = bits.find(pattern)
-        while start != -1:
-            end = start + len(pattern)
-            if bits[start - 4 : start] == light or bits[end : end + 4] == light:
-                lost_point += 40
-            start = bits.find(pattern, start + 1)
-    return lost_point
+    #
+    # Every bit which isn't a dark module is taken as light. That is the light
+    # modules, the gap after each line (which is as wide as the light area, so
+    # it stands for the quiet zone on both sides of a line), and all the bits
+    # above the first line, since Python treats ~dark as having no end of them.
+    light = ~dark
+    # Set the bit of the last module of each 1011101. One can't run across a
+    # gap, as it has no two light modules together.
+    patterns = dark & (light >> 1) & (dark >> 2) & (dark >> 3) & (dark >> 4)
+    patterns &= (light >> 5) & (dark >> 6)
+    # Set the bit of the last module of each four light in a row, then move
+    # those bits to where the last module of a pattern would be if the four
+    # were just before it (7 down) or just after it (4 up).
+    light_area = light & (light >> 1) & (light >> 2) & (light >> 3)
+    return (patterns & (light_area >> 7 | light_area << _GAP)).bit_count() * 40
 
 
-def _lost_point_level4(modules, modules_count):
-    dark_count = sum(map(sum, modules))
+def _lost_point_level4(dark_count, modules_count):
     percent = float(dark_count) / (modules_count**2)
     # Every 5% departure from 50%, rating++
     rating = int(abs(percent * 100 - 50) / 5)
@@ -408,37 +394,43 @@ class QRData:
         return len(self.data)
 
     def write(self, buffer):
+        data = self.data
         if self.mode == MODE_NUMBER:
-            for i in range(0, len(self.data), 3):
-                chars = self.data[i : i + 3]
-                bit_length = NUMBER_LENGTH[len(chars)]
-                buffer.put(int(chars), bit_length)
+            # Three digits to ten bits, then four or seven bits for the rest.
+            whole = len(data) - len(data) % 3
+            groups = [
+                f"{int(data[i : i + 3]) & 0x3FF:010b}" for i in range(0, whole, 3)
+            ]
+            buffer.put(int("".join(groups) or "0", 2), len(groups) * 10)
+            if whole < len(data):
+                chars = data[whole:]
+                buffer.put(int(chars), NUMBER_LENGTH[len(chars)])
         elif self.mode == MODE_ALPHA_NUM:
-            for i in range(0, len(self.data), 2):
-                chars = self.data[i : i + 2]
-                if len(chars) > 1:
-                    a = ALPHA_NUM.find(chars[0])
-                    b = ALPHA_NUM.find(chars[1])
-                    if a < 0 or b < 0:
-                        raise ValueError(
-                            f"Character {chars!r} is not in the alphanumeric "
-                            f"table; cannot encode in MODE_ALPHA_NUM"
-                        )
-                    buffer.put(a * 45 + b, 11)
-                else:
-                    a = ALPHA_NUM.find(chars)
-                    if a < 0:
-                        raise ValueError(
-                            f"Character {chars!r} is not in the alphanumeric "
-                            f"table; cannot encode in MODE_ALPHA_NUM"
-                        )
-                    buffer.put(a, 6)
+            # Two characters to eleven bits, then six bits for an odd one.
+            find = ALPHA_NUM.find
+            whole = len(data) - len(data) % 2
+            groups = []
+            for i in range(0, whole, 2):
+                a = find(data[i])
+                b = find(data[i + 1])
+                if a < 0 or b < 0:
+                    raise ValueError(
+                        f"Character {data[i : i + 2]!r} is not in the alphanumeric "
+                        f"table; cannot encode in MODE_ALPHA_NUM"
+                    )
+                groups.append(f"{a * 45 + b:011b}")
+            buffer.put(int("".join(groups) or "0", 2), len(groups) * 11)
+            if whole < len(data):
+                chars = data[whole:]
+                a = find(chars)
+                if a < 0:
+                    raise ValueError(
+                        f"Character {chars!r} is not in the alphanumeric "
+                        f"table; cannot encode in MODE_ALPHA_NUM"
+                    )
+                buffer.put(a, 6)
         else:
-            # Iterating a bytestring in Python 3 returns an integer,
-            # no need to ord().
-            data = self.data
-            for c in data:
-                buffer.put(c, 8)
+            buffer.put(int.from_bytes(data, "big"), len(data) * 8)
 
     def __repr__(self):
         return repr(self.data)
@@ -457,8 +449,21 @@ class BitBuffer:
         return ((self.buffer[buf_index] >> (7 - index % 8)) & 1) == 1
 
     def put(self, num, length):
-        for i in range(length):
-            self.put_bit(((num >> (length - i - 1)) & 1) == 1)
+        if length <= 0:
+            return
+        # The bits go straight after the ones already there, so work on the
+        # bytes from the last one that isn't full: any bits it has, then the
+        # new ones, then zeros to fill out the final byte.
+        start, used = divmod(self.length, 8)
+        size = (used + length + 7) // 8
+        bits = (num & ((1 << length) - 1)) << (size * 8 - used - length)
+        existing = self.buffer[start : start + size]
+        if existing:
+            bits |= int.from_bytes(bytes(existing), "big") << (
+                8 * (size - len(existing))
+            )
+        self.buffer[start : start + size] = bits.to_bytes(size, "big")
+        self.length += length
 
     def __len__(self):
         return self.length
@@ -470,6 +475,51 @@ class BitBuffer:
         if bit:
             self.buffer[buf_index] |= 0x80 >> (self.length % 8)
         self.length += 1
+
+
+@cache
+def _rs_generator(ec_count: int) -> tuple[list[int], dict[int, int]]:
+    """
+    Return the generator polynomial for this many error correction codewords
+    (less its leading 1), and somewhere to keep its multiples.
+    """
+    if ec_count in LUT.rsPoly_LUT:
+        rsPoly = base.Polynomial(LUT.rsPoly_LUT[ec_count], 0)
+    else:
+        rsPoly = base.Polynomial([1], 0)
+        for i in range(ec_count):
+            rsPoly = rsPoly * base.Polynomial([1, base.gexp(i)], 0)
+    return rsPoly.num[1:], {}
+
+
+def _rs_remainder(data: list[int], ec_count: int) -> list[int]:
+    """
+    Return the error correction codewords for a block of data codewords.
+
+    This is long division by the generator polynomial. The remainder is kept
+    as one integer, a byte per coefficient, so that each step is a shift and
+    an XOR with the generator multiplied by the leading coefficient.
+    """
+    generator, multiples = _rs_generator(ec_count)
+    top = 8 * (ec_count - 1)
+    keep = (1 << top) - 1
+    remainder = 0
+    for codeword in data:
+        factor = codeword ^ (remainder >> top)
+        remainder = (remainder & keep) << 8
+        if factor:
+            multiple = multiples.get(factor)
+            if multiple is None:
+                log = base.glog(factor)
+                multiple = multiples[factor] = int.from_bytes(
+                    bytes(
+                        base.gexp(log + base.glog(coefficient)) if coefficient else 0
+                        for coefficient in generator
+                    ),
+                    "big",
+                )
+            remainder ^= multiple
+    return list(remainder.to_bytes(ec_count, "big"))
 
 
 def create_bytes(buffer: BitBuffer, rs_blocks: list[RSBlock]):
@@ -491,22 +541,7 @@ def create_bytes(buffer: BitBuffer, rs_blocks: list[RSBlock]):
         current_dc = [0xFF & buffer.buffer[i + offset] for i in range(dcCount)]
         offset += dcCount
 
-        # Get error correction polynomial.
-        if ecCount in LUT.rsPoly_LUT:
-            rsPoly = base.Polynomial(LUT.rsPoly_LUT[ecCount], 0)
-        else:
-            rsPoly = base.Polynomial([1], 0)
-            for i in range(ecCount):
-                rsPoly = rsPoly * base.Polynomial([1, base.gexp(i)], 0)
-
-        rawPoly = base.Polynomial(current_dc, len(rsPoly) - 1)
-
-        modPoly = rawPoly % rsPoly
-        current_ec = []
-        mod_offset = len(modPoly) - ecCount
-        for i in range(ecCount):
-            modIndex = i + mod_offset
-            current_ec.append(modPoly[modIndex] if (modIndex >= 0) else 0)
+        current_ec = _rs_remainder(current_dc, ecCount)
 
         dcdata.append(current_dc)
         ecdata.append(current_ec)

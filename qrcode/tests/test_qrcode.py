@@ -519,3 +519,57 @@ def test_make_image_falls_back_to_pure_png_when_pil_missing(monkeypatch):
     img = qrcode.make("test")
     assert isinstance(img, PyPNGImage)
     img.save(io.BytesIO())
+
+
+def test_map_data_leaves_modules_that_are_set():
+    class Reserving(qrcode.QRCode):
+        def setup_type_info(self, test, mask_pattern):
+            super().setup_type_info(test, mask_pattern)
+            self.modules[12][12] = "reserved"
+
+    plain = qrcode.QRCode(version=1, mask_pattern=0)
+    plain.add_data("test")
+    plain.make(fit=False)
+    qr = Reserving(version=1, mask_pattern=0)
+    qr.add_data("test")
+    qr.make(fit=False)
+
+    assert qr.modules[12][12] == "reserved"
+    assert [row[20] for row in qr.modules] == [row[20] for row in plain.modules]
+    assert qr.modules != plain.modules
+    assert all(module is not None for row in qr.modules for module in row)
+
+
+def test_map_data_again_changes_nothing():
+    qr = qrcode.QRCode(version=1, mask_pattern=0)
+    qr.add_data("test")
+    qr.make(fit=False)
+    modules = [row[:] for row in qr.modules]
+
+    qr.map_data([0xFF] * 26, 1)
+
+    assert qr.modules == modules
+
+
+def test_map_data_ignores_data_that_does_not_fit():
+    qr = qrcode.QRCode(version=1, mask_pattern=0)
+    qr.add_data("test")
+    qr.make(fit=False)
+    modules = qr.modules
+
+    qr.data_cache += [0xFF]
+    qr.makeImpl(False, 0)
+
+    assert qr.modules == modules
+
+
+def test_map_data_uses_the_low_bits_of_each_codeword():
+    qr = qrcode.QRCode(version=1, mask_pattern=0)
+    qr.add_data("test")
+    qr.make(fit=False)
+    modules = qr.modules
+
+    qr.data_cache = [codeword + 0x100 for codeword in qr.data_cache]
+    qr.makeImpl(False, 0)
+
+    assert qr.modules == modules

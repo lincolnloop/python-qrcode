@@ -12,6 +12,11 @@ from qrcode.image.pure import PyPNGImage
 ModulesType = list[list[bool | None]]
 # Cache modules generated just based on the QR Code version
 precomputed_qr_blanks: dict[int, ModulesType] = {}
+# The row of each data module in placement order, the column of each, the number
+# of data modules in each row of the matrix, and (by mask pattern) the mask for
+# those modules as the bits of an integer.
+DataPlacement = tuple[bytes, bytes, list[int], dict[int, int]]
+_data_placements: dict[int, DataPlacement] = {}
 
 
 def make(data=None, **kwargs):
@@ -218,8 +223,8 @@ class QRCode(Generic[GenericImage]):
         :param fit: If ``True`` (or if a size has not been provided), find the
             best fit for the data to avoid data overflow errors.
         """
-        if fit or (self.version is None):
-            self.best_fit(start=self.version)
+        if fit or self._version is None:
+            self.best_fit(start=self._version)
         if self.mask_pattern is None:
             self.makeImpl(False, self.best_mask_pattern())
         else:
@@ -231,15 +236,7 @@ class QRCode(Generic[GenericImage]):
         if self.version in precomputed_qr_blanks:
             self.modules = copy_2d_array(precomputed_qr_blanks[self.version])
         else:
-            self.modules = [
-                [None] * self.modules_count for i in range(self.modules_count)
-            ]
-            self.setup_position_probe_pattern(0, 0)
-            self.setup_position_probe_pattern(self.modules_count - 7, 0)
-            self.setup_position_probe_pattern(0, self.modules_count - 7)
-            self.setup_position_adjust_pattern()
-            self.setup_timing_pattern()
-
+            self._setup_blank()
             precomputed_qr_blanks[self.version] = copy_2d_array(self.modules)
 
         self.setup_type_info(test, mask_pattern)
@@ -252,6 +249,17 @@ class QRCode(Generic[GenericImage]):
                 self.version, self.error_correction, self.data_list
             )
         self.map_data(self.data_cache, mask_pattern)
+
+    def _setup_blank(self):
+        """
+        Start a new matrix with the patterns every code of this version has.
+        """
+        self.modules = [[None] * self.modules_count for i in range(self.modules_count)]
+        self.setup_position_probe_pattern(0, 0)
+        self.setup_position_probe_pattern(self.modules_count - 7, 0)
+        self.setup_position_probe_pattern(0, self.modules_count - 7)
+        self.setup_position_adjust_pattern()
+        self.setup_timing_pattern()
 
     def setup_position_probe_pattern(self, row, col):
         for r in range(-1, 8):
@@ -548,45 +556,92 @@ class QRCode(Generic[GenericImage]):
         self.modules[self.modules_count - 8][8] = not test
 
     def map_data(self, data, mask_pattern):
-        inc = -1
-        row = self.modules_count - 1
-        bitIndex = 7
-        byteIndex = 0
-
         mask_func = util.mask_func(mask_pattern)
+        rows, cols, unset, masks = self._data_placement(self.version)
+        modules = self.modules
+        if [row.count(None) for row in modules] != unset:
+            # Something has set other modules (a subclass, say), so work out
+            # where the data goes in this matrix alone.
+            rows, cols = self._data_modules()
+            masks = {}
+            if not rows:
+                return
 
-        data_len = len(data)
+        mask = masks.get(mask_pattern)
+        if mask is None:
+            # A bit for each data module, the first to be placed at the top.
+            mask = masks[mask_pattern] = int(
+                "0"
+                + "".join(
+                    [
+                        "1" if mask_func(row, col) else "0"
+                        for row, col in zip(rows, cols, strict=True)
+                    ]
+                ),
+                2,
+            )
 
-        for col in range(self.modules_count - 1, 0, -2):
-            if col <= 6:
-                col -= 1  # noqa: PLW2901
+        # Line the data up with the mask as one big number, zeros filling any
+        # modules left over (or dropping any data there are no modules for).
+        # A module is dark where its bit and the mask differ.
+        try:
+            codewords = bytes(data)
+        except ValueError:
+            # Only the low eight bits of each codeword are used.
+            codewords = bytes([codeword & 0xFF for codeword in data])
+        bits = int.from_bytes(codewords, "big")
+        spare = len(rows) - len(data) * 8
+        bits = (bits << spare if spare >= 0 else bits >> -spare) ^ mask
+        digits = f"{bits:0{len(rows)}b}"
+        for row, col, digit in zip(rows, cols, digits, strict=True):
+            modules[row][col] = digit == "1"
 
-            col_range = (col, col - 1)
+    @staticmethod
+    def _data_placement(version: int) -> DataPlacement:
+        """
+        Return where the data goes for a version: the row and the column of
+        each data module (as from ``_data_modules``), how many there are in
+        each row of the matrix, and somewhere to keep the mask patterns.
+        """
+        placement = _data_placements.get(version)
+        if placement is None:
+            # From a matrix of our own, as neither the caller's nor the cached
+            # blank is sure to be the usual one.
+            plain = QRCode(version=version)
+            plain.modules_count = version * 4 + 17
+            plain._setup_blank()
+            plain.setup_type_info(test=False, mask_pattern=0)
+            if version >= 7:
+                plain.setup_type_number(test=False)
+            unset = [row.count(None) for row in plain.modules]
+            placement = (*plain._data_modules(), unset, {})
+            _data_placements[version] = placement
+        return placement
 
-            while True:
-                for c in col_range:
-                    if self.modules[row][c] is None:
-                        dark = False
+    def _data_modules(self) -> tuple[bytes, bytes]:
+        """
+        Return the row of each unset module, and the column of each, in the
+        order that the data is placed.
+        """
+        rows = bytearray()
+        cols = bytearray()
+        modules = self.modules
+        row_range = range(self.modules_count - 1, -1, -1)
 
-                        if byteIndex < data_len:
-                            dark = ((data[byteIndex] >> bitIndex) & 1) == 1
+        for right in range(self.modules_count - 1, 0, -2):
+            # The vertical timing pattern has a column of its own.
+            col = right - 1 if right <= 6 else right
+            for row in row_range:
+                this_row = modules[row]
+                if this_row[col] is None:
+                    rows.append(row)
+                    cols.append(col)
+                if this_row[col - 1] is None:
+                    rows.append(row)
+                    cols.append(col - 1)
+            row_range = row_range[::-1]
 
-                        if mask_func(row, c):
-                            dark = not dark
-
-                        self.modules[row][c] = dark
-                        bitIndex -= 1
-
-                        if bitIndex == -1:
-                            byteIndex += 1
-                            bitIndex = 7
-
-                row += inc
-
-                if row < 0 or self.modules_count <= row:
-                    row -= inc
-                    inc = -inc
-                    break
+        return bytes(rows), bytes(cols)
 
     def get_matrix(self):
         """
