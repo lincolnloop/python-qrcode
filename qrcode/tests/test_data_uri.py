@@ -4,8 +4,10 @@ import io
 import pytest
 
 import qrcode
+from qrcode.image.pure import PyPNGImage
 from qrcode.image.svg import SvgPathImage
 from qrcode.tests.consts import UNICODE_TEXT
+from qrcode.tests.test_qrcode_pure_png import expected_rows, read_png
 
 
 def decode(uri, mime):
@@ -52,14 +54,14 @@ def test_styled_pil_data_uri():
     assert decoded.format == "PNG"
 
 
-def test_pypng_data_uri():
-    png = pytest.importorskip("png", reason="pypng is not installed")
-    from qrcode.image.pure import PyPNGImage
+def test_pure_png_data_uri():
+    qr = qrcode.QRCode()
+    qr.add_data(UNICODE_TEXT)
+    img = qr.make_image(image_factory=PyPNGImage)
+    _, _, rows, _ = read_png(decode(img.to_data_uri(), "image/png"))
 
-    img = qrcode.make(UNICODE_TEXT, image_factory=PyPNGImage)
-    width, height, *_ = png.Reader(bytes=decode(img.to_data_uri(), "image/png")).read()
-
-    assert width == height == (img.width + 2 * img.border) * img.box_size
+    # Black is 0 and white is 1 in the PNG.
+    assert rows == expected_rows(qr, dark=0, light=1)
 
 
 def test_data_uri_of_an_unknown_format():
