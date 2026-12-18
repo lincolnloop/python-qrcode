@@ -186,7 +186,9 @@ def test_mask_pattern_setter():
         qr.mask_pattern = 8
 
 
-@pytest.mark.parametrize("bad", [-1, 4, 7, 100])
+@pytest.mark.parametrize(
+    "bad", [-1, 4, 7, 100, 1.9, -0.5, None, True, False, "X", "high", "1", ""]
+)
 def test_invalid_error_correction(bad):
     with pytest.raises(ValueError, match="Invalid error correction"):
         qrcode.QRCode(error_correction=bad)
@@ -195,6 +197,28 @@ def test_invalid_error_correction(bad):
     with pytest.raises(ValueError, match="Invalid error correction"):
         qr.error_correction = bad
     assert qr.error_correction == qrcode.constants.ERROR_CORRECT_M
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("L", qrcode.ERROR_CORRECT_L),
+        ("l", qrcode.ERROR_CORRECT_L),
+        ("M", qrcode.ERROR_CORRECT_M),
+        ("m", qrcode.ERROR_CORRECT_M),
+        ("Q", qrcode.ERROR_CORRECT_Q),
+        ("q", qrcode.ERROR_CORRECT_Q),
+        ("H", qrcode.ERROR_CORRECT_H),
+        ("h", qrcode.ERROR_CORRECT_H),
+    ],
+)
+def test_string_error_correction(name, expected):
+    qr = qrcode.QRCode(error_correction=name)
+    assert qr.error_correction == expected
+
+    qr2 = qrcode.QRCode()
+    qr2.error_correction = name
+    assert qr2.error_correction == expected
 
 
 @pytest.mark.parametrize(
@@ -541,6 +565,27 @@ def test_get_matrix_border():
     assert matrix == qr.modules
 
 
+def test_get_matrix_explicit_border():
+    qr = qrcode.QRCode(border=4)
+    qr.add_data("1")
+
+    assert qr.get_matrix(border=0) == qr.modules
+    matrix = qr.get_matrix(border=2)
+    assert [row[2:-2] for row in matrix[2:-2]] == qr.modules
+    # Padding is all False and rows are not aliased.
+    assert matrix[0] == [False] * len(matrix[0])
+    assert matrix[1] == [False] * len(matrix[1])
+    assert matrix[0] is not matrix[1]
+    assert all(
+        row[:2] == [False, False] and row[-2:] == [False, False] for row in matrix
+    )
+    # Does not mutate self.border.
+    assert qr.border == 4
+
+    with pytest.raises(ValueError, match="Invalid border value"):
+        qr.get_matrix(border=-1)
+
+
 def test_get_matrix_border_rows_not_aliased():
     # With border > 1, each border row must be a distinct list object so that
     # mutating one row does not corrupt the others.
@@ -746,3 +791,62 @@ def test_setup_methods_use_modules_count():
     assert qr.modules[22][8] is None
     assert qr.modules[6][14] is None
     assert qr.modules[22][0] is None
+
+
+def test_make_forwards_image_kwargs_and_qrcode_options():
+    img = qrcode.make(
+        "https://example.com",
+        version=5,
+        error_correction="H",
+        box_size=5,
+        border=2,
+        mask_pattern=3,
+        image_factory=PyPNGImage,
+        fill_color="#1d3557",
+        back_color="#f1faee",
+        compress_level=1,
+    )
+    assert isinstance(img, PyPNGImage)
+    assert img.width == 5 * 4 + 17
+    assert img.box_size == 5
+    assert img.border == 2
+    assert img.fill_color == (29, 53, 87, 255)
+    assert img.back_color == (241, 250, 238, 255)
+    assert img.compress_level == 1
+
+    other_mask = qrcode.make(
+        "https://example.com",
+        version=5,
+        error_correction="H",
+        box_size=5,
+        border=2,
+        mask_pattern=4,
+        image_factory=PyPNGImage,
+    )
+    assert img.modules != other_mask.modules
+
+
+def test_make_optimize_option():
+    text = "A1abc12345123451234512345def1HELLOHELLOHELLOHELLOa" * 5
+    default = qrcode.make(text, image_factory=PyPNGImage)
+    optimized = qrcode.make(text, image_factory=PyPNGImage, optimize=True)
+    single_chunk = qrcode.make(text, image_factory=PyPNGImage, optimize=False)
+    assert default.modules == optimized.modules
+    assert optimized.width < single_chunk.width
+
+
+def test_make_rejects_none_and_missing_data():
+    with pytest.raises(TypeError):
+        qrcode.make()
+    with pytest.raises(TypeError, match="data must not be None"):
+        qrcode.make(None)
+
+
+def test_make_warning_points_at_caller():
+    class Factory(PyPNGImage):
+        def warnings_for(self, qr):
+            return [f"version {qr.version}"]
+
+    with pytest.warns(UserWarning, match="version 1") as warned:
+        qrcode.make("test", image_factory=Factory)
+    assert warned[0].filename == __file__

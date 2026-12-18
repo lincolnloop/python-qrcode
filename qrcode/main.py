@@ -6,7 +6,7 @@ from bisect import bisect_left
 from typing import Generic, NamedTuple, TypeVar, cast, overload
 
 from qrcode import constants, exceptions, util
-from qrcode.image.base import BaseImage
+from qrcode.image.base import BaseImage, _external_stacklevel
 from qrcode.image.pure import PyPNGImage
 
 ModulesType = list[list[bool | None]]
@@ -19,10 +19,30 @@ DataPlacement = tuple[bytes, bytes, list[int], dict[int, int]]
 _data_placements: dict[int, DataPlacement] = {}
 
 
-def make(data=None, **kwargs):
-    qr = QRCode(**kwargs)
-    qr.add_data(data)
-    return qr.make_image()
+def make(
+    data,
+    *,
+    version=None,
+    error_correction=constants.ERROR_CORRECT_M,
+    box_size=10,
+    border=4,
+    image_factory=None,
+    mask_pattern=None,
+    optimize=True,
+    **image_kwargs,
+):
+    if data is None:
+        raise TypeError("data must not be None")
+    qr = QRCode(
+        version=version,
+        error_correction=error_correction,
+        box_size=box_size,
+        border=border,
+        image_factory=image_factory,
+        mask_pattern=mask_pattern,
+    )
+    qr.add_data(data, optimize=optimize)
+    return qr.make_image(**image_kwargs)
 
 
 def _check_box_size(size):
@@ -43,6 +63,12 @@ _ERROR_CORRECTION_LEVELS = (
     constants.ERROR_CORRECT_Q,
     constants.ERROR_CORRECT_H,
 )
+_ERROR_CORRECTION_NAMES = {
+    "L": constants.ERROR_CORRECT_L,
+    "M": constants.ERROR_CORRECT_M,
+    "Q": constants.ERROR_CORRECT_Q,
+    "H": constants.ERROR_CORRECT_H,
+}
 
 
 def _check_mask_pattern(mask_pattern):
@@ -56,12 +82,21 @@ def _check_mask_pattern(mask_pattern):
         raise ValueError(f"Mask pattern should be in range(8) (got {mask_pattern})")
 
 
-def _check_error_correction(error_correction):
-    if error_correction not in _ERROR_CORRECTION_LEVELS:
-        raise ValueError(
-            f"Invalid error correction level (was {error_correction!r}, expected "
-            "one of the ERROR_CORRECT_* constants)"
-        )
+def _parse_error_correction(error_correction) -> int:
+    if isinstance(error_correction, str):
+        level = _ERROR_CORRECTION_NAMES.get(error_correction.upper())
+        if level is not None:
+            return level
+    elif (
+        isinstance(error_correction, int)
+        and not isinstance(error_correction, bool)
+        and error_correction in _ERROR_CORRECTION_LEVELS
+    ):
+        return error_correction
+    raise ValueError(
+        f"Invalid error correction level (was {error_correction!r}, expected "
+        "one of 'L', 'M', 'Q', 'H' or the ERROR_CORRECT_* constants)"
+    )
 
 
 def _check_image_factory(image_factory):
@@ -371,8 +406,7 @@ class QRCode(Generic[GenericImage]):
 
     @error_correction.setter
     def error_correction(self, value) -> None:
-        value = int(value)
-        _check_error_correction(value)
+        value = _parse_error_correction(value)
         if value != getattr(self, "_error_correction", None):
             self.data_cache = None
             # The version fitted to the data at the old level may not suit this one.
@@ -649,7 +683,7 @@ class QRCode(Generic[GenericImage]):
             **kwargs,
         )
         for message in im.warnings_for(self):
-            warnings.warn(message, stacklevel=2)
+            warnings.warn(message, stacklevel=_external_stacklevel())
 
         if im.needs_drawrect:
             for r in range(self.modules_count):
@@ -727,24 +761,31 @@ class QRCode(Generic[GenericImage]):
         for row, col, digit in zip(rows, cols, digits, strict=True):
             modules[row][col] = digit == "1"
 
-    def get_matrix(self):
+    def get_matrix(self, border: int | None = None):
         """
         Return the QR Code as a multidimensional array, including the border.
 
-        To return the array without a border, set ``self.border`` to 0 first.
+        :param border: Border thickness in modules. Defaults to ``self.border``.
+            Pass ``0`` to return the array without a border.
         """
+        if border is None:
+            border = self.border
+        else:
+            _check_border(border)
+            border = int(border)
+
         if self.data_cache is None:
             self.make()
 
-        if not self.border:
+        if not border:
             return self.modules
 
-        width = len(self.modules) + self.border * 2
-        code = [[False] * width for _ in range(self.border)]
-        x_border = [False] * self.border
+        width = len(self.modules) + border * 2
+        code = [[False] * width for _ in range(border)]
+        x_border = [False] * border
         for module in self.modules:
             code.append(x_border + cast("list[bool]", module) + x_border)
-        code += [[False] * width for _ in range(self.border)]
+        code += [[False] * width for _ in range(border)]
 
         return code
 

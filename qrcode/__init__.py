@@ -30,7 +30,11 @@ def run_example(data="http://www.lincolnloop.com", *args, **kwargs):
     qr.add_data(data)
 
     im = qr.make_image()
-    im.show()
+    show = getattr(im, "show", None)
+    if show is not None:
+        show()
+    else:
+        qr.print_ascii()
 
 
 if __name__ == "__main__":  # pragma: no cover
