@@ -89,6 +89,11 @@ Change Log
 - ``qr --factory-drawer`` with ``--output`` is now an error when the factory has
   no drawers, as it already was without ``--output``. (`#449`_)
 
+- ``BaseImage`` is now an abstract base class, so a factory which doesn't
+  define ``new_image()`` and ``save()`` raises ``TypeError`` when it is made,
+  rather than quietly making an image it can't save. ``drawrect()`` is no
+  longer abstract, as a factory which draws in another way doesn't need it.
+
 
 **Added:**
 
@@ -165,6 +170,8 @@ Change Log
 - Fix ``qr`` ignoring ``--factory-drawer`` when writing to a file with
   ``--output``. (aevumworks in `#449`_)
 - Fix gradient color masks crashing with a transparent background.
+- Fix copying a ``PilImage`` or ``StyledPilImage`` with ``copy.copy()``,
+  which recursed until it raised ``RecursionError``.
 
 
 8.3 (16 December 2026)

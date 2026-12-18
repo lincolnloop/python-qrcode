@@ -617,3 +617,30 @@ def test_map_data_uses_the_low_bits_of_each_codeword():
     qr.makeImpl(False, 0)
 
     assert qr.modules == modules
+
+
+@pytest.mark.parametrize("missing", ["new_image", "save"])
+def test_factory_must_implement_abstract_methods(missing):
+    methods = {"new_image": lambda self, **kwargs: None, "save": lambda self, s: None}
+    del methods[missing]
+    factory = type("Factory", (BaseImage,), methods)
+
+    with pytest.raises(TypeError, match=missing):
+        factory(1, 21, 1, qrcode_modules=[])
+
+
+def test_factory_does_not_need_drawrect():
+    class Factory(BaseImage):
+        needs_drawrect = False
+
+        def new_image(self, **kwargs):
+            return None
+
+        def save(self, stream, kind=None):
+            stream.write(b"saved")
+
+    qr = qrcode.QRCode(image_factory=Factory)
+    qr.add_data("test")
+    stream = io.BytesIO()
+    qr.make_image().save(stream)
+    assert stream.getvalue() == b"saved"

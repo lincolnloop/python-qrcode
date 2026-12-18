@@ -1,3 +1,4 @@
+import copy
 import io
 
 import pytest
@@ -9,6 +10,7 @@ from qrcode.tests.consts import BLACK, RED, UNICODE_TEXT, WHITE
 Image = pytest.importorskip("PIL.Image", reason="PIL is not installed")
 
 if Image:
+    from qrcode.image.pil import PilImage
     from qrcode.image.styledpil import StyledPilImage
     from qrcode.image.styles import colormasks, moduledrawers
 
@@ -276,3 +278,34 @@ def test_low_error_correction_warning_points_at_the_caller():
         )
 
     assert warned[0].filename == __file__
+
+
+def _pil_factory(name):
+    return PilImage if name == "PilImage" else StyledPilImage
+
+
+@pytest.mark.parametrize("factory", ["PilImage", "StyledPilImage"])
+def test_copy_pil_image(factory):
+    img = qrcode.make("test", image_factory=_pil_factory(factory))
+
+    copied = copy.copy(img)
+
+    assert copied.size == img.size
+    assert copied.tobytes() == img.tobytes()
+
+
+@pytest.mark.parametrize("factory", ["PilImage", "StyledPilImage"])
+def test_pil_image_attribute_before_init(factory):
+    # A copy has no _img until its state is restored, and looking anything up
+    # on it then must not recurse.
+    img = object.__new__(_pil_factory(factory))
+
+    with pytest.raises(AttributeError):
+        img.size  # noqa: B018
+
+
+def test_pil_image_missing_attribute():
+    img = qrcode.make("test")
+
+    with pytest.raises(AttributeError):
+        img.not_an_attribute  # noqa: B018

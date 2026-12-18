@@ -67,11 +67,6 @@ class PurePngImage(BaseImage):
         # Black on white is the common case, and greyscale needs no palette.
         self.greyscale = (self.fill_color, self.back_color) == (BLACK, WHITE)
 
-    def drawrect(self, row, col):
-        """
-        Not used.
-        """
-
     def save(self, stream, kind=None):
         data = self.to_bytes()
         if isinstance(stream, (str, Path)):

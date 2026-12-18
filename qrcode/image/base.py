@@ -22,7 +22,7 @@ _MIME_TYPES = {
 DrawerAliases = dict[str, tuple[type[QRModuleDrawer], dict[str, Any]]]
 
 
-class BaseImage:
+class BaseImage(abc.ABC):
     """
     Base QRCode image output class.
     """
@@ -64,10 +64,12 @@ class BaseImage:
     def _accepts_option(self, name: str, value: Any) -> bool:
         return name in self.accepted_options
 
-    @abc.abstractmethod
-    def drawrect(self, row, col):
+    def drawrect(self, row, col):  # noqa: B027 (optional, see needs_drawrect)
         """
         Draw a single rectangle of the QR code.
+
+        Only called for a factory with ``needs_drawrect`` set and
+        ``needs_context`` unset, so it does nothing unless overridden.
         """
 
     def drawrect_context(self, row: int, col: int, qr: QRCode):
@@ -80,7 +82,7 @@ class BaseImage:
         """
         Processes QR code after completion
         """
-        raise NotImplementedError("BaseImage.drawimage")  # pragma: no cover
+        raise NotImplementedError("BaseImage.process")  # pragma: no cover
 
     @abc.abstractmethod
     def save(self, stream, kind=None):
@@ -121,7 +123,7 @@ class BaseImage:
         Build the image class. Subclasses should return the class created.
         """
 
-    def init_new_image(self):
+    def init_new_image(self):  # noqa: B027 (an optional hook)
         pass
 
     def get_image(self, **kwargs):

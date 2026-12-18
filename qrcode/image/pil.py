@@ -56,4 +56,10 @@ class PilImage(qrcode.image.base.BaseImage):
         self._img.save(stream, format=format, **kwargs)
 
     def __getattr__(self, name):
-        return getattr(self._img, name)
+        # Look _img up directly: when it isn't set yet (as on a copy, before
+        # its state is restored), getattr(self, "_img") would come back here.
+        try:
+            img = self.__dict__["_img"]
+        except KeyError:
+            raise AttributeError(name) from None
+        return getattr(img, name)
