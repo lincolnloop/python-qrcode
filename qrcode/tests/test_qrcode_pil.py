@@ -1,5 +1,6 @@
 import copy
 import io
+import warnings
 
 import pytest
 
@@ -158,8 +159,9 @@ def test_embedded_image_and_error_correction(tmp_path):
         "Use ERROR_CORRECT_H for better results."
     )
 
-    with pytest.warns(match=message):
+    with pytest.warns(match=message) as warned:
         qr.make_image(image_factory=StyledPilImage, embedded_image_path=tmpfile)
+    assert warned[0].filename == __file__
     with pytest.warns(match=message):
         qr.make_image(image_factory=StyledPilImage, embedded_image=embedded_img)
 
@@ -180,8 +182,10 @@ def test_embedded_image_and_error_correction(tmp_path):
     # The only accepted correction level when an embedded image is provided
     qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_H)
     qr.add_data(UNICODE_TEXT)
-    qr.make_image(image_factory=StyledPilImage, embedded_image_path=tmpfile)
-    qr.make_image(image_factory=StyledPilImage, embedded_image=embedded_img)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        qr.make_image(image_factory=StyledPilImage, embedded_image_path=tmpfile)
+        qr.make_image(image_factory=StyledPilImage, embedded_image=embedded_img)
 
 
 def test_shortcut():

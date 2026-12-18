@@ -1,5 +1,7 @@
 import io
+import subprocess
 import sys
+import warnings
 from unittest import mock
 
 import pytest
@@ -231,8 +233,30 @@ def test_qrcode_bad_factory():
     with pytest.raises(TypeError):
         qrcode.QRCode(image_factory="not_BaseImage")
 
-    with pytest.raises(AssertionError):
+    with pytest.raises(TypeError, match="Invalid image factory"):
         qrcode.QRCode(image_factory=dict)
+
+
+@pytest.mark.parametrize("factory", [dict, "not_BaseImage", object()])
+def test_make_image_bad_factory(factory):
+    qr = qrcode.QRCode()
+    qr.add_data("test")
+
+    with pytest.raises(TypeError, match="Invalid image factory"):
+        qr.make_image(image_factory=factory)
+
+
+def test_bad_factory_checked_with_optimizations(tmp_path):
+    # An assert would be skipped under python -O.
+    script = "import qrcode; qrcode.QRCode(image_factory=dict)"
+    result = subprocess.run(
+        [sys.executable, "-O", "-c", script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert "TypeError: Invalid image factory" in result.stderr
 
 
 def test_qrcode_factory():
@@ -644,3 +668,32 @@ def test_factory_does_not_need_drawrect():
     stream = io.BytesIO()
     qr.make_image().save(stream)
     assert stream.getvalue() == b"saved"
+
+
+def test_factory_warnings_for():
+    class Factory(PyPNGImage):
+        def warnings_for(self, qr):
+            return [f"version {qr.version}"]
+
+    qr = qrcode.QRCode(version=2)
+    qr.add_data("test")
+
+    with pytest.warns(UserWarning, match="version 2") as warned:
+        qr.make_image(image_factory=Factory)
+    # Reported at the caller of make_image(), however deep the factory is.
+    assert warned[0].filename == __file__
+
+
+def test_core_does_not_warn_about_other_factories_options():
+    class Factory(PyPNGImage):
+        accepted_options = frozenset({"embedded_image"})
+
+        def new_image(self, embedded_image=None, **kwargs):
+            return super().new_image(**kwargs)
+
+    qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_L)
+    qr.add_data("test")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        qr.make_image(image_factory=Factory, embedded_image="logo")

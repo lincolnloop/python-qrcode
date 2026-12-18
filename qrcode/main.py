@@ -64,6 +64,15 @@ def _check_error_correction(error_correction):
         )
 
 
+def _check_image_factory(image_factory):
+    # Not an assert, which python -O would skip.
+    if not (isinstance(image_factory, type) and issubclass(image_factory, BaseImage)):
+        raise TypeError(
+            f"Invalid image factory (was {image_factory!r}, expected a "
+            "subclass of qrcode.image.base.BaseImage)"
+        )
+
+
 def copy_2d_array(x):
     return [row[:] for row in x]
 
@@ -112,9 +121,9 @@ class QRCode(Generic[GenericImage]):
         # any (e.g. for producing printable QR codes).
         self.border = int(border)
         self.mask_pattern = mask_pattern
-        self.image_factory = image_factory
         if image_factory is not None:
-            assert issubclass(image_factory, BaseImage)
+            _check_image_factory(image_factory)
+        self.image_factory = image_factory
         # Last, so that subclasses overriding it can use the attributes above.
         self.clear()
 
@@ -454,21 +463,12 @@ class QRCode(Generic[GenericImage]):
 
         If the data has not been compiled yet, make it first.
         """
-        if (
-            kwargs.get("embedded_image_path") or kwargs.get("embedded_image")
-        ) and self.error_correction != constants.ERROR_CORRECT_H:
-            warnings.warn(
-                "Low error correction level with an embedded image might lead to unreadable QR codes. "
-                "Use ERROR_CORRECT_H for better results.",
-                stacklevel=2,
-            )
-
         _check_box_size(self.box_size)
         if self.data_cache is None:
             self.make()
 
         if image_factory is not None:
-            assert issubclass(image_factory, BaseImage)
+            _check_image_factory(image_factory)
         else:
             image_factory = self.image_factory
             if image_factory is None:
@@ -487,6 +487,8 @@ class QRCode(Generic[GenericImage]):
             qrcode_modules=self.modules,
             **kwargs,
         )
+        for message in im.warnings_for(self):
+            warnings.warn(message, stacklevel=2)
 
         if im.needs_drawrect:
             for r in range(self.modules_count):

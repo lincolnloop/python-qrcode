@@ -92,6 +92,13 @@ def test_bad_factory():
         main(["testtext", "--factory", "nope"])
 
 
+def test_factory_not_an_image_factory(capsys):
+    with pytest.raises(SystemExit):
+        main(["testtext", "--factory", "qrcode.QRCode"])
+
+    assert "Invalid image factory" in capsys.readouterr().err
+
+
 @mock.patch.object(sys, "argv", ["qr", "testtext", "output"])
 def test_sys_argv():
     pytest.importorskip("PIL", reason="Requires PIL")

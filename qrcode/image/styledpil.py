@@ -1,10 +1,18 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from PIL import Image, ImageColor
 
 import qrcode.image.base
+from qrcode.constants import ERROR_CORRECT_H
 from qrcode.image.styles.colormasks import QRColorMask, SolidFillColorMask
 from qrcode.image.styles.moduledrawers.pil import SquareModuleDrawer
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from qrcode.main import QRCode
 
 
 class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
@@ -119,6 +127,13 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
         if len(front) == 4 and len(back) == 3:
             back = (*back, 255)
         return SolidFillColorMask(front_color=front, back_color=back)
+
+    def warnings_for(self, qr: QRCode) -> Iterator[str]:
+        if self.embedded_image and qr.error_correction != ERROR_CORRECT_H:
+            yield (
+                "Low error correction level with an embedded image might lead "
+                "to unreadable QR codes. Use ERROR_CORRECT_H for better results."
+            )
 
     def new_image(self, **kwargs):
         mode = (

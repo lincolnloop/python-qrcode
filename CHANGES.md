@@ -93,12 +93,20 @@
   `BitBuffer.get()`, and the `transform` argument of
   `BaseImage.check_kind()`.
 
+- An `image_factory` which isn't a subclass of `BaseImage` now raises
+  `TypeError` rather than `AssertionError`, which `python -O` skipped.
+
 **Added:**
 
 - `--box-size` and `--border` options of the `qr` command. (ashishdhillon in
   [#451], closes [#114])
 - `to_data_uri()` on the image, for putting a QR code in a page with `<img src>`
   or a CSS `url()`.
+- `warnings_for(qr)` on an image factory, for warnings which `make_image()`
+  gives about the image, such as that it may be hard to read. `StyledPilImage`
+  gives the one about an embedded image with a low error correction level this
+  way, so other factories which take an `embedded_image` argument no longer get
+  it.
 
 **Deprecated:**
 

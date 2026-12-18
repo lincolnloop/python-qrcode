@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any
 from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from qrcode.main import ActiveWithNeighbors, QRCode
 
 
@@ -125,6 +127,13 @@ class BaseImage(abc.ABC):
 
     def init_new_image(self):  # noqa: B027 (an optional hook)
         pass
+
+    def warnings_for(self, qr: QRCode) -> Iterable[str]:
+        """
+        Warnings about making this image of this QR code, which
+        ``make_image()`` gives. For example, that it may be hard to read.
+        """
+        return ()
 
     def get_image(self, **kwargs):
         """
