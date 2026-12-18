@@ -9,6 +9,7 @@ import pytest
 import qrcode
 from qrcode.compat.etree import ET
 from qrcode.image import pure, svg
+from qrcode.tests.test_qrcode_pure_png import read_png
 
 DATA = "HELLO WORLD"
 VERSION = 1
@@ -151,15 +152,13 @@ def test_pypng_render_matches_reference(mask_pattern: int):
 
     https://github.com/lincolnloop/python-qrcode/issues/410
     """
-    png = pytest.importorskip("png", reason="PyPNG is not installed")
-
     img = make_qr(mask_pattern).make_image(image_factory=pure.PyPNGImage)
     stream = io.BytesIO()
     img.save(stream)
 
-    width_px, height_px, rows, _info = png.Reader(bytes=stream.getvalue()).read()
-    assert width_px == height_px == (WIDTH + 2 * BORDER) * BOX_SIZE
-    assert [list(row) for row in rows] == reference_pixels(mask_pattern, 0, 1)
+    _, _, rows, _ = read_png(stream.getvalue())
+    assert len(rows) == (WIDTH + 2 * BORDER) * BOX_SIZE
+    assert rows == reference_pixels(mask_pattern, 0, 1)
 
 
 def svg_module_positions(svg_bytes: bytes, unit: Decimal) -> set[tuple[int, int]]:
