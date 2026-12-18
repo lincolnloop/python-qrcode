@@ -310,6 +310,10 @@ def optimal_data_chunks(data, minimum=None, version=1):
         alphanumeric characters to split into a chunk.
     """
     data = to_bytestring(data)
+    if data.isdigit():
+        # Nothing beats one numeric chunk, so there is no need to look.
+        yield QRData(data, mode=MODE_NUMBER, check_data=False)
+        return
     header = {mode: (4 + length_in_bits(mode, version)) * 6 for mode in _SIXTH_BITS}
     # For each mode, the fewest sixths of a bit that encode the data so far
     # with its last chunk in that mode, and for each byte, the mode of the
@@ -341,6 +345,23 @@ def optimal_data_chunks(data, minimum=None, version=1):
         if end == len(data) or modes[end] != modes[start]:
             yield QRData(data[start:end], mode=modes[start], check_data=False)
             start = end
+
+
+def fewest_data_bits(data: bytes) -> int:
+    """
+    The bits it would take to encode each byte in the mode that suits it best,
+    leaving out the mode and length of each chunk. No split into chunks can
+    take fewer.
+    """
+    other = len(data.translate(None, ALPHA_NUM))
+    digits = len(data) - len(data.translate(None, b"0123456789"))
+    alpha_num = len(data) - digits - other
+    sixths = (
+        digits * _SIXTH_BITS[MODE_NUMBER]
+        + alpha_num * _SIXTH_BITS[MODE_ALPHA_NUM]
+        + other * _SIXTH_BITS[MODE_8BIT_BYTE]
+    )
+    return -(-sixths // 6)
 
 
 def to_bytestring(data):

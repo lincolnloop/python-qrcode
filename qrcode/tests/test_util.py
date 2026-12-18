@@ -119,7 +119,8 @@ def _brute_force_bits(data, version):
 
 @pytest.mark.parametrize("version", [1, 10, 27])
 @pytest.mark.parametrize(
-    "data", [b"", b"a", b"1a2", b"A1234a", b"12AB3!", b"0000A", b"ab12345"]
+    "data",
+    [b"", b"a", b"7", b"1a2", b"A1234a", b"12AB3!", b"0000A", b"ab12345", b"12345678"],
 )
 def test_optimal_data_chunks_is_optimal(data, version):
     buffer = util.BitBuffer()
@@ -130,6 +131,24 @@ def test_optimal_data_chunks_is_optimal(data, version):
         chunk.write(buffer)
     assert b"".join(chunk.data for chunk in chunks) == data
     assert len(buffer) == (_brute_force_bits(data, version) or 0)
+
+
+@pytest.mark.parametrize("version", [1, 10, 27])
+def test_optimal_data_chunks_of_digits(version):
+    data = b"12345678901234567890123456789"
+    for length in range(1, len(data)):
+        chunks = util.optimal_data_chunks(data[:length], version=version)
+        assert [(chunk.mode, chunk.data) for chunk in chunks] == [
+            (util.MODE_NUMBER, data[:length])
+        ]
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [(b"", 0), (b"123", 10), (b"1234", 14), (b"AB", 11), (b"ab", 16), (b"1Aa", 17)],
+)
+def test_fewest_data_bits(data, expected):
+    assert util.fewest_data_bits(data) == expected
 
 
 def test_optimal_data_chunks_depends_on_version():

@@ -312,6 +312,50 @@ def test_data_list_changed_directly():
     assert [d.data for d in qr.data_list] == [b"hello", b"12345", b"WORLD"]
 
 
+def _count_splits(monkeypatch):
+    calls = []
+    optimal_data_chunks = qrcode.util.optimal_data_chunks
+
+    def counting(data, **kwargs):
+        calls.append(kwargs["version"])
+        return optimal_data_chunks(data, **kwargs)
+
+    monkeypatch.setattr(qrcode.util, "optimal_data_chunks", counting)
+    return calls
+
+
+def test_best_fit_uses_the_split_of_add_data(monkeypatch):
+    calls = _count_splits(monkeypatch)
+    qr = qrcode.QRCode()
+    qr.add_data("abc123")
+    qr.make()
+
+    assert calls == [1]
+
+
+def test_best_fit_skips_versions_too_small_for_the_data(monkeypatch):
+    calls = _count_splits(monkeypatch)
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L)
+    qr.add_data("a1b2c3d4" * 300)
+    qr.make()
+
+    # Split once by add_data, then only for versions 27 to 40.
+    assert qr.version > 27
+    assert calls == [1, 27]
+
+
+def test_best_fit_splits_again_when_data_list_was_changed(monkeypatch):
+    calls = _count_splits(monkeypatch)
+    qr = qrcode.QRCode()
+    qr.add_data("abc123")
+    qr.data_list = [QRData(b"abc")]
+    qr.make()
+
+    assert calls == [1]
+    assert qr.data_list == [qr.data_list[0]]
+    assert qr.data_list[0].data == b"abc"
+
+
 def test_optimize_short():
     qr = qrcode.QRCode()
     text = "A1abc1234567def1HELLOa"
