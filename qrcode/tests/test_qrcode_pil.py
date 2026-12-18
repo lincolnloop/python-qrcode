@@ -313,3 +313,12 @@ def test_pil_image_missing_attribute():
 
     with pytest.raises(AttributeError):
         img.not_an_attribute  # noqa: B018
+
+
+def test_draw_embedded_image_is_only_called_with_an_image():
+    # Subclasses may override it without checking for an image themselves.
+    class Logo(StyledPilImage):
+        def draw_embedded_image(self):
+            assert self.embedded_image is not None
+
+    qrcode.make("test", image_factory=Logo)
