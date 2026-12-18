@@ -370,37 +370,43 @@ class QRData:
         return len(self.data)
 
     def write(self, buffer):
+        data = self.data
         if self.mode == MODE_NUMBER:
-            for i in range(0, len(self.data), 3):
-                chars = self.data[i : i + 3]
-                bit_length = NUMBER_LENGTH[len(chars)]
-                buffer.put(int(chars), bit_length)
+            # Three digits to ten bits, then four or seven bits for the rest.
+            whole = len(data) - len(data) % 3
+            groups = [
+                f"{int(data[i : i + 3]) & 0x3FF:010b}" for i in range(0, whole, 3)
+            ]
+            buffer.put(int("".join(groups) or "0", 2), len(groups) * 10)
+            if whole < len(data):
+                chars = data[whole:]
+                buffer.put(int(chars), NUMBER_LENGTH[len(chars)])
         elif self.mode == MODE_ALPHA_NUM:
-            for i in range(0, len(self.data), 2):
-                chars = self.data[i : i + 2]
-                if len(chars) > 1:
-                    a = ALPHA_NUM.find(chars[0])
-                    b = ALPHA_NUM.find(chars[1])
-                    if a < 0 or b < 0:
-                        raise ValueError(
-                            f"Character {chars!r} is not in the alphanumeric "
-                            f"table; cannot encode in MODE_ALPHA_NUM"
-                        )
-                    buffer.put(a * 45 + b, 11)
-                else:
-                    a = ALPHA_NUM.find(chars)
-                    if a < 0:
-                        raise ValueError(
-                            f"Character {chars!r} is not in the alphanumeric "
-                            f"table; cannot encode in MODE_ALPHA_NUM"
-                        )
-                    buffer.put(a, 6)
+            # Two characters to eleven bits, then six bits for an odd one.
+            find = ALPHA_NUM.find
+            whole = len(data) - len(data) % 2
+            groups = []
+            for i in range(0, whole, 2):
+                a = find(data[i])
+                b = find(data[i + 1])
+                if a < 0 or b < 0:
+                    raise ValueError(
+                        f"Character {data[i : i + 2]!r} is not in the alphanumeric "
+                        f"table; cannot encode in MODE_ALPHA_NUM"
+                    )
+                groups.append(f"{a * 45 + b:011b}")
+            buffer.put(int("".join(groups) or "0", 2), len(groups) * 11)
+            if whole < len(data):
+                chars = data[whole:]
+                a = find(chars)
+                if a < 0:
+                    raise ValueError(
+                        f"Character {chars!r} is not in the alphanumeric "
+                        f"table; cannot encode in MODE_ALPHA_NUM"
+                    )
+                buffer.put(a, 6)
         else:
-            # Iterating a bytestring in Python 3 returns an integer,
-            # no need to ord().
-            data = self.data
-            for c in data:
-                buffer.put(c, 8)
+            buffer.put(int.from_bytes(data, "big"), len(data) * 8)
 
     def __repr__(self):
         return repr(self.data)
@@ -419,8 +425,21 @@ class BitBuffer:
         return ((self.buffer[buf_index] >> (7 - index % 8)) & 1) == 1
 
     def put(self, num, length):
-        for i in range(length):
-            self.put_bit(((num >> (length - i - 1)) & 1) == 1)
+        if length <= 0:
+            return
+        # The bits go straight after the ones already there, so work on the
+        # bytes from the last one that isn't full: any bits it has, then the
+        # new ones, then zeros to fill out the final byte.
+        start, used = divmod(self.length, 8)
+        size = (used + length + 7) // 8
+        bits = (num & ((1 << length) - 1)) << (size * 8 - used - length)
+        existing = self.buffer[start : start + size]
+        if existing:
+            bits |= int.from_bytes(bytes(existing), "big") << (
+                8 * (size - len(existing))
+            )
+        self.buffer[start : start + size] = bits.to_bytes(size, "big")
+        self.length += length
 
     def __len__(self):
         return self.length

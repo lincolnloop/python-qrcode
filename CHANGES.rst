@@ -109,6 +109,9 @@ Change Log
   anything other than ``True``, ``False``, ``1`` or ``0``, where it used to
   return a meaningless score.
 
+- ``BitBuffer.put()`` no longer calls ``put_bit()`` for each bit, so a subclass
+  which overrides ``put_bit()`` should override ``put()`` too.
+
 **Fixed:**
 
 - Choosing the mask pattern now scores a 1:1:3:1:1 pattern once, as ISO/IEC

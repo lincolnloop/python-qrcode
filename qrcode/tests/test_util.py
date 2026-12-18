@@ -92,3 +92,18 @@ def test_lost_point_level3_columns():
     assert _lost_point_level3(transposed) == 40
     # Only the columns have it.
     assert util._lost_point_level3(util._dark_bits(transposed)) == 0
+
+
+def test_bit_buffer_put():
+    lengths = [0, 1, 3, 4, 8, 9, 13, 16, 40]
+    for start in range(len(lengths)):
+        buffer = util.BitBuffer()
+        expected = util.BitBuffer()
+        for length in lengths[start:] + lengths[:start]:
+            num = 0xA5C3_0F96_E1 >> start
+            buffer.put(num, length)
+            for i in range(length):
+                expected.put_bit(((num >> (length - i - 1)) & 1) == 1)
+
+        assert buffer.buffer == expected.buffer
+        assert len(buffer) == len(expected)
