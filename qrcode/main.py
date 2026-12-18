@@ -333,10 +333,7 @@ class QRCode(Generic[GenericImage]):
             else:
                 data_list = self._data_chunks(first)
             buffer = util.BitBuffer()
-            for data in data_list:
-                buffer.put(data.mode, 4)
-                buffer.put(len(data), mode_sizes[data.mode])
-                data.write(buffer)
+            util.write_data_list(buffer, data_list, first)
             needed_bits = len(buffer)
             version = bisect_left(limits, needed_bits, first, last + 1)
             if version <= last:

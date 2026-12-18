@@ -571,12 +571,22 @@ def create_bytes(buffer: BitBuffer, rs_blocks: list[RSBlock]):
     return data
 
 
-def create_data(version, error_correction, data_list):
-    buffer = BitBuffer()
+def write_data_list(buffer: BitBuffer, data_list, version: int) -> None:
+    """
+    Write each chunk of data to the buffer: its mode, its length in the bits
+    which this version takes for that mode, then the data.
+    """
+    mode_sizes = mode_sizes_for_version(version)
     for data in data_list:
         buffer.put(data.mode, 4)
-        buffer.put(len(data), length_in_bits(data.mode, version))
+        buffer.put(len(data), mode_sizes[data.mode])
         data.write(buffer)
+
+
+def create_data(version, error_correction, data_list):
+    check_version(version)
+    buffer = BitBuffer()
+    write_data_list(buffer, data_list, version)
 
     # Calculate the maximum number of bits for the given version.
     rs_blocks = base.rs_blocks(version, error_correction)
