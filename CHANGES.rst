@@ -89,6 +89,8 @@ Change Log
 
 - ``--box-size`` and ``--border`` options of the ``qr`` command. (ashishdhillon
   in `#451`_, closes `#114`_)
+- ``to_data_uri()`` on the image, for putting a QR code in a page with
+  ``<img src>`` or a CSS ``url()``.
 
 **Deprecated:**
 
