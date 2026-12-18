@@ -77,6 +77,145 @@ def copy_2d_array(x):
     return [row[:] for row in x]
 
 
+# The patterns which every code of a version has, and the format and version
+# information, set on a matrix of modules. QRCode's setup_*() methods call
+# these on its own matrix, and can be overridden.
+
+
+def _setup_position_probe_pattern(modules: ModulesType, row: int, col: int) -> None:
+    count = len(modules)
+    for r in range(-1, 8):
+        if row + r <= -1 or count <= row + r:
+            continue
+
+        for c in range(-1, 8):
+            if col + c <= -1 or count <= col + c:
+                continue
+
+            modules[row + r][col + c] = (
+                (0 <= r <= 6 and c in {0, 6})
+                or (0 <= c <= 6 and r in {0, 6})
+                or (2 <= r <= 4 and 2 <= c <= 4)
+            )
+
+
+def _setup_timing_pattern(modules: ModulesType) -> None:
+    for i in range(8, len(modules) - 8):
+        if modules[i][6] is None:
+            modules[i][6] = i % 2 == 0
+        if modules[6][i] is None:
+            modules[6][i] = i % 2 == 0
+
+
+def _setup_position_adjust_pattern(modules: ModulesType, version: int) -> None:
+    pos = util.pattern_position(version)
+
+    for row in pos:
+        for col in pos:
+            if modules[row][col] is not None:
+                continue
+
+            for r in range(-2, 3):
+                for c in range(-2, 3):
+                    modules[row + r][col + c] = (
+                        r in (-2, 2) or c in (-2, 2) or (r == 0 and c == 0)
+                    )
+
+
+def _setup_type_number(modules: ModulesType, version: int, test=False) -> None:
+    count = len(modules)
+    bits = util.BCH_type_number(version)
+
+    for i in range(18):
+        mod = not test and ((bits >> i) & 1) == 1
+        modules[i // 3][i % 3 + count - 8 - 3] = mod
+        modules[i % 3 + count - 8 - 3][i // 3] = mod
+
+
+def _setup_type_info(
+    modules: ModulesType, error_correction: int, mask_pattern: int, test=False
+) -> None:
+    count = len(modules)
+    data = (error_correction << 3) | mask_pattern
+    bits = util.BCH_type_info(data)
+
+    # vertical
+    for i in range(15):
+        mod = not test and ((bits >> i) & 1) == 1
+
+        if i < 6:
+            modules[i][8] = mod
+        elif i < 8:
+            modules[i + 1][8] = mod
+        else:
+            modules[count - 15 + i][8] = mod
+
+    # horizontal
+    for i in range(15):
+        mod = not test and ((bits >> i) & 1) == 1
+
+        if i < 8:
+            modules[8][count - i - 1] = mod
+        elif i < 9:
+            modules[8][15 - i - 1 + 1] = mod
+        else:
+            modules[8][15 - i - 1] = mod
+
+    # fixed module
+    modules[count - 8][8] = not test
+
+
+def _data_modules(modules: ModulesType) -> tuple[bytes, bytes]:
+    """
+    Return the row of each unset module, and the column of each, in the order
+    that the data is placed.
+    """
+    count = len(modules)
+    rows = bytearray()
+    cols = bytearray()
+    row_range = range(count - 1, -1, -1)
+
+    for right in range(count - 1, 0, -2):
+        # The vertical timing pattern has a column of its own.
+        col = right - 1 if right <= 6 else right
+        for row in row_range:
+            this_row = modules[row]
+            if this_row[col] is None:
+                rows.append(row)
+                cols.append(col)
+            if this_row[col - 1] is None:
+                rows.append(row)
+                cols.append(col - 1)
+        row_range = row_range[::-1]
+
+    return bytes(rows), bytes(cols)
+
+
+def _data_placement(version: int) -> DataPlacement:
+    """
+    Return where the data goes for a version: the row and the column of each
+    data module (as from ``_data_modules``), how many there are in each row of
+    the matrix, and somewhere to keep the mask patterns.
+    """
+    placement = _data_placements.get(version)
+    if placement is None:
+        # From a matrix of our own, as neither a QRCode's (which a subclass may
+        # set differently) nor the cached blank is sure to be the usual one.
+        count = version * 4 + 17
+        modules: ModulesType = [[None] * count for _ in range(count)]
+        for row, col in ((0, 0), (count - 7, 0), (0, count - 7)):
+            _setup_position_probe_pattern(modules, row, col)
+        _setup_position_adjust_pattern(modules, version)
+        _setup_timing_pattern(modules)
+        _setup_type_info(modules, 0, 0)
+        if version >= 7:
+            _setup_type_number(modules, version)
+        unset = [row.count(None) for row in modules]
+        placement = (*_data_modules(modules), unset, {})
+        _data_placements[version] = placement
+    return placement
+
+
 class ActiveWithNeighbors(NamedTuple):
     NW: bool
     N: bool
@@ -286,22 +425,7 @@ class QRCode(Generic[GenericImage]):
         self.setup_timing_pattern()
 
     def setup_position_probe_pattern(self, row, col):
-        for r in range(-1, 8):
-            if row + r <= -1 or self.modules_count <= row + r:
-                continue
-
-            for c in range(-1, 8):
-                if col + c <= -1 or self.modules_count <= col + c:
-                    continue
-
-                if (
-                    (0 <= r <= 6 and c in {0, 6})
-                    or (0 <= c <= 6 and r in {0, 6})
-                    or (2 <= r <= 4 and 2 <= c <= 4)
-                ):
-                    self.modules[row + r][col + c] = True
-                else:
-                    self.modules[row + r][col + c] = False
+        _setup_position_probe_pattern(self.modules, row, col)
 
     def best_fit(self, start=None):
         """
@@ -509,83 +633,25 @@ class QRCode(Generic[GenericImage]):
         )
 
     def setup_timing_pattern(self):
-        for r in range(8, self.modules_count - 8):
-            if self.modules[r][6] is not None:
-                continue
-            self.modules[r][6] = r % 2 == 0
-
-        for c in range(8, self.modules_count - 8):
-            if self.modules[6][c] is not None:
-                continue
-            self.modules[6][c] = c % 2 == 0
+        _setup_timing_pattern(self.modules)
 
     def setup_position_adjust_pattern(self):
-        pos = util.pattern_position(self.version)
-
-        for i in range(len(pos)):
-            row = pos[i]
-
-            for j in range(len(pos)):
-                col = pos[j]
-
-                if self.modules[row][col] is not None:
-                    continue
-
-                for r in range(-2, 3):
-                    for c in range(-2, 3):
-                        if r in (-2, 2) or c in (-2, 2) or (r == 0 and c == 0):
-                            self.modules[row + r][col + c] = True
-                        else:
-                            self.modules[row + r][col + c] = False
+        _setup_position_adjust_pattern(self.modules, self.version)
 
     def setup_type_number(self, test):
-        bits = util.BCH_type_number(self.version)
-
-        for i in range(18):
-            mod = not test and ((bits >> i) & 1) == 1
-            self.modules[i // 3][i % 3 + self.modules_count - 8 - 3] = mod
-
-        for i in range(18):
-            mod = not test and ((bits >> i) & 1) == 1
-            self.modules[i % 3 + self.modules_count - 8 - 3][i // 3] = mod
+        _setup_type_number(self.modules, self.version, test)
 
     def setup_type_info(self, test, mask_pattern):
-        data = (self.error_correction << 3) | mask_pattern
-        bits = util.BCH_type_info(data)
-
-        # vertical
-        for i in range(15):
-            mod = not test and ((bits >> i) & 1) == 1
-
-            if i < 6:
-                self.modules[i][8] = mod
-            elif i < 8:
-                self.modules[i + 1][8] = mod
-            else:
-                self.modules[self.modules_count - 15 + i][8] = mod
-
-        # horizontal
-        for i in range(15):
-            mod = not test and ((bits >> i) & 1) == 1
-
-            if i < 8:
-                self.modules[8][self.modules_count - i - 1] = mod
-            elif i < 9:
-                self.modules[8][15 - i - 1 + 1] = mod
-            else:
-                self.modules[8][15 - i - 1] = mod
-
-        # fixed module
-        self.modules[self.modules_count - 8][8] = not test
+        _setup_type_info(self.modules, self.error_correction, mask_pattern, test)
 
     def map_data(self, data, mask_pattern):
         mask_func = util.mask_func(mask_pattern)
-        rows, cols, unset, masks = self._data_placement(self.version)
+        rows, cols, unset, masks = _data_placement(self.version)
         modules = self.modules
         if [row.count(None) for row in modules] != unset:
             # Something has set other modules (a subclass, say), so work out
             # where the data goes in this matrix alone.
-            rows, cols = self._data_modules()
+            rows, cols = _data_modules(modules)
             masks = {}
             if not rows:
                 return
@@ -618,53 +684,6 @@ class QRCode(Generic[GenericImage]):
         digits = f"{bits:0{len(rows)}b}"
         for row, col, digit in zip(rows, cols, digits, strict=True):
             modules[row][col] = digit == "1"
-
-    @staticmethod
-    def _data_placement(version: int) -> DataPlacement:
-        """
-        Return where the data goes for a version: the row and the column of
-        each data module (as from ``_data_modules``), how many there are in
-        each row of the matrix, and somewhere to keep the mask patterns.
-        """
-        placement = _data_placements.get(version)
-        if placement is None:
-            # From a matrix of our own, as neither the caller's nor the cached
-            # blank is sure to be the usual one.
-            plain = QRCode(version=version)
-            plain.modules_count = version * 4 + 17
-            plain._setup_blank()
-            plain.setup_type_info(test=False, mask_pattern=0)
-            if version >= 7:
-                plain.setup_type_number(test=False)
-            unset = [row.count(None) for row in plain.modules]
-            placement = (*plain._data_modules(), unset, {})
-            _data_placements[version] = placement
-        return placement
-
-    def _data_modules(self) -> tuple[bytes, bytes]:
-        """
-        Return the row of each unset module, and the column of each, in the
-        order that the data is placed.
-        """
-        rows = bytearray()
-        cols = bytearray()
-        modules = self.modules
-        row_range = range(self.modules_count - 1, -1, -1)
-
-        for right in range(self.modules_count - 1, 0, -2):
-            # The vertical timing pattern has a column of its own.
-            col = right - 1 if right <= 6 else right
-            for row in row_range:
-                this_row = modules[row]
-                if this_row[col] is None:
-                    rows.append(row)
-                    cols.append(col)
-                if this_row[col - 1] is None:
-                    rows.append(row)
-                    cols.append(col - 1)
-            row_range = row_range[::-1]
-
-        return bytes(rows), bytes(cols)
 
     def get_matrix(self):
         """
