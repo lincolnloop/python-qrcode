@@ -72,6 +72,14 @@ for name in ("first", "second"):
 | `print_ascii(out=None, tty=False, invert=False)` | Write `get_ascii()` to `out` (defaults to `sys.stdout`). Raises `OSError` if `tty=True` and `out` is not a TTY. |
 | `print_tty(out=None)` | Render using ANSI background escape sequences. Requires a TTY. |
 
+## `qrcode.run_example`
+
+```python
+qrcode.run_example(data="http://www.lincolnloop.com", *args, **kwargs)
+```
+
+Builds a `QRCode(*args, **kwargs)`, adds `data`, and displays the resulting image with `show()` when a graphical display is available, falling back to `print_ascii()` on headless systems or when `show()` raises `ViewerError`.
+
 ## Error correction levels
 
 Pass either a string (`"L"`, `"M"`, `"Q"`, `"H"`, case-insensitive) or a constant from `qrcode` / `qrcode.constants`:
@@ -87,7 +95,7 @@ Pass either a string (`"L"`, `"M"`, `"Q"`, `"H"`, case-insensitive) or a constan
 
 | Exception | Base class | When raised |
 | --- | --- | --- |
-| `qrcode.exceptions.ViewerError` | `RuntimeError` | A PNG or SVG preview could not launch a viewer or find a graphical display. |
+| `qrcode.exceptions.ViewerError` | `RuntimeError` | `BaseImage.show()` (`PngImage`, SVG, or custom factories) could not find a graphical display, failed to launch a viewer, or was called on a factory with an unsupported `kind`. Not raised by `PilImage.show()`, which delegates to Pillow. |
 | `qrcode.exceptions.DataOverflowError` | `ValueError` | Encoded data does not fit in the requested `version` (with `fit=False`) or exceeds version 40 at the selected error correction level. |
 
 ## Image factories & `BaseImage`
@@ -105,31 +113,37 @@ All built-in factories inherit from `qrcode.image.base.BaseImage` and are re-exp
 | `pixel_size` | Total image size in pixels: `(width + 2 * border) * box_size`. |
 | `max_pixels` | Class attribute: the most pixels the image may have (`pixel_size` squared) before the factory raises `ValueError`. `89_478_485` for `PngImage` and `PilImage`, `None` (no limit) for the others. Set it on a subclass to change it. |
 | `max_modules` | Class attribute of `TextImage`: the most modules the text may have, border included, before it raises `ValueError`. `1_000_000` by default; set it on a subclass to change it, or to `None` for no limit. |
-| `show()` | [Preview the image](../guides/output-formats.md#previews) in a desktop viewer or browser. `PilImage` delegates to Pillow and accepts `title=`. `TextImage` prints to `stdout`. |
-| `save(stream, format=None)` | Save to a file path or binary stream. Without `format`, a path's suffix picks it (PNG otherwise). `PilImage` also passes Pillow's save options through. `kind=` is a deprecated name for `format`. |
+| `show()` | [Preview the image](../guides/output-formats.md#previews) in a desktop viewer or browser. `BaseImage.show()` (`PngImage`, SVG, and custom factories) raises `ViewerError` on missing display/viewer or unsupported `kind`. `PilImage.show()` delegates to Pillow (accepts `title=`, does not raise `ViewerError`). `TextImage.show()` prints to `stdout`. |
+| `save(stream, format=None)` | Save to a file path or binary stream (`TextImage.save()` also accepts text streams such as `io.StringIO` or `sys.stdout`). Without `format`, a path's suffix picks the format, falling back to the factory's `kind` (`PNG`, `SVG`, `TEXT`). A suffix naming a format the factory can't write raises `ValueError`. `PilImage` also passes Pillow's save options through. `kind=` is a deprecated name for `format`. |
 | `to_bytes(**kwargs) -> bytes` | Return the encoded image as `bytes`. Forwards kwargs (such as `format=`) to `save()`. |
 | `to_data_uri(**kwargs) -> str` | Return a `data:<mime>;base64,...` URI (`PNG`, `SVG`, `JPEG`, `GIF`, `WEBP`, `TEXT`). Forwards kwargs to `to_bytes()`. |
 | `get_image()` | Return the underlying image object (`PIL.Image.Image` for Pillow, `Element` for SVG, `None` for `PngImage`, the text for `TextImage`). |
 
 ### Built-in factories
 
-`"png"`, `"pil"` and all SVG factories support [body shapes](../guides/styling.md#module-shapes). Set `body` to `"square"` (default), `"circle"`, `"gapped-square"`, `"gapped-circle"`, `"rounded"`, `"horizontal-bars"` or `"vertical-bars"`. Pillow uses its fast 1-bit mode for plain black and white squares.
+`"png"`, `"pil"` and all SVG factories support [body shapes](../guides/styling.md#module-shapes). Set `body` to `"square"` (default), `"circle"`, `"gapped-square"`, `"gapped-circle"`, `"rounded"`, `"horizontal-bars"` or `"vertical-bars"`. `PngImage` accepts only string aliases for `body`, `eye`, and `eye_center`, whereas `PilImage` and SVG factories also accept module drawer instances for `body` and `eye`. Pillow uses its fast 1-bit mode for plain black and white squares.
 
-PNG, Pillow and SVG accept [solid and gradient color masks](../guides/styling.md#color-masks). Use `color_mask` in place of `fill_color` and `back_color`. SVG and Pillow also support [image masks](../guides/styling.md#image-masks) and [logos](../guides/styling.md#embedded-logos). Custom masks require Pillow.
+PNG, Pillow and SVG accept [solid and gradient color masks](../guides/styling.md#color-masks). Use `color_mask` in place of `fill_color` and `back_color` — combining a non-`None` `color_mask` with `fill_color` or `back_color` raises `ValueError` (`color_mask=None` is treated as no color mask). SVG and Pillow also support [image masks](../guides/styling.md#image-masks) and [logos](../guides/styling.md#embedded-logos). Custom masks require Pillow.
 
-For PNG, Pillow and SVG images, [custom eyes](../guides/styling.md#custom-eyes) accept `"square"`, `"rounded"`, `"squircle"`, `"leaf"` and `"bevel"` for the frame and centre. `eye` sets both. `eye_center` overrides the centre alone. `"circle"`, `"cushion"` and `"extra-rounded"` are available only through `eye_center` for these markers. Use `body="circle"` for dotted data modules on supported factories.
+For PNG, Pillow and SVG images, [custom eyes](../guides/styling.md#custom-eyes) accept `"square"`, `"rounded"`, `"squircle"`, `"leaf"` and `"bevel"` for the frame and center. `eye` sets both. `eye_center` overrides the center alone and requires a named `eye` style (or `eye=None`, not a drawer instance). `"circle"`, `"cushion"` and `"extra-rounded"` are available only through `eye_center` for these markers. Use `body="circle"` for dotted data modules on supported factories.
+
+`PilImage` delegates unknown attribute lookups (such as `.size`, `.mode`, `.convert()`, and `.resize()`) to its underlying `PIL.Image.Image`. Accessing `.height` emits a `UserWarning` because `.height` returns pixels from Pillow while `.width` returns QR modules; use `img.pixel_size`, `img.size`, or `img.get_image().height` instead.
 
 | Class | Shortcut | Module | Accepted `make_image()` kwargs |
 | --- | --- | --- | --- |
 | `PngImage` *(alias `PyPNGImage`)* | `"png"` | `qrcode.image.pure` | `color_mask`, `body`, `eye`, `eye_center`, `fill_color`, `back_color`, [`antialias`](../guides/output-formats.md#png) (default `True`), `compress_level` (0–9, default 6) |
 | `PilImage` | `"pil"` | `qrcode.image.pil` | `body`, `eye`, `eye_center`, `color_mask`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `embedded_image_resample` |
-| `SvgFragmentImage` | `"svg-fragment"` | `qrcode.image.svg` | `color_mask`, `body`, `eye`, `eye_center`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `attrib`, plus any non-underscore string root SVG attribute (e.g., `width`, `height`, `viewBox`) |
+| `SvgFragmentImage` | `"svg-fragment"` | `qrcode.image.svg` | `color_mask`, `body`, `eye`, `eye_center`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `attrib`, plus any non-underscore string root SVG attribute with a valid XML name (e.g., `width`, `height`, `viewBox`) |
 | `SvgImage` / `SvgFillImage` | `"svg"` / `"svg-fill"` | `qrcode.image.svg` | Same as `SvgFragmentImage` |
 | `SvgPathImage` / `SvgPathFillImage` | `"svg-path"` / `"svg-path-fill"` | `qrcode.image.svg` | Same as `SvgFragmentImage` |
 | `TextImage` | `"text"` | `qrcode.image.text` | [`invert`, `tty`](../guides/output-formats.md#terminal-raw-matrix) |
 
 ## Extending `python-qrcode`
 
-- **Custom image factory**: Subclass `BaseImage` and implement `new_image(**kwargs)` and `save(stream, format=None)`, plus `drawrect(row, col)` (unless using `needs_context = True` with `drawrect_context(row, col, qr)`, or `needs_drawrect = False` to render directly from `self.modules`). Set `needs_processing = True` to run `process()` after drawing, and declare `accepted_options = frozenset({...})` to enforce strict kwargs.
+- **Custom image factory**: Subclass `BaseImage` (or `BaseImageWithDrawer` to support module/eye drawers) and implement `new_image(**kwargs)` and `save(stream, format=None)`, plus `drawrect(row, col)` (unless using `needs_context = True` with `drawrect_context(row, col, qr)`, or `needs_drawrect = False` to render directly from `self.modules`).
+  - Set `kind` (default format string, e.g. `"PNG"`, `"SVG"`, `"TEXT"`) and `allowed_kinds` (tuple of accepted format names) so `check_kind()`, `check_path_kind()`, `to_data_uri()`, and `show()` know what formats the factory supports.
+  - Set `needs_processing = True` to run `process()` after drawing, and declare `accepted_options = frozenset({...})` to enforce strict kwargs.
+  - Override `warnings_for(qr)` to yield warning messages that `make_image()` emits about the image (for example, low error correction with a logo).
+  - On `BaseImageWithDrawer` subclasses, implement `draw_eye(x, y, contours)` to render whole-eye shapes from `EyeDrawer`.
 - **Custom module drawer**: Subclass `StyledPilQRModuleDrawer` (or `QRModuleDrawer`) and implement `drawrect(box, is_active)`. Set `needs_neighbors = True` to receive an `ActiveWithNeighbors` named tuple (`NW, N, NE, W, me, E, SW, S, SE`) as `is_active`.
 - **Custom Pillow color mask**: Subclass `QRColorMask` and implement `get_fg_pixel(image, x, y)` (and optionally `get_bg_pixel`).

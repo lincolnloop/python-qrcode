@@ -10,6 +10,7 @@ Use Python 3.11+ and Pillow 13.0.0+ for `qrcode[pil]` or `qrcode[all]`. Wheels n
 | `qrcode.image.styledpil.StyledPilImage` | `qrcode.image.pil.PilImage` |
 | `module_drawer=drawer` | `body=drawer` |
 | `eye_drawer=drawer` | `eye=drawer` |
+| `img.save(stream, kind="PNG")` | `img.save(stream, format="PNG")` |
 | `qrcode.make(None)` | `qrcode.make("None")` to encode the literal text |
 | `error_correction="0"` | `error_correction="M"` |
 | `embeded_image_path="logo.png"` | `embedded_image_path="logo.png"` |
@@ -19,13 +20,22 @@ Use Python 3.11+ and Pillow 13.0.0+ for `qrcode[pil]` or `qrcode[all]`. Wheels n
 
 `PilImage` now handles plain and styled images. The deprecated `StyledPilImage` class and `"styled-pil"` shortcut still work and retain RGB output for plain codes. With `"pil"`, plain black and white codes use 1-bit output. Call `img.convert("RGB")` if you need RGB pixels.
 
-The old styling keywords still work with a deprecation warning. Use `eye` for the entire marker and `eye_center` only for a different centre. [See the eye gallery](guides/gallery.md#custom-eyes).
+Accessing `.height` on `PilImage` or `StyledPilImage` now emits a `UserWarning` because `.height` returns pixels from Pillow while `.width` returns QR modules. Use `img.pixel_size`, `img.size`, or `img.get_image().height` instead.
 
-Circular frames and dotted eyes are unsupported, including through `eye_drawer` or a circle drawer instance. Remove the eye option for a square frame, or use [`eye_center="circle"`](guides/gallery.md#circular-centre) for a round centre. `body="circle"` still draws dots in the data area.
+The old styling keywords still work with a deprecation warning. Use `eye` for the entire marker and `eye_center` only for a different center. [See the eye gallery](guides/gallery.md#custom-eyes). Note that on Pillow and SVG factories, the deprecated string form `eye_drawer="rounded"` (and other drawer aliases) keeps per-module styling inside the finder pattern, whereas `eye="rounded"` draws a single whole-eye shape; pass a drawer instance (e.g. `eye=RoundedModuleDrawer()`) if you explicitly want per-module eye styling.
 
-All [body shapes](guides/styling.md#module-shapes) work on PNG, Pillow and SVG. Pillow now centres gapped circles and uses the same default diameter as SVG (80% of a module, previously 90%). For the previous diameter, pass `GappedCircleModuleDrawer(size_ratio=0.9)`.
+Circular frames and dotted eyes are unsupported, including through `eye_drawer` or a circle drawer instance. Remove the eye option for a square frame, or use [`eye_center="circle"`](guides/gallery.md#circular-center) for a round center. `body="circle"` still draws dots in the data area.
+
+All [body shapes](guides/styling.md#module-shapes) work on PNG, Pillow and SVG. Pillow now centers gapped circles and uses the same default diameter as SVG (80% of a module, previously 90%). For the previous diameter, pass `GappedCircleModuleDrawer(size_ratio=0.9)`.
 
 ## Breaking changes
+
+### `save()` format inference and `format=` argument
+
+- `save()` now infers the format from the filename suffix when `format` is not given. With Pillow, `img.save("code.jpg")` writes a JPEG instead of a PNG named `code.jpg` (a path with no suffix, or an unrecognized suffix, still defaults to PNG).
+- Saving to a suffix naming a format the factory cannot write raises `ValueError` instead of silently writing another format under that name — for example, `"code.pdf"` or `"code.txt"` on `PngImage` or SVG factories, `"code.svg"` or `"code.txt"` on `PilImage`, or `"code.png"` on `TextImage`. Pass `format=` explicitly to override the suffix.
+- `PngImage.save()` now validates `format` (raising `ValueError` for unsupported formats) and accepts any `os.PathLike`.
+- The `kind=` parameter of `save()`, `to_bytes()`, and `to_data_uri()` is deprecated in favor of `format=` (which also works as the second positional argument). Passing both `kind=` and `format=` with different values raises `ValueError`.
 
 ### Built-in PNG writer replaces `pypng`
 
@@ -46,15 +56,17 @@ Use `"L"`, `"M"`, `"Q"` or `"H"` (case-insensitive) or an `ERROR_CORRECT_*` inte
 
 ### `StyledPilImage` and SVG factories now apply `fill_color` and `back_color`
 
-Code that previously passed `fill_color` or `back_color` to `StyledPilImage` or any SVG factory (where they were previously ignored or added as XML attributes) will now render in those colors. Passing either alongside `color_mask` raises `ValueError` on PNG, SVG and Pillow.
+Code that previously passed `fill_color` or `back_color` to `StyledPilImage` or any SVG factory (where they were previously ignored or added as XML attributes) will now render in those colors. Passing either alongside a non-`None` `color_mask` raises `ValueError` on PNG, SVG and Pillow.
 
 ### Unknown factory strings and drawer aliases raise `ValueError`
 
 Passing a built-in factory name (like `"svg-path"`, `"png"`, `"pil"`) to `image_factory=` is now supported; an unrecognized string raises `ValueError` (non-class, non-string values still raise `TypeError`). Unknown `body` / `eye` aliases now raise `ValueError` instead of `KeyError`.
 
-### SVG sizing and coordinates
+### SVG sizing, coordinates, and XML name validation
 
 SVGs no longer emit fixed `width` and `height` attributes on `<svg>`, leaving `viewBox` so browsers scale them responsively. Coordinates inside SVGs are now plain numbers (10× the old millimeter values), and `units()` returns `"10"` instead of `"1mm"`.
+
+SVG factories now also raise `ValueError` if a `tag`, root attribute keyword name, or `attrib` key is not a valid XML name.
 
 To keep a fixed size:
 
@@ -77,13 +89,21 @@ img.get_image().set("height", size)
 - SVG factories still forward unknown string kwargs without underscores to root `<svg>` attributes.
 - Custom subclasses are not checked unless they declare `accepted_options`.
 
-### Removed deprecations
+### CLI changes
+
+- `qr --factory-drawer` combined with `--output` now exits with an error when the selected factory has no drawer aliases (matching its behavior without `--output`).
+- `qr --ascii --output` now writes UTF-8 with LF line endings on all platforms (previously CRLF on Windows).
+
+### Removed deprecations and unused symbols
 
 | Removed in 9.0 | Replacement |
 | --- | --- |
 | `from qrcode.image.styles.moduledrawers import SquareModuleDrawer` | `from qrcode.image.styles.moduledrawers.pil import SquareModuleDrawer` |
 | `embeded_image`, `embeded_image_path`, `embeded_image_ratio`, `embeded_image_resample` | `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `embedded_image_resample` |
 | `PymagingImage` / `qr --factory=pymaging` | `PngImage` / `qr --factory=png` |
+| `qrcode.LUT` module | *(internal; error-correction polynomials are computed and cached on demand)* |
+| `BitBuffer.get()` | *(internal unused helper)* |
+| `BaseImage.check_kind(transform=...)` | *(unused parameter)* |
 
 ### Largest raster image
 

@@ -2,8 +2,9 @@
 """
 qr - Convert stdin (or the first argument) to a QR Code.
 
-When stdout is a tty the QR Code is printed to the terminal and when stdout is
-a pipe to a file an image is written. The default image format is PNG.
+When stdout is a tty the QR Code is printed to the terminal; when stdout is
+redirected or --output is set an image or text file is written (PNG by default,
+SVG for .svg, text for .txt, or Pillow formats by suffix).
 
 Put -- before data which may start with a dash, so that it isn't read as an
 option: qr -- "$data"
@@ -65,7 +66,9 @@ def main(args=None):
     )
     parser.add_option(
         "--factory-drawer",
-        help=f"Use an alternate drawer. {get_drawer_help()}.",
+        help=f"Use an alternate drawer. {get_drawer_help()}. "
+        "Ignored for implicit text output (TTY, --ascii, .txt); "
+        "rejected with --factory=text.",
     )
     parser.add_option(
         "--optimize",
@@ -88,7 +91,7 @@ def main(args=None):
         type=int,
         default=10,
         help="The size of each box in pixels, or in SVG units (default: 10). "
-        "Ignored for terminal output.",
+        "Ignored for text output.",
     )
     parser.add_option(
         "--border",
@@ -106,22 +109,28 @@ def main(args=None):
     parser.add_option(
         "--fill-color",
         help="Foreground color for the QR modules (e.g. 'black', '#1d3557'). "
-        "Ignored for terminal output.",
+        "Ignored for implicit text output (TTY, --ascii, .txt); "
+        "rejected with --factory=text.",
     )
     parser.add_option(
         "--back-color",
         help="Background color (e.g. 'white', 'transparent', '#f1faee'). "
-        "Ignored for terminal output.",
+        "Ignored for implicit text output (TTY, --ascii, .txt); "
+        "rejected with --factory=text.",
     )
     parser.add_option(
-        "--ascii", help="Print as ascii even if stdout is piped.", action="store_true"
+        "--ascii",
+        help="Print as Unicode block art even if stdout is redirected or "
+        "--output is set (ignored when --factory is given).",
+        action="store_true",
     )
     parser.add_option(
         "--output",
-        help="The output file. If not specified, the image is sent to "
-        "the standard output. A '.svg' suffix selects the 'svg-path' factory "
+        help="The output file. If not specified, output is sent to "
+        "stdout. A '.svg' suffix selects the 'svg-path' factory "
         "and a '.txt' suffix the 'text' factory when --factory and --ascii are "
-        "not given.",
+        "not given; with Pillow, other suffixes pick that format. A suffix "
+        "the selected factory can't write is an error.",
     )
 
     opts, args = parser.parse_args(args)

@@ -47,11 +47,19 @@ def save_format(image, stream, format=None, kind=None) -> str:
         if pil_format:
             return pil_format
         if suffix in _SUFFIX_KINDS:
+            kind_name = _SUFFIX_KINDS[suffix]
+            hint = (
+                'Use image_factory="text"'
+                if kind_name == "TEXT"
+                else "Use an SVG image factory"
+                if kind_name == "SVG"
+                else "Use another image factory"
+            )
             raise ValueError(
-                f"Cannot save as {_SUFFIX_KINDS[suffix]} to "
+                f"Cannot save as {kind_name} to "
                 f"{os.fsdecode(stream)!r}: {type(image).__name__} writes images "
-                "with Pillow, which doesn't write that format. Use an SVG "
-                "image factory, or pass format= to save under that name anyway."
+                f"with Pillow, which doesn't write that format. {hint}, or "
+                "pass format= to save under that name anyway."
             )
     return image.kind
 

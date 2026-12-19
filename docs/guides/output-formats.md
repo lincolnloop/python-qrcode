@@ -9,10 +9,11 @@ Use `qrcode.make(data)` for PNG. For other formats, set `image_factory` to a sho
 | [SVG](#svg) | `"svg-path"` | Compact vector graphics |
 | SVG rectangles | `"svg"` | Edit individual modules |
 | Inline SVG | `"svg-fragment"` | Embed in HTML without an XML declaration |
+| [Unicode text](#terminal-raw-matrix) | `"text"` | Terminal display and UTF-8 `.txt` files |
 
 Use `"svg-path-fill"` or `"svg-fill"` for a white background.
 
-`save()` picks the format from the file name. With Pillow, `img.save("code.jpg")` writes a JPEG; a name with no suffix, or one Pillow doesn't know, gets PNG. A factory which writes one format refuses a name for another, so `PngImage` raises `ValueError` for `"code.pdf"` rather than writing a PNG under that name. Pass `format=` to choose the format yourself: `img.save("code.jpg", format="PNG")`.
+`save()` picks the format from the file name. With Pillow, `img.save("code.jpg")` writes a JPEG; a name with no suffix, or an unrecognized suffix, gets PNG. However, Pillow still raises `ValueError` for known non-Pillow formats like `.svg` and `.txt` rather than silently writing a PNG. Single-format factories (`PngImage`, SVG, `TextImage`) likewise refuse a suffix naming another format, so `PngImage` raises `ValueError` for `"code.pdf"`. Pass `format=` to choose the format yourself: `img.save("code.jpg", format="PNG")`.
 
 ## Previews
 
@@ -25,9 +26,9 @@ img = qrcode.make("Hello", image_factory="svg-path-fill", eye="leaf")
 img.show()
 ```
 
-In Jupyter, put `img` on the last line of a cell to display the image inline. This also works on a remote notebook server.
+In Jupyter, put `img` on the last line of a cell to display PNG, Pillow, and SVG images inline (this also works on a remote notebook server). `TextImage` prints to `stdout` on `show()` and does not define a Jupyter `_repr_*_` hook (use `print(img)` in a notebook).
 
-The built-in PNG and SVG factories use temporary files for desktop previews. Use `save()` for a lasting copy. If there’s no graphical display or the viewer fails to launch, `show()` raises `qrcode.exceptions.ViewerError`. The `"pil"` factory uses Pillow’s own viewer.
+The built-in PNG and SVG factories use temporary files for desktop previews; use `save()` for a lasting copy. `BaseImage.show()` (used by `PngImage`, SVG, and custom factories) raises `qrcode.exceptions.ViewerError` if there is no graphical display, the viewer fails to launch, or the factory's `kind` is unsupported. `PilImage.show()` delegates directly to Pillow's viewer and does not raise `ViewerError`.
 
 ## PNG
 
@@ -138,7 +139,7 @@ img = qrcode.make(
 )
 ```
 
-Extra string keyword arguments (without underscores) become attributes on the root `<svg>` element. Use `attrib` for reserved or hyphenated names:
+Extra string keyword arguments (without underscores) become attributes on the root `<svg>` element. Use `attrib` for reserved or hyphenated names. Tag, attribute, and `attrib` keys must be valid XML names (invalid names raise `ValueError`):
 
 ```python
 img = qrcode.make(
@@ -180,6 +181,8 @@ html = f'<img src="{img.to_data_uri()}" alt="QR code">'
 
 ## Terminal & raw matrix
 
+`TextImage` (`image_factory="text"`) renders Unicode half-block characters (two module rows per text line). `box_size` is ignored because each module is half a character. Use `str(img)` to get the text, `tty=True` to include ANSI colors (which implies `invert=True`), and `save()`, `to_bytes()`, or `to_data_uri()` for UTF-8 files, bytes, or `data:text/plain;charset=utf-8;base64,...` URIs. `save()` also accepts text streams such as `io.StringIO` or `sys.stdout`.
+
 ```python
 import qrcode
 
@@ -190,9 +193,16 @@ qr.add_data("Some data")
 text = qr.get_ascii()
 qr.print_ascii(invert=True)
 
-# The same text from the "text" image factory, which can also save it
+# The same text from the "text" image factory
 img = qr.make_image("text", invert=True)
+text = str(img)
+utf8_bytes = img.to_bytes()
+data_uri = img.to_data_uri()
 img.save("qr.txt")  # UTF-8
+
+# ANSI-colored half-blocks (implies invert=True)
+tty_img = qr.make_image("text", tty=True)
+tty_img.show()  # prints to stdout
 
 # ANSI background colors (requires a TTY)
 qr.print_tty()
@@ -201,3 +211,5 @@ qr.print_tty()
 matrix = qr.get_matrix()
 unbordered = qr.get_matrix(border=0)
 ```
+
+`TextImage` (and thus `get_ascii()` and `print_ascii()`) and `get_matrix()` raise `ValueError` for more than a million modules, border included. Subclass `TextImage` and set `max_modules` to adjust or disable the limit for text output.

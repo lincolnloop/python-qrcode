@@ -6,23 +6,23 @@ Installing `qrcode` adds the `qr` command. Pass data directly or pipe it into `q
 qr [OPTIONS] [data]
 ```
 
-In a terminal, `qr` prints Unicode blocks. Redirect output or use `--output` to write an image. The output filename's suffix picks the format: `.svg` writes SVG, and with Pillow `.jpg`, `.webp`, `.gif` and so on write those formats. Anything else is PNG.
+In a terminal, `qr` prints Unicode blocks. Redirect output or use `--output` to write a file. The output filename's suffix picks the format: `.svg` writes SVG, `.txt` writes Unicode text, and with Pillow `.jpg`, `.webp`, `.gif` and so on write those formats. Redirected `stdout`, or a filename with no suffix (or one Pillow doesn't recognize), writes PNG; a suffix naming a format the selected factory can't write is an error.
 
 ## Options
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `--factory=FACTORY` | `pil` or `png` *(or `svg-path` for `.svg` `--output`)* | Image factory shortcut (`pil`, `png`, `svg`, `svg-fill`, `svg-fragment`, `svg-path`, `svg-path-fill`, `text`) or full Python import path. |
-| `--factory-drawer=DRAWER` | `square` | [Body shape](../guides/styling.md#module-shapes) for `png`, `pil` or any SVG factory. |
+| `--factory=FACTORY` | `pil` or `png` *(`text` for TTY `stdout`, `--ascii`, or `.txt` `--output`; `svg-path` for `.svg` `--output`)* | Image factory shortcut (`pil`, `png`, `svg`, `svg-fill`, `svg-fragment`, `svg-path`, `svg-path-fill`, `text`) or full Python import path. |
+| `--factory-drawer=DRAWER` | `square` | [Body shape](../guides/styling.md#module-shapes) for `png`, `pil`, or any SVG factory: `square`, `circle`, `gapped-circle`, `gapped-square`, `rounded`, `vertical-bars`, or `horizontal-bars`. Ignored for implicit text output (TTY, `--ascii`, `.txt`); rejected with `--factory=text`. |
 | `--error-correction=LEVEL` | `M` | Error correction level: `L` (7%), `M` (15%), `Q` (25%), `H` (30%). |
-| `--box-size=SIZE` | `10` | Module size in pixels (or SVG `viewBox` units). Ignored for terminal output. |
+| `--box-size=SIZE` | `10` | Module size in pixels (or SVG `viewBox` units). Ignored for text output. |
 | `--border=BOXES` | `4` | Border thickness in modules (spec minimum is `4`). |
 | `--mask-pattern=PATTERN` | *(auto)* | Pin mask pattern `0`–`7` instead of choosing the lowest-penalty pattern. |
-| `--fill-color=COLOR` | *(factory default)* | Foreground color for the QR modules (e.g. `black`, `#1d3557`). Ignored for terminal output. |
-| `--back-color=COLOR` | *(factory default)* | Background color (e.g. `white`, `transparent`, `#f1faee`). Ignored for terminal output. |
+| `--fill-color=COLOR` | *(factory default)* | Foreground color for the QR modules (e.g. `black`, `#1d3557`). Ignored for implicit text output (TTY, `--ascii`, `.txt`); rejected with `--factory=text`. |
+| `--back-color=COLOR` | *(factory default)* | Background color (e.g. `white`, `transparent`, `#f1faee`). Ignored for implicit text output (TTY, `--ascii`, `.txt`); rejected with `--factory=text`. |
 | `--optimize=OPTIMIZE` | *(on)* | Pass `0` to encode data as a single chunk rather than optimal numeric/alphanumeric/byte chunks. Any non-zero integer enables optimization. |
 | `--ascii` | `false` | Force Unicode block output even when `stdout` is redirected or `--output` is set (ignored if `--factory` is explicitly specified). |
-| `--output=PATH` | `stdout` | Write output directly to a file instead of `stdout`. A `.svg` suffix selects `svg-path`, and a `.txt` suffix `text`, automatically unless `--factory` or `--ascii` is given. Other suffixes pick the Pillow format; a suffix the factory can't write is an error. |
+| `--output=PATH` | `stdout` | Write output directly to a file instead of `stdout`. A `.svg` suffix selects `svg-path`, and a `.txt` suffix `text`, automatically unless `--factory` or `--ascii` is given. With Pillow, other suffixes pick that format; a suffix the factory can't write is an error. |
 | `--version` | — | Print installed `qrcode` version and exit. |
 | `-h`, `--help` | — | Show help message and exit. |
 
@@ -74,6 +74,10 @@ printf '%s' "$data" | qr --output=code.png
     # Read from stdin
     echo -n "https://example.com" | qr --output=url.png
 
-    # Save terminal art to a text file
-    qr --ascii --output=qr.txt "Hello world"
+    # Save terminal art to a text file (.txt infers --factory=text automatically)
+    qr --output=qr.txt "Hello world"
+
+    # Force text output for non-.txt filenames or piped stdout
+    qr --ascii --output=qr.art "Hello world"
+    qr --ascii "Hello world" | cat
     ```

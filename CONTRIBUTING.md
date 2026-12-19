@@ -23,7 +23,7 @@ just test 3.12
 just test 3.12 pil
 ```
 
-Each variant runs in an isolated environment with only that image library installed. Coverage is measured on Python 3.12 and later.
+Each variant runs in an isolated environment (`pil` installs Pillow; `png` and `none` run without Pillow since the `png` extra installs no dependencies). Coverage is measured on Python 3.12 and later.
 
 ## Linting & formatting
 

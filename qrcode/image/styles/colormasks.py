@@ -15,8 +15,6 @@ class QRColorMask:
     calculation done to preserve the gradient artifacts of antialiasing.
 
     All QRColorMask objects should be careful about RGB vs RGBA color spaces.
-
-    For examples of what these look like, see doc/color_masks.png
     """
 
     back_color = (255, 255, 255)
@@ -66,7 +64,7 @@ class QRColorMask:
     def interp_num(self, n1, n2, norm):
         return int(n2 * norm + n1 * (1 - norm))
 
-    # interpolate a color between two colorrs
+    # interpolate a color between two colors
     def interp_color(self, col1, col2, norm):
         # An RGB color mixed into an RGBA one is opaque.
         if len(col2) < len(col1):
@@ -201,7 +199,7 @@ class HorizontalGradiantColorMask(QRColorMask):
 
 class VerticalGradiantColorMask(QRColorMask):
     """
-    Fills in the forefround with a gradient sweeping from the top to the bottom
+    Fills in the foreground with a gradient sweeping from the top to the bottom
     """
 
     def __init__(

@@ -6,7 +6,7 @@ qr \- script to create QR codes at the command line
 qr [\-\-help] [\-\-version] [\-\-factory=FACTORY] [\-\-factory\-drawer=DRAWER] [\-\-optimize=OPTIMIZE] [\-\-error\-correction=LEVEL] [\-\-box\-size=SIZE] [\-\-border=BOXES] [\-\-mask\-pattern=PATTERN] [\-\-fill\-color=COLOR] [\-\-back\-color=COLOR] [\-\-ascii] [\-\-output=PATH] [\-\-] [data]
 .SH DESCRIPTION
 This script uses the python qrcode module. It can take data from stdin or from the commandline and generate a QR code.
-Normally it will output the QR code as ascii art to the terminal. If the output is piped to a file, it will output the image (default type of PNG).
+Normally it will output the QR code as Unicode block art to the terminal. If the output is redirected or \-\-output is given, it writes an image or text file (PNG by default, SVG for .svg, text for .txt, or Pillow formats by suffix).
 .SH OPTIONS
 .PP
 \fB\ \-h, \-\-help\fR
@@ -25,9 +25,9 @@ Show the installed qrcode version and exit.
 .RS 4
 Full python path to the image factory class to create the
 image with. You can use the following shortcuts to the
-built-in image factory classes: pil (default), png (
-default if pillow is not installed), svg,
-svg-fill, svg-fragment, svg-path, svg-path-fill, text. When
+built-in image factory classes: pil (default), png
+(default if pillow is not installed), svg, svg-fill,
+svg-fragment, svg-path, svg-path-fill, text. When
 \-\-factory and \-\-ascii are omitted and \-\-output ends
 with .svg, svg-path is selected automatically, and text
 when it ends with .txt.
@@ -39,7 +39,8 @@ A full path is imported, so only give one which you trust.
 .RS 4
 Choose the body shape for pil, png, or any SVG factory. Available
 shapes are square (default), circle, gapped-circle, gapped-square,
-rounded, vertical-bars and horizontal-bars.
+rounded, vertical-bars and horizontal-bars. Ignored for implicit
+text output (TTY, \-\-ascii, .txt); rejected with \-\-factory=text.
 .RE
 
 .PP
@@ -63,7 +64,7 @@ M (15%, default), Q (25%), and H (30%).
 .RS 4
 The size of each box in pixels, or in SVG units (default: 10).
 SVG images scale to the space they are shown in, so this does not
-change their size on screen. Ignored for terminal output.
+change their size on screen. Ignored for text output.
 .RE
 
 .PP
@@ -85,20 +86,22 @@ automatically.
 \fB\ \-\-fill\-color=COLOR\fR
 .RS 4
 Foreground color for the QR modules (e.g. black, #1d3557).
-Ignored for terminal output.
+Ignored for implicit text output (TTY, \-\-ascii, .txt); rejected
+with \-\-factory=text.
 .RE
 
 .PP
 \fB\ \-\-back\-color=COLOR\fR
 .RS 4
 Background color (e.g. white, transparent, #f1faee).
-Ignored for terminal output.
+Ignored for implicit text output (TTY, \-\-ascii, .txt); rejected
+with \-\-factory=text.
 .RE
 
 .PP
 \fB\ \-\-ascii\fR
 .RS 4
-Print as Unicode ASCII art even if stdout is redirected or
+Print as Unicode block art even if stdout is redirected or
 \-\-output is set (ignored when \-\-factory is given).
 .RE
 
@@ -108,6 +111,9 @@ Print as Unicode ASCII art even if stdout is redirected or
 Write output directly to a file instead of stdout. A .svg
 suffix selects the svg-path factory and a .txt suffix the
 text factory when \-\-factory and \-\-ascii are not given.
+With Pillow, other suffixes (such as .jpg, .webp, .gif) pick
+that format. A suffix naming a format the selected factory
+cannot write is an error.
 .RE
 
 .PP

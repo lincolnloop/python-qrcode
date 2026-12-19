@@ -42,7 +42,7 @@ img.save("colored-qr.png")
 
 ## Shapes
 
-The built-in PNG writer smooths edges automatically. Set `antialias=False` for crisp, two-colour output. For [SVG](output-formats.md#svg), use `"svg-path-fill"` and save as `.svg`. Keep the same `body`, `eye` and `eye_center` values.
+The built-in PNG writer smooths edges automatically. Set `antialias=False` for crisp, two-color output. For [SVG](output-formats.md#svg), use `"svg-path-fill"` and save as `.svg`. Keep the same `body`, `eye` and `eye_center` values.
 
 ### Gapped square
 
@@ -166,7 +166,7 @@ img.save("horizontal-bars.png")
 
 ## Custom eyes
 
-Choose a corner marker for its PNG recipe. The centre matches the frame unless you set `eye_center`. Try a [circular centre](#circular-centre) with a rounded frame. These examples need no extra packages.
+Choose a corner marker for its PNG recipe. The center matches the frame unless you set `eye_center`. Try a [circular center](#circular-center) with a rounded frame. These examples need no extra packages.
 
 <div class="qr-grid qr-eyes" markdown>
 
@@ -260,9 +260,9 @@ img.save("eyes-bevel.png")
 
 </div>
 
-### Circular centre
+### Circular center
 
-A rounded frame keeps the corners easy to find. This combination passed all 252 synthetic scans with both ZBar and ZXing-C++.
+A rounded frame keeps the corners easy for scanners to locate while pairing cleanly with a circular center — a reliable alternative to fully circular frames. You can also swap `"circle"` for `"cushion"` (a softly pillowed square) or `"extra-rounded"` (heavily rounded corners) for gentler variations.
 
 <div class="qr-recipe" markdown>
 
@@ -279,13 +279,13 @@ img = qrcode.make(
 img.save("eyes-round-center.png")
 ```
 
-![Circular centre on a complete QR code](../assets/images/eyes-round-center.png)
+![Circular center on a complete QR code](../assets/images/eyes-round-center.png)
 
 </div>
 
 ### Mixed SVG eyes
 
-Combine a leaf frame with a squircle centre. SVG needs no extra dependencies.
+Combine a leaf frame with a squircle center. SVG needs no extra dependencies.
 
 <div class="qr-recipe" markdown>
 
@@ -302,7 +302,7 @@ img = qrcode.make(
 img.save("eyes-mixed.svg")
 ```
 
-![Leaf frames with squircle centres](../assets/images/eyes-mixed.svg)
+![Leaf frames with squircle centers](../assets/images/eyes-mixed.svg)
 
 </div>
 
@@ -450,7 +450,7 @@ img = qrcode.make(
 img.save("masked-logo.svg")
 ```
 
-![Blue and teal waves across a QR code with a centre logo](../assets/images/masked-logo.svg)
+![Blue and teal waves across a QR code with a center logo](../assets/images/masked-logo.svg)
 
 </div>
 

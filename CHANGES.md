@@ -5,7 +5,7 @@
 **Backwards incompatible changes:**
 
 - Circular frames and dotted eye drawers are rejected because they can
-  prevent scanning. Use `eye_center="circle"` for a round centre or
+  prevent scanning. Use `eye_center="circle"` for a round center or
   `body="circle"` for dotted data modules.
 
 - PNG output without Pillow no longer needs `pypng`: `PngImage` (still
@@ -17,8 +17,9 @@
 
 - `StyledPilImage` and all SVG factories now use `fill_color` and `back_color`
   (CSS color strings or RGB/RGBA tuples), which they previously ignored, so
-  code which passed them will now produce a colored image. On `StyledPilImage`,
-  passing either along with `color_mask` raises a `ValueError`.
+  code which passed them will now produce a colored image. On Pillow
+  (`PilImage` and `StyledPilImage`), PNG, and SVG factories, passing either
+  along with a non-`None` `color_mask` raises a `ValueError`.
 
 - `qrcode.make()` now requires `data` (and raises `TypeError` for `None` rather
   than encoding `"None"`), takes `QRCode` parameters and `optimize` explicitly,
@@ -78,16 +79,16 @@
 
 - The misspelled arguments `embeded_image`, `embeded_image_path`,
   `embeded_image_ratio` and `embeded_image_resample` were removed from
-  `QRCode.make_image` and `StyledPilImage`. They raise `TypeError`, also in
-  subclasses of `StyledPilImage`. Use the `embedded_` spelling:
+  `QRCode.make_image`, `PilImage`, and `StyledPilImage`. They raise
+  `TypeError`, also in subclasses. Use the `embedded_` spelling:
 
   ```python
   qr = QRCode()
   qr.make_image(embeded_image=..., embeded_image_path=...)  # Old
   qr.make_image(embedded_image=..., embedded_image_path=...)  # New
 
-  StyledPilImage(embeded_image=..., embeded_image_path=...)  # Old
-  StyledPilImage(embedded_image=..., embedded_image_path=...)  # New
+  PilImage(..., embeded_image=..., embeded_image_path=...)  # Old
+  PilImage(..., embedded_image=..., embedded_image_path=...)  # New
   ```
 
 - `make_image()` now raises `TypeError` for arguments the image factory does not
@@ -110,7 +111,7 @@
   a format the factory can't write, such as `"code.pdf"` for `PngImage` or
   SVG factories, or `"code.svg"` for Pillow, raises `ValueError` rather than
   writing the wrong format under that name. Pass `format=` to keep the old
-  behaviour.
+  behavior.
 
 - `qr --factory-drawer` with `--output` is now an error when the factory has no
   drawers, as it already was without `--output`. ([#449])
@@ -145,6 +146,12 @@
 
 **Deprecated:**
 
+- `StyledPilImage` and the `"styled-pil"` factory shortcut. Use `PilImage`
+  (`"pil"`), which now supports body shapes, eyes, color masks, and logos
+  while keeping the fast 1-bit path for plain black and white codes.
+  `StyledPilImage` and `"styled-pil"` remain available with a
+  `DeprecationWarning` and retain their RGB default for plain codes.
+
 - Use `body` and `eye` in place of `module_drawer` and `eye_drawer`.
 
 - The `kind` argument of `save()`, `to_bytes()` and `to_data_uri()`. Use
@@ -162,21 +169,22 @@
 
 - PNG and all SVG factories accept `color_mask` for solid fills and horizontal,
   vertical, radial and square gradients without Pillow.
-- All SVG factories embed PNG, JPEG and SVG artwork as a centred logo or
+- All SVG factories embed PNG, JPEG and SVG artwork as a centered logo or
   `ImageColorMask` without Pillow. Use a self-contained file for SVG artwork.
 
 - The built-in PNG writer smooths body shapes and eyes by default without
   Pillow. Antialiased PNGs use 4 bits per pixel. Plain squares stay 1-bit.
   Use `image_factory="png", antialias=False` for the original two-color output.
 
-- All seven `body` styles work with the built-in PNG writer, styled Pillow
-  and all SVG factories, including fragments. SVG bars use one path per run.
-  Pillow now centres gapped circles and defaults to the same 80% diameter
-  as SVG. Use `GappedCircleModuleDrawer(size_ratio=0.9)` for the old size.
+- All seven `body` styles work with the built-in PNG writer, Pillow
+  (`PilImage`), and all SVG factories, including fragments. SVG bars use one
+  path per run. Pillow now centers gapped circles and defaults to the same 80%
+  diameter as SVG. Use `GappedCircleModuleDrawer(size_ratio=0.9)` for the old
+  size.
 
 - Style whole finder patterns on PNG, Pillow and SVG images with
   `eye` and `eye_center`. Choose square, rounded, squircle, leaf or bevel.
-  The centre matches the frame by default and also supports circle, cushion
+  The center matches the frame by default and also supports circle, cushion
   and extra-rounded.
 
 - `--box-size`, `--border`, `--fill-color`, and `--back-color` options of the
@@ -193,7 +201,6 @@
 - `qrcode.image` re-exports of built-in image factories (with lazy loading for
   `PilImage`). The `pil` factory now supports body shapes, eyes, color masks
   and logos while keeping the fast 1-bit path for plain black and white codes.
-  `StyledPilImage` and `styled-pil` are deprecated and retain their RGB default.
 - `QRCode.get_matrix(border=...)` optional border parameter without mutating
   `self.border`.
 - `qrcode/py.typed` PEP 561 marker and public type annotations.
@@ -292,7 +299,7 @@
   no longer namespace-qualified, so search them by plain tag name, such as
   `rect`.
 - The `tag_qname` attribute was removed from the SVG module drawers.
-- With colours other than black on white, `SolidFillColorMask` subclasses which
+- With colors other than black on white, `SolidFillColorMask` subclasses which
   override `get_fg_pixel` no longer have it called.
 - Embedded images now keep their aspect ratio instead of being stretched to a
   square. (Arjun220905 in [#446])

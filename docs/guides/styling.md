@@ -7,7 +7,16 @@ PNG, Pillow and [SVG](output-formats.md#svg) share the same `body`, `eye` and `e
 
 ## Module shapes
 
-Each small square in a QR code is a *module*. Set `body` to change its shape. The default is `"square"`. Choose a preview for the recipe.
+Each small square in a QR code is a *module*. Set `body` to change its shape: `"square"` (default), `"gapped-square"`, `"circle"`, `"gapped-circle"`, `"rounded"`, `"vertical-bars"`, or `"horizontal-bars"`.
+
+```python
+import qrcode
+
+img = qrcode.make("https://github.com/lincolnloop/python-qrcode", body="rounded")
+img.save("rounded.png")
+```
+
+Choose a preview for its full recipe.
 
 <div class="qr-grid" markdown>
 
@@ -25,7 +34,7 @@ Each small square in a QR code is a *module*. Set `body` to change its shape. Th
 
 </div>
 
-For SVG, set `image_factory="svg-path"` and save as `.svg`. For PNG, the default is `"pil"` when Pillow is installed and `"png"` otherwise. Both smooth curved edges automatically. For [two-colour output](output-formats.md#png), use `image_factory="png", antialias=False`. At one pixel per module the built-in PNG writer keeps the body and eyes square.
+For SVG, set `image_factory="svg-path"` and save as `.svg`. For PNG, the default is `"pil"` when Pillow is installed and `"png"` otherwise. Both smooth curved edges automatically. For [two-color output](output-formats.md#png), use `image_factory="png", antialias=False`. At one pixel per module the built-in PNG writer keeps the body and eyes square.
 
 ??? tip "Fine-tune gaps and corners"
     With Pillow, pass a drawer from `qrcode.image.styles.moduledrawers.pil` to `body`. For SVG, see [custom gaps](output-formats.md#custom-gaps).
@@ -42,7 +51,7 @@ For SVG, set `image_factory="svg-path"` and save as `.svg`. For PNG, the default
 
 ## Custom eyes
 
-The three corner markers are called *eyes*. They stay square when you change `body`. Set `eye` once to style both the frame and centre. Use `eye_center` only when you want a different centre.
+The three corner markers are called *eyes*. They stay square when you change `body`. Set `eye` once to style both the frame and center. Use `eye_center` only when you want a different center.
 
 <div class="qr-grid qr-eyes" markdown>
 
@@ -56,7 +65,7 @@ The three corner markers are called *eyes*. They stay square when you change `bo
 
 </div>
 
-Mix the frame and centre shapes or use `"square"` for either part. For example, [leaf frames with squircle centres](gallery.md#mixed-svg-eyes) use `eye="leaf"` and `eye_center="squircle"`. Leaf frames turn to point towards each outer corner.
+Mix the frame and center shapes or use `"square"` for either part. For example, [leaf frames with squircle centers](gallery.md#mixed-svg-eyes) use `eye="leaf"` and `eye_center="squircle"`. Leaf frames turn to point towards each outer corner.
 
 <div class="qr-recipe" markdown>
 
@@ -72,19 +81,19 @@ img = qrcode.make(
 img.save("styled.png")
 ```
 
-![Full QR code with rounded modules, leaf frames and squircle centres](../assets/images/styled.png)
+![Full QR code with rounded modules, leaf frames and squircle centers](../assets/images/styled.png)
 
 </div>
 
-Set only `eye_center` to keep the frame square. For a square centre inside a rounded frame, use `eye="rounded", eye_center="square"`.
+Set only `eye_center` to keep the frame square. For a square center inside a rounded frame, use `eye="rounded", eye_center="square"`.
 
-### Centre-only shapes
+### Center-only shapes
 
-Use `eye_center="cushion"`, `eye_center="extra-rounded"` or [`eye_center="circle"`](gallery.md#circular-centre) to soften the centre. Keep the default square frame or set `eye="rounded"` to soften its corners. These shapes are limited to the centre because heavily rounded frames can be harder to scan at an angle.
+Use `eye_center="cushion"` (a softly pillowed square), `eye_center="extra-rounded"` (heavily rounded corners), or [`eye_center="circle"`](gallery.md#circular-center) to soften the center. Keep the default square frame or set `eye="rounded"` to soften its corners. These shapes are limited to the center because heavily rounded frames can be harder to scan at an angle.
 
 ## Color masks
 
-Use `fill_color` and `back_color` for [plain colors](../index.md#custom-colors). For gradients, replace both with `color_mask`. The gradient spans the whole QR code, including its eyes.
+Use `fill_color` and `back_color` for [plain colors](../index.md#custom-colors). For gradients, replace both with `color_mask` — combining a `color_mask` with `fill_color` or `back_color` raises `ValueError`. The gradient spans the whole QR code, including its eyes.
 
 ```python
 import qrcode

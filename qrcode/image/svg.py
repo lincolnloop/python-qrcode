@@ -184,7 +184,7 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
             msg = f"{type(self).__name__} got unexpected arguments: width"
             raise TypeError(msg)
         super().__init__(*args, **kwargs)
-        # Save the unit size, for example the default box_size of 10 is '1mm'.
+        # Save the unit size, for example the default box_size of 10 is '10'.
         self.unit_size = self.units(self.box_size)
 
     def _accepts_option(self, name, value):

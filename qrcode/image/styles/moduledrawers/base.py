@@ -11,14 +11,13 @@ class QRModuleDrawer(abc.ABC):
 
     For this, technically all that is necessary is a ``drawrect(self, box,
     is_active)`` function which takes in the box in which it is to draw,
-    whether or not the box is "active" (a module exists there). If
-    ``needs_neighbors`` is set to True, then the method should also accept a
-    ``neighbors`` kwarg (the neighboring pixels).
+    and whether or not the box is "active" (a module exists there). If
+    ``needs_neighbors`` is set to True, ``is_active`` is passed an
+    ``ActiveWithNeighbors`` named tuple (``NW, N, NE, W, me, E, SW, S, SE``)
+    instead of a bool.
 
-    It is frequently necessary to also implement an "initialize" function to
+    It is frequently necessary to also implement an ``initialize`` method to
     set up values that only the containing Image class knows about.
-
-    For examples of what these look like, see doc/module_drawers.png
     """
 
     needs_neighbors = False

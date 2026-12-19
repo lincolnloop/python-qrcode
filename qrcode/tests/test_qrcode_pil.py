@@ -467,6 +467,13 @@ def test_save_refuses_svg_suffix(tmp_path, body):
     assert not (tmp_path / "code.svg").exists()
 
 
+def test_save_refuses_txt_suffix(tmp_path):
+    img = qrcode.make("test", image_factory="pil")
+    with pytest.raises(ValueError, match=r'Cannot save as TEXT.*image_factory="text"'):
+        img.save(tmp_path / "code.txt")
+    assert not (tmp_path / "code.txt").exists()
+
+
 @pytest.mark.parametrize("body", ["square", "rounded"])
 def test_save_kind_is_deprecated(tmp_path, body):
     img = qrcode.make("test", image_factory="pil", body=body)
