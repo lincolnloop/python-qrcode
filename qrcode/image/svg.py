@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING, Literal, overload
 import qrcode.image.base
 from qrcode.compat.etree import ET
 from qrcode.image.base import _external_stacklevel, _format_or_kind
-from qrcode.image.styles.colormasks import _Gradient, _mask_colors
+from qrcode.image.styles.colormasks import ImageColorMask, _Gradient, _mask_colors
+from qrcode.image.styles.embedded import logo_box, logo_warnings, validate_ratio
 from qrcode.image.styles.moduledrawers import svg as svg_drawers
 
 if TYPE_CHECKING:
@@ -161,7 +162,18 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
     drawer_aliases: qrcode.image.base.DrawerAliases = svg_drawers.body_aliases(
         svg_drawers.SvgSquareDrawer, svg_drawers.SvgCircleDrawer
     )
-    accepted_options = frozenset({"attrib", "fill_color", "back_color", "color_mask"})
+    accepted_options = frozenset(
+        {
+            "attrib",
+            "fill_color",
+            "back_color",
+            "color_mask",
+            "embedded_image",
+            "embedded_image_path",
+            "embedded_image_ratio",
+        }
+    )
+    _logo = None
 
     def __init__(self, *args, **kwargs):
         ET.register_namespace("svg", self._SVG_namespace)
@@ -239,11 +251,28 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         )
         return ET.tostring(self._img, **kwargs)
 
-    def new_image(self, *, fill_color=None, back_color=None, color_mask=None, **kwargs):
-        gradient = None
+    def new_image(
+        self,
+        *,
+        fill_color=None,
+        back_color=None,
+        color_mask=None,
+        embedded_image=None,
+        embedded_image_path=None,
+        embedded_image_ratio=0.25,
+        **kwargs,
+    ):
+        validate_ratio(embedded_image_ratio)
+        if embedded_image is not None or embedded_image_path is not None:
+            from qrcode.image._svg_images import image_uri  # noqa: PLC0415
+
+            self._logo = image_uri(embedded_image, embedded_image_path)
+            self.embedded_image_ratio = embedded_image_ratio
+            self.needs_processing = True
+        paint = None
         if color_mask is not None:
-            fill_color, back_color, gradient = _mask_colors(
-                color_mask, fill_color, back_color
+            fill_color, back_color, paint = _mask_colors(
+                color_mask, fill_color, back_color, allow_image=True
             )
         if fill_color is not None:
             color, opacity = _format_svg_color(fill_color)
@@ -257,17 +286,35 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         self._back_color, self._back_opacity = _format_svg_color(bg_input)
         self._back_color_set = True
         svg = self._svg(**kwargs)
-        if gradient:
+        if paint is not None:
             # A merged outline is scaled from modules to pixels by the path.
             size = (
                 self.pixel_size // self.box_size
                 if self._merge_modules
                 else self.pixel_size
             )
-            self._fill_color = _gradient_fill(svg, gradient, size)
+            if isinstance(paint, ImageColorMask):
+                from qrcode.image._svg_images import image_fill  # noqa: PLC0415
+
+                self._fill_color = image_fill(svg, paint, size)
+            else:
+                self._fill_color = _gradient_fill(svg, paint, size)
             if self._apply_fill_to_root:
                 svg.set("fill", self._fill_color)
         return svg
+
+    def warnings_for(self, qr):
+        if self._logo is not None:
+            yield from logo_warnings(qr)
+
+    def process(self):
+        if self._logo is not None:
+            from qrcode.image._svg_images import add_image  # noqa: PLC0415
+
+            offset, size = logo_box(
+                self.pixel_size, self.box_size, self.embedded_image_ratio
+            )
+            add_image(self._img, self._logo, size, offset)
 
     def _svg(self, tag="svg", version="1.1", **kwargs):
         dimension = self.units(self.pixel_size, text=False)
@@ -466,6 +513,7 @@ class SvgPathImage(SvgImage):
         self.path = ET.Element(ET.QName("path"), attrib)
         self._subpaths = []
         self._img.append(self.path)
+        super().process()
 
 
 class SvgFillImage(SvgImage):

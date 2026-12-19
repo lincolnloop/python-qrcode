@@ -1,6 +1,6 @@
 # Styling & Logos
 
-PNG, Pillow and [SVG](output-formats.md#svg) share the same `body`, `eye` and `eye_center` shapes. PNG and SVG include [gradients](#color-masks) with the standard install. Add [Pillow](#pillow-features) for image fills and logos.
+PNG, Pillow and [SVG](output-formats.md#svg) share the same `body`, `eye` and `eye_center` shapes. PNG and SVG include [gradients](#color-masks) with the standard install. Use SVG for [image fills](#image-masks) and [logos](#embedded-logos) without extra packages, or install [Pillow](#pillow-features) for those features in PNG.
 
 !!! warning "Test your design"
     Keep the contrast high and scan the finished code at its intended size and angle. Square eyes are the safest choice, especially when the code may be rotated. Use `error_correction="H"` for logos.
@@ -131,9 +131,48 @@ Masks in `qrcode.image.styles.colormasks` accept RGB or RGBA tuples. An RGBA bac
 !!! note "Spelling"
     Gradient classes keep the original `Gradiant` spelling for compatibility.
 
+## Image masks
+
+An image mask fills the dark modules and eyes with one picture stretched across the code. Choose a dark image so even the lightest parts contrast with the background. See the [SVG example](gallery.md#svg-image-mask-and-logo) or the [Pillow recipe](gallery.md#image-mask).
+
+Pass `ImageColorMask(color_mask_path="waves.svg")` as `color_mask`. The background defaults to white. For an image in memory, use `color_mask_image` instead.
+
+SVG output accepts PNG, JPEG and self-contained SVG files for both masks and logos. The writer embeds the original file in a data URI. Use artwork with all its resources included, since the writer doesn't fetch linked files. For `color_mask_image` and `embedded_image`, pass encoded bytes, a binary stream or a Pillow image.
+
+## Embedded logos
+
+Save the [sample logo](../assets/images/logo.png) as `logo.png` or use your own. The logo keeps its proportions. Its longest side spans about a quarter of the QR code by default, with the logo box aligned to module boundaries.
+
+<div class="qr-recipe" markdown>
+
+```python
+import qrcode
+
+img = qrcode.make(
+    "https://github.com/lincolnloop/python-qrcode",
+    image_factory="svg-path-fill",
+    error_correction="H",
+    body="rounded",
+    fill_color="#1d3557",
+    embedded_image_path="logo.png",
+)
+img.save("styled-logo.svg")
+```
+
+![Center logo QR code](../assets/images/styled-logo.svg)
+
+</div>
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `embedded_image_path` | `None` | Path to an image file to center on the QR code |
+| `embedded_image` | `None` | Pillow image, or encoded bytes or a binary stream for SVG output. Takes precedence over the path. |
+| `embedded_image_ratio` | `0.25` | Longest side of the logo as a fraction (`0`–`1`) of QR width |
+| `embedded_image_resample` | `Image.Resampling.LANCZOS` | Pillow only. SVG scales the original artwork in the viewer. |
+
 ## Pillow features
 
-Install Pillow to fill modules with an image or embed a logo.
+Install Pillow for raster output with image masks or logos. Select `image_factory="pil"` or let the default factory pick Pillow.
 
 === "pip"
 
@@ -146,37 +185,3 @@ Install Pillow to fill modules with an image or embed a logo.
     ```bash
     uv add "qrcode[pil]"
     ```
-
-### Image masks
-
-For an [image fill](gallery.md#image-mask), pass `ImageColorMask` as `color_mask`. Supply `color_mask_path` or a Pillow image as `color_mask_image`. The background defaults to white.
-
-### Embedded logos
-
-Save the [sample logo](../assets/images/logo.png) as `logo.png` or use your own. The logo keeps its proportions and spans a quarter of the QR code by default.
-
-<div class="qr-recipe" markdown>
-
-```python
-import qrcode
-
-img = qrcode.make(
-    "https://github.com/lincolnloop/python-qrcode",
-    error_correction="H",
-    body="rounded",
-    fill_color="#1d3557",
-    embedded_image_path="logo.png",
-)
-img.save("styled-logo.png")
-```
-
-![Center logo QR code](../assets/images/styled-logo.png)
-
-</div>
-
-| Option | Default | Description |
-| --- | --- | --- |
-| `embedded_image_path` | `None` | Path to an image file to center on the QR code |
-| `embedded_image` | `None` | Pillow `Image` instance (takes precedence over path) |
-| `embedded_image_ratio` | `0.25` | Longest side of the logo as a fraction (`0`–`1`) of QR width |
-| `embedded_image_resample` | `Image.Resampling.LANCZOS` | Pillow resampling filter used when resizing the logo |

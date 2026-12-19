@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 from PIL import Image, ImageColor, ImageDraw
 
 import qrcode.image.base
-from qrcode.constants import ERROR_CORRECT_H
 from qrcode.image.base import (
     _SUFFIX_KINDS,
     _external_stacklevel,
@@ -15,6 +14,7 @@ from qrcode.image.base import (
     path_suffix,
 )
 from qrcode.image.styles.colormasks import QRColorMask, SolidFillColorMask
+from qrcode.image.styles.embedded import logo_box, logo_warnings, validate_ratio
 from qrcode.image.styles.moduledrawers.pil import (
     CircleModuleDrawer,
     GappedCircleModuleDrawer,
@@ -104,14 +104,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         embedded_image_path = kwargs.get("embedded_image_path")
         self.embedded_image = kwargs.get("embedded_image")
         self.embedded_image_ratio = kwargs.get("embedded_image_ratio", 0.25)
-        # A larger logo than the code would take the memory of a larger image.
-        # Written this way round to turn down a NaN too.
-        if not 0 < self.embedded_image_ratio <= 1:
-            msg = (
-                f"Invalid embedded_image_ratio (was {self.embedded_image_ratio!r}, "
-                "expected more than 0 and at most 1)"
-            )
-            raise ValueError(msg)
+        validate_ratio(self.embedded_image_ratio)
         self.embedded_image_resample = kwargs.get(
             "embedded_image_resample", Image.Resampling.LANCZOS
         )
@@ -164,11 +157,8 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         return SolidFillColorMask(front_color=front, back_color=back)
 
     def warnings_for(self, qr: QRCode) -> Iterator[str]:
-        if self.embedded_image and qr.error_correction != ERROR_CORRECT_H:
-            yield (
-                "Low error correction level with an embedded image might lead "
-                "to unreadable QR codes. Use ERROR_CORRECT_H for better results."
-            )
+        if self.embedded_image:
+            yield from logo_warnings(qr)
 
     def new_image(self, **kwargs):
         if (
@@ -275,12 +265,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
             return
         total_width, _ = self._img.size
         total_width = int(total_width)
-        logo_width_ish = int(total_width * self.embedded_image_ratio)
-        logo_offset = (
-            int((int(total_width / 2) - int(logo_width_ish / 2)) / self.box_size)
-            * self.box_size
-        )  # round the offset to the nearest module
-        logo_width = total_width - logo_offset * 2
+        _, logo_width = logo_box(total_width, self.box_size, self.embedded_image_ratio)
         region = self.embedded_image
         width = height = logo_width
         if region.width > region.height:

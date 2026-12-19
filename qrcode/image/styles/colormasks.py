@@ -227,18 +227,23 @@ class ImageColorMask(QRColorMask):
         self, back_color=(255, 255, 255), color_mask_path=None, color_mask_image=None
     ):
         self.back_color = back_color
-        if color_mask_image:
-            self.color_img = color_mask_image
-        else:
-            from PIL import Image  # noqa: PLC0415
-
-            self.color_img = Image.open(color_mask_path)
-
+        if color_mask_image is None and color_mask_path is None:
+            raise ValueError("Provide color_mask_image or color_mask_path")
+        self.color_mask_image = color_mask_image
+        self.color_mask_path = color_mask_path
         self.has_transparency = len(self.back_color) == 4
 
     def initialize(self, styledPilImage, image):
+        # Only Pillow needs decoded pixels. SVG embeds the original bytes.
+        from PIL import Image  # noqa: PLC0415
+
         self.paint_color = styledPilImage.paint_color
-        self.color_img = self.color_img.convert(image.mode).resize(image.size)
+        if self.color_mask_image is not None:
+            source = self.color_mask_image.convert(image.mode)
+        else:
+            with Image.open(self.color_mask_path) as original:
+                source = original.convert(image.mode)
+        self.color_img = source.resize(image.size)
 
     def get_fg_pixel(self, image, x, y):
         return self.color_img.getpixel((x, y))
@@ -250,7 +255,7 @@ class _Gradient(NamedTuple):
     end: tuple
 
 
-def _mask_colors(mask, fill_color, back_color):
+def _mask_colors(mask, fill_color, back_color, *, allow_image=False):
     """Resolve the built-in masks supported by the standard-library writers."""
     if fill_color is not None or back_color is not None:
         raise ValueError(
@@ -266,6 +271,8 @@ def _mask_colors(mask, fill_color, back_color):
             raise ValueError(f"Invalid color {color!r}")
         return (*color, 255) if len(color) == 3 else tuple(color)
 
+    if allow_image and type(mask) is ImageColorMask:
+        return None, rgba(mask.back_color), mask
     if type(mask) is SolidFillColorMask:
         return rgba(mask.front_color), rgba(mask.back_color), None
     if type(mask) is HorizontalGradiantColorMask:
@@ -277,6 +284,6 @@ def _mask_colors(mask, fill_color, back_color):
         start, end = mask.center_color, mask.edge_color
     else:
         raise TypeError(
-            "Unsupported color_mask for PNG or SVG. Use a built-in gradient or solid fill, or use the Pillow factory for image and custom masks."
+            "Unsupported color_mask. Image masks require SVG or Pillow. Custom masks require Pillow."
         )
     return None, rgba(mask.back_color), _Gradient(kind, rgba(start), rgba(end))

@@ -6,6 +6,7 @@ uv run --isolated --no-project --python 3.13 --with zxing-cpp==3.2.2 --with pill
 Add --body to compare all body styles with square eyes.
 Use --antialias to compare PNG smoothing on and off for bodies, eyes and both.
 Use --gradients to test gallery colors across PNG, Pillow and all SVG factories.
+Use --svg-images to check logos and image masks using the gallery assets.
 Each capture is a synthetic grayscale image. Success requires an exact payload
 match. Rates describe these transforms, not camera performance.
 """
@@ -17,6 +18,7 @@ import shutil
 import subprocess
 from collections import Counter
 from hashlib import sha256
+from pathlib import Path
 
 import zxingcpp
 from PIL import Image, ImageFilter
@@ -61,6 +63,9 @@ def main():
     group.add_argument(
         "--gradients", action="store_true", help="compare gradient masks"
     )
+    group.add_argument(
+        "--svg-images", action="store_true", help="check SVG logos and image masks"
+    )
     args = parser.parse_args()
     styles = {name: {"body": name} for name in BODY_SHAPES} if args.body else STYLES
     factories = ["png", "pil", "svg-path-fill"]
@@ -95,6 +100,26 @@ def main():
                 ("square", colormasks.SquareGradiantColorMask),
             )
         }
+    if args.svg_images:
+        assets = Path(__file__).resolve().parents[1] / "docs/assets/images"
+        factories = ["svg", "svg-fill", "svg-path", "svg-path-fill", "svg-fragment"]
+        mask = colormasks.ImageColorMask(color_mask_path=assets / "waves.svg")
+        styles = {
+            "png-logo": {
+                "back_color": "white",
+                "embedded_image_path": assets / "logo.png",
+            },
+            "svg-logo": {
+                "back_color": "white",
+                "embedded_image_path": assets / "mark.svg",
+            },
+            "mask": {"color_mask": mask},
+            "both": {
+                "body": "rounded",
+                "color_mask": mask,
+                "embedded_image_path": assets / "logo.png",
+            },
+        }
     rsvg = shutil.which("rsvg-convert")
     if not args.antialias and not rsvg:
         raise SystemExit("Install rsvg-convert to rasterize SVGs")
@@ -102,7 +127,9 @@ def main():
         counts = Counter()
         for i in range(12):
             data = "https://example.com/p/" + sha256(str(i).encode()).hexdigest()[:11]
-            qr = qrcode.QRCode(box_size=10, border=4)
+            qr = qrcode.QRCode(
+                box_size=10, border=4, error_correction="H" if args.svg_images else "M"
+            )
             qr.add_data(data)
             qr.make()
             for name, options in styles.items():

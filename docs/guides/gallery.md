@@ -2,7 +2,7 @@
 
 Pick a design and copy its Python recipe. Each example encodes the same URL.
 
-PNG and SVG shapes and gradients work without extra packages. Install [Pillow](styling.md#pillow-features) for image masks and logos. For the image mask and center logo, save the [sample logo](../assets/images/logo.png) as `logo.png` or use your own image.
+Shapes and gradients work without extra packages. For image masks and logos, use [SVG](#svg-image-mask-and-logo) or install [Pillow](styling.md#pillow-features) for PNG. Save the [sample logo](../assets/images/logo.png) as `logo.png` or use your own image.
 
 ## Basics
 
@@ -426,6 +426,31 @@ img.save("vertical-gradient.png")
 ```
 
 ![Vertical gradient QR code](../assets/images/vertical-gradient.png)
+
+</div>
+
+### SVG image mask and logo
+
+Save [the wave pattern](../assets/images/waves.svg) as `waves.svg` and the [sample logo](../assets/images/logo.png) as `logo.png`. The finished SVG embeds both images.
+
+<div class="qr-recipe" markdown>
+
+```python
+import qrcode
+from qrcode.image.styles.colormasks import ImageColorMask
+
+img = qrcode.make(
+    "https://github.com/lincolnloop/python-qrcode",
+    image_factory="svg-path",
+    error_correction="H",
+    body="rounded",
+    color_mask=ImageColorMask(color_mask_path="waves.svg"),
+    embedded_image_path="logo.png",
+)
+img.save("masked-logo.svg")
+```
+
+![Blue and teal waves across a QR code with a centre logo](../assets/images/masked-logo.svg)
 
 </div>
 

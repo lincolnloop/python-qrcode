@@ -83,7 +83,7 @@ img = qrcode.make("Some data", box_size=500, image_factory=LargePngImage)
 
 ## SVG
 
-Use `"svg-path"` for compact SVG output. All SVG factories support the same [body shapes and eyes](styling.md#module-shapes) and [gradients](styling.md#color-masks) as PNG and Pillow. SVG gradients stay vector-based when resized.
+Use `"svg-path"` for compact SVG output. All SVG factories support the same [body shapes and eyes](styling.md#module-shapes) and [gradients](styling.md#color-masks) as PNG and Pillow. SVG gradients stay vector-based when resized. All SVG factories can [embed logos and image masks](styling.md#image-masks) without Pillow.
 
 ```python
 import qrcode

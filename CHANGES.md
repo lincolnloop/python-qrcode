@@ -155,8 +155,9 @@
 **Added:**
 
 - PNG and all SVG factories accept `color_mask` for solid fills and horizontal,
-  vertical, radial and square gradients without Pillow. Image masks and
-  custom color masks still require Pillow.
+  vertical, radial and square gradients without Pillow.
+- All SVG factories embed PNG, JPEG and SVG artwork as a centred logo or
+  `ImageColorMask` without Pillow. Use a self-contained file for SVG artwork.
 
 - The built-in PNG writer smooths body shapes and eyes by default without
   Pillow. Antialiased PNGs use 4 bits per pixel. Plain squares stay 1-bit.
@@ -186,10 +187,8 @@
   `self.border`.
 - `qrcode/py.typed` PEP 561 marker and public type annotations.
 - `warnings_for(qr)` on an image factory, for warnings which `make_image()`
-  gives about the image, such as that it may be hard to read. `StyledPilImage`
-  gives the one about an embedded image with a low error correction level this
-  way, so other factories which take an `embedded_image` argument no longer get
-  it.
+  gives about the image, such as that it may be hard to read. Pillow and SVG
+  factories warn when embedding a logo below error correction level H.
 - `UserWarning` when accessing `.height` on `PilImage` or `StyledPilImage`
   (since `.height` returns pixels while `.width` returns QR modules).
 - The built-in PNG and SVG factories now support `show()` and inline notebook
