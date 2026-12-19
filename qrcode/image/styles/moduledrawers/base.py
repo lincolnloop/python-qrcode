@@ -22,6 +22,7 @@ class QRModuleDrawer(abc.ABC):
     """
 
     needs_neighbors = False
+    supports_eyes = True
 
     def __init__(self, **kwargs):  # noqa: B027
         pass

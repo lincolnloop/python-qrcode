@@ -70,3 +70,18 @@ def test_data_uri_of_an_unknown_format():
     img = qrcode.make(UNICODE_TEXT)
     with pytest.raises(ValueError, match="data URI"):
         img.to_data_uri(format="TIFF")
+
+
+@pytest.mark.parametrize("factory", ["png", "svg", "svg-path"])
+def test_kind_argument_is_deprecated(tmp_path, factory):
+    img = qrcode.make("test", image_factory=factory)
+    kind = img.kind
+    with pytest.deprecated_call(match="use format instead"):
+        assert img.to_bytes(kind=kind) == img.to_bytes()
+    with pytest.deprecated_call():
+        assert img.to_data_uri(kind=kind) == img.to_data_uri()
+    with pytest.deprecated_call():
+        img.save(tmp_path / "code", kind=kind.lower())
+    assert (tmp_path / "code").read_bytes() == img.to_bytes()
+    with pytest.deprecated_call(), pytest.raises(ValueError, match="Conflicting"):
+        img.to_bytes(kind=kind, format="JPEG")

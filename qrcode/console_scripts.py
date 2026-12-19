@@ -16,11 +16,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
 import qrcode
+from qrcode.image.styles.body import BODY_SHAPES
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from qrcode.image.base import BaseImage, DrawerAliases
+    from qrcode.image.base import BaseImage
 
 # The next block is added to get the terminal to display properly on MS platforms
 if sys.platform.startswith(("win", "cygwin")):  # pragma: no cover
@@ -174,9 +175,7 @@ def main(args=None):
     if opts.back_color is not None:
         kwargs["back_color"] = opts.back_color
     if opts.factory_drawer:
-        aliases: DrawerAliases | None = getattr(
-            qr.image_factory, "drawer_aliases", None
-        )
+        aliases = _body_names(qr.image_factory)
         if not aliases:
             raise_error("The selected factory has no drawer aliases.")
         if opts.factory_drawer not in aliases:
@@ -184,15 +183,18 @@ def main(args=None):
                 f"{opts.factory_drawer} factory drawer not found."
                 f" Expected {commas(sorted(aliases))}"
             )
-        drawer_cls, drawer_kwargs = aliases[opts.factory_drawer]
-        kwargs["module_drawer"] = drawer_cls(**drawer_kwargs)
+        kwargs["body"] = opts.factory_drawer
     try:
         img = qr.make_image(**kwargs)
     except (TypeError, ValueError) as e:
         raise_error(str(e))
 
     if opts.output:
-        data = img.to_bytes()
+        try:
+            format = img._format_for_path(opts.output)
+            data = img.to_bytes(format=format) if format else img.to_bytes()
+        except (OSError, ValueError) as e:
+            raise_error(str(e))
         Path(opts.output).write_bytes(data)
     else:
         sys.stdout.flush()
@@ -219,6 +221,12 @@ def get_factory(module: str) -> type[BaseImage]:
     return getattr(imp, name)
 
 
+def _body_names(factory):
+    if factory is None or issubclass(factory, qrcode.image.PngImage):
+        return BODY_SHAPES.keys()
+    return getattr(factory, "drawer_aliases", {}).keys()
+
+
 def get_drawer_help() -> str:
     help: dict[str, set] = {}
 
@@ -227,7 +235,7 @@ def get_drawer_help() -> str:
             image = get_factory(module)
         except ImportError:  # pragma: no cover
             continue
-        aliases: DrawerAliases | None = getattr(image, "drawer_aliases", None)
+        aliases = _body_names(image)
         if not aliases:
             continue
         factories = help.setdefault(commas(sorted(aliases)), set())

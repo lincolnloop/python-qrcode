@@ -1,33 +1,43 @@
-# Upgrading to 9.0
+# Migration Guide
 
-Summary of breaking changes and deprecations introduced in `qrcode` 9.0. For the full release history, see [CHANGES.md on GitHub](https://github.com/lincolnloop/python-qrcode/blob/main/CHANGES.md).
+## Upgrading to 9.0
 
-## Environment requirements
+Use Python 3.11+ and Pillow 13.0.0+ for `qrcode[pil]` or `qrcode[all]`. Wheels no longer include tests. Source distributions still do.
 
-- **Python 3.11+** is now required (Python 3.10 dropped).
-- **`qrcode[pil]` / `qrcode[all]`** now require **Pillow >= 13.0.0**.
-- **Tests** are no longer installed in wheels (they remain in source distributions).
+| Before | After |
+| --- | --- |
+| `module_drawer=drawer` | `body=drawer` |
+| `eye_drawer=drawer` | `eye=drawer` |
+| `qrcode.make(None)` | `qrcode.make("None")` to encode the literal text |
+| `error_correction="0"` | `error_correction="M"` |
+| `embeded_image_path="logo.png"` | `embedded_image_path="logo.png"` |
+| `qr --factory=pymaging` | `qr --factory=png` |
+| `except KeyError` for unknown drawers | `except ValueError` |
 
----
+The old styling keywords still work with a deprecation warning. Use `eye` for the entire marker and `eye_center` only for a different centre. [See the eye gallery](guides/gallery.md#custom-eyes).
+
+Circular frames and dotted eyes are unsupported, including through `eye_drawer` or a circle drawer instance. Remove the eye option for a square frame, or use [`eye_center="circle"`](guides/gallery.md#circular-centre) for a round centre. `body="circle"` still draws dots in the data area.
+
+All [body shapes](guides/styling.md#module-shapes) work on PNG, styled Pillow and SVG. Pillow now centres gapped circles and uses the same default diameter as SVG (80% of a module, previously 90%). For the previous diameter, pass `GappedCircleModuleDrawer(size_ratio=0.9)`.
 
 ## Breaking changes
 
-### Pure Python PNG replaces `pypng`
+### Built-in PNG writer replaces `pypng`
 
-`PurePngImage` (still importable as `PyPNGImage`) now writes PNGs using only the standard library (`zlib` and `struct`).
+`PngImage` (still importable as `PyPNGImage`) now writes PNGs using only the standard library (`zlib` and `struct`).
 
 - The `png` extra is kept for compatibility but installs nothing.
-- `PurePngImage` now respects `fill_color` and `back_color` (previously ignored), and adds a `compress_level` option (`0`–`9`, default `6`).
+- `PngImage` now respects `fill_color` and `back_color` (previously ignored), and adds a `compress_level` option (`0`–`9`, default `6`).
 - `img.get_image()` returns `None` instead of a `png.Writer`.
-- Removed the `pymaging` CLI factory alias and `PymagingImage` class — use `png` / `PurePngImage`.
+- Removed the `pymaging` CLI factory alias and `PymagingImage` class — use `png` / `PngImage`.
 
 ### `qrcode.make()` requires `data` and forwards image options
 
-`qrcode.make()` now requires `data` (and rejects `None` instead of encoding `"None"`), accepts `QRCode` parameters explicitly (plus `optimize=True`), and forwards remaining keyword arguments (such as `fill_color`, `back_color`, `width`, `module_drawer`, or `embedded_image_path`) directly to `make_image()`.
+Pass a value other than `None` as `data`. You can now pass `QRCode` parameters, `optimize` (default `True`) and image options directly to `qrcode.make()`.
 
-### Strict `error_correction` validation and string levels
+### Error correction
 
-`error_correction` now accepts case-insensitive `"L"`, `"M"`, `"Q"`, `"H"` alongside the `ERROR_CORRECT_*` integer constants, and rejects booleans, floats, and numeric strings (such as `"0"`–`"3"`) that were previously coerced via `int()`.
+Use `"L"`, `"M"`, `"Q"` or `"H"` (case-insensitive) or an `ERROR_CORRECT_*` integer constant. Booleans, floats and numeric strings now raise an error.
 
 ### `StyledPilImage` and SVG factories now apply `fill_color` and `back_color`
 
@@ -35,7 +45,7 @@ Code that previously passed `fill_color` or `back_color` to `StyledPilImage` or 
 
 ### Unknown factory strings and drawer aliases raise `ValueError`
 
-Passing a built-in factory name (like `"svg-path"`, `"png"`, `"styled-pil"`) to `image_factory=` is now supported; an unrecognized string raises `ValueError` (non-class, non-string values still raise `TypeError`). Unknown `module_drawer` / `eye_drawer` aliases now raise `ValueError` instead of `KeyError`.
+Passing a built-in factory name (like `"svg-path"`, `"png"`, `"styled-pil"`) to `image_factory=` is now supported; an unrecognized string raises `ValueError` (non-class, non-string values still raise `TypeError`). Unknown `body` / `eye` aliases now raise `ValueError` instead of `KeyError`.
 
 ### SVG sizing and coordinates
 
@@ -58,7 +68,7 @@ img.get_image().set("height", size)
 
 `make_image()` now raises `TypeError` for unrecognized keyword arguments on built-in factories (previously ignored or failing later on `save()`).
 
-- Check for typos, or for passing `embedded_image` / `module_drawer` without `image_factory=StyledPilImage`.
+- Check for typos and confirm that the [selected factory](reference/api.md#built-in-factories) supports each option.
 - SVG factories still forward unknown string kwargs without underscores to root `<svg>` attributes.
 - Custom subclasses are not checked unless they declare `accepted_options`.
 
@@ -68,7 +78,7 @@ img.get_image().set("height", size)
 | --- | --- |
 | `from qrcode.image.styles.moduledrawers import SquareModuleDrawer` | `from qrcode.image.styles.moduledrawers.pil import SquareModuleDrawer` |
 | `embeded_image`, `embeded_image_path`, `embeded_image_ratio`, `embeded_image_resample` | `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `embedded_image_resample` |
-| `PymagingImage` / `qr --factory=pymaging` | `PurePngImage` / `qr --factory=png` |
+| `PymagingImage` / `qr --factory=pymaging` | `PngImage` / `qr --factory=png` |
 
 ### `BaseImage` is now an abstract base class
 
@@ -77,3 +87,5 @@ Custom factories must implement `new_image()` and `save()`; omitting either now 
 ### Optimal data segmentation (`optimize`)
 
 Data is now split optimally across numeric, alphanumeric, and byte segments for the target version, and `optimize` defaults to `True`. Many QR codes are smaller and some have different module patterns for the same version. Pass `optimize=0` (or `False`) or explicit `QRData` chunks to preserve single-chunk encoding.
+
+See the [full release history](https://github.com/lincolnloop/python-qrcode/blob/main/CHANGES.md).

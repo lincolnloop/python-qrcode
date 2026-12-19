@@ -372,7 +372,24 @@ def test_cli_drawer_help_is_sorted():
     from qrcode.console_scripts import get_drawer_help
 
     help_text = get_drawer_help()
-    assert (
-        "For svg, svg-fill, svg-path and svg-path-fill, use: circle, gapped-circle or gapped-square"
-        in help_text
+    assert help_text.startswith("For png, ")
+    assert "svg, svg-fill, svg-fragment, svg-path and svg-path-fill" in help_text
+    assert help_text.endswith(
+        "circle, gapped-circle, gapped-square, horizontal-bars, rounded, square or vertical-bars"
     )
+
+
+def test_output_format_from_suffix(tmp_path):
+    Image = pytest.importorskip("PIL.Image", reason="Requires PIL")
+    out = tmp_path / "code.jpg"
+    main(["testtext", f"--output={out}"])
+    with Image.open(out) as saved:
+        assert saved.format == "JPEG"
+
+
+def test_output_suffix_the_factory_cannot_write(tmp_path, capsys):
+    out = tmp_path / "code.pdf"
+    with pytest.raises(SystemExit):
+        main(["testtext", "--factory=png", f"--output={out}"])
+    assert "PngImage only writes PNG" in capsys.readouterr().err
+    assert not out.exists()

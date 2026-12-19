@@ -863,8 +863,8 @@ def test_make_warning_points_at_caller():
 @pytest.mark.parametrize(
     ("name", "expected_cls"),
     [
-        ("png", qrcode.image.PurePngImage),
-        ("PNG", qrcode.image.PurePngImage),
+        ("png", qrcode.image.PngImage),
+        ("PNG", qrcode.image.PngImage),
         ("svg", qrcode.image.SvgImage),
         ("svg-fill", qrcode.image.SvgFillImage),
         ("svg-fragment", qrcode.image.SvgFragmentImage),
@@ -887,7 +887,7 @@ def test_string_image_factory_on_make_image_and_attribute():
     )
 
     qr.image_factory = "png"
-    assert isinstance(qr.make_image(), qrcode.image.PurePngImage)
+    assert isinstance(qr.make_image(), qrcode.image.PngImage)
 
 
 def test_pil_factory_alias_without_pil_raises_helpful_error(monkeypatch):
@@ -898,8 +898,10 @@ def test_pil_factory_alias_without_pil_raises_helpful_error(monkeypatch):
     with pytest.raises(ImportError, match=r"qrcode\[pil\]"):
         qrcode.make("test", image_factory="pil")
 
+    assert isinstance(qrcode.make("test", body="rounded"), qrcode.image.PngImage)
+
     with pytest.raises(ImportError, match=r"qrcode\[pil\]"):
-        qrcode.make("test", module_drawer="rounded")
+        qrcode.make("test", body="rounded", embedded_image_path="logo.png")
 
     with pytest.raises(ImportError, match=r"qrcode\[pil\]"):
         _ = qrcode.image.PilImage

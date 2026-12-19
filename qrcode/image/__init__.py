@@ -4,7 +4,7 @@ import importlib
 from typing import TYPE_CHECKING
 
 from qrcode.image.base import BaseImage, BaseImageWithDrawer
-from qrcode.image.pure import PurePngImage, PyPNGImage
+from qrcode.image.pure import PngImage, PyPNGImage
 
 if TYPE_CHECKING:
     from qrcode.image.pil import PilImage as PilImage
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 FACTORIES: dict[str, str] = {
     "pil": "qrcode.image.pil.PilImage",
-    "png": "qrcode.image.pure.PurePngImage",
+    "png": "qrcode.image.pure.PngImage",
     "styled-pil": "qrcode.image.styledpil.StyledPilImage",
     "svg": "qrcode.image.svg.SvgImage",
     "svg-fill": "qrcode.image.svg.SvgFillImage",
@@ -42,7 +42,7 @@ __all__ = [
     "FACTORIES",
     "BaseImage",
     "BaseImageWithDrawer",
-    "PurePngImage",
+    "PngImage",
     "PyPNGImage",
     "SvgFillImage",
     "SvgFragmentImage",

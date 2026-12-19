@@ -1,24 +1,19 @@
-# CLI Reference (`qr`)
+# Command Line
 
-Installing `qrcode` provides the `qr` command-line tool.
+Installing `qrcode` adds the `qr` command. Pass data directly or pipe it into `qr`.
 
 ```bash
 qr [OPTIONS] [data]
 ```
 
-Data can be passed as a positional argument or piped via `stdin`.
-
-- **Interactive terminal (`stdout` is a TTY)**: renders Unicode block art directly to the terminal.
-- **Redirected / piped or `--output`**: writes an image (PNG by default).
-
----
+In a terminal, `qr` prints Unicode blocks. Redirect output or use `--output` to write an image. The output filename's suffix picks the format: `.svg` writes SVG, and with Pillow `.jpg`, `.webp`, `.gif` and so on write those formats. Anything else is PNG.
 
 ## Options
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `--factory=FACTORY` | `pil` or `png` *(or `svg-path` for `.svg` `--output`)* | Image factory shortcut (`pil`, `png`, `styled-pil`, `svg`, `svg-fill`, `svg-fragment`, `svg-path`, `svg-path-fill`) or full Python import path. |
-| `--factory-drawer=DRAWER` | *(factory default)* | Alternate drawer alias for factories that support them. For `svg`, `svg-fill`, `svg-path`, `svg-path-fill`: `circle`, `gapped-circle`, `gapped-square`. For `styled-pil`: `circle`, `gapped-circle`, `gapped-square`, `horizontal-bars`, `rounded`, `square`, `vertical-bars`. |
+| `--factory-drawer=DRAWER` | `square` | [Body shape](../guides/styling.md#module-shapes) for `png`, `styled-pil` or any SVG factory. |
 | `--error-correction=LEVEL` | `M` | Error correction level: `L` (7%), `M` (15%), `Q` (25%), `H` (30%). |
 | `--box-size=SIZE` | `10` | Module size in pixels (or SVG `viewBox` units). Ignored for terminal output. |
 | `--border=BOXES` | `4` | Border thickness in modules (spec minimum is `4`). |
@@ -26,12 +21,10 @@ Data can be passed as a positional argument or piped via `stdin`.
 | `--fill-color=COLOR` | *(factory default)* | Foreground color for the QR modules (e.g. `black`, `#1d3557`). Ignored for terminal output. |
 | `--back-color=COLOR` | *(factory default)* | Background color (e.g. `white`, `transparent`, `#f1faee`). Ignored for terminal output. |
 | `--optimize=OPTIMIZE` | *(on)* | Pass `0` to encode data as a single chunk rather than optimal numeric/alphanumeric/byte chunks. Any non-zero integer enables optimization. |
-| `--ascii` | `false` | Force Unicode ASCII output even when `stdout` is redirected or `--output` is set (ignored if `--factory` is explicitly specified). |
-| `--output=PATH` | `stdout` | Write output directly to a file instead of `stdout`. A `.svg` suffix selects `svg-path` automatically unless `--factory` or `--ascii` is given. |
+| `--ascii` | `false` | Force Unicode block output even when `stdout` is redirected or `--output` is set (ignored if `--factory` is explicitly specified). |
+| `--output=PATH` | `stdout` | Write output directly to a file instead of `stdout`. A `.svg` suffix selects `svg-path` automatically unless `--factory` or `--ascii` is given. Other suffixes pick the Pillow format; a suffix the factory can't write is an error. |
 | `--version` | — | Print installed `qrcode` version and exit. |
 | `-h`, `--help` | — | Show help message and exit. |
-
----
 
 ## Recipes
 
@@ -42,12 +35,12 @@ Data can be passed as a positional argument or piped via `stdin`.
     qr --output=hello.png "Hello world"
 
     # Custom colors and pixel size: (modules + 2 * border) * box_size
-    qr --box-size=20 --border=2 --fill-color="#1d3557" --back-color=transparent --output=large.png "Hello world"
+    qr --box-size=20 --border=4 --fill-color="#1d3557" --back-color=transparent --output=large.png "Hello world"
 
-    # Rounded modules with Pillow (requires qrcode[pil])
-    qr --factory=styled-pil --factory-drawer=rounded --output=rounded.png "Hello world"
+    # Rounded modules without Pillow
+    qr --factory=png --factory-drawer=rounded --output=rounded.png "Hello world"
 
-    # Force pure Python PNG even when Pillow is installed
+    # Use the built-in PNG writer even with Pillow installed
     qr --factory=png --output=pure.png "Hello world"
     ```
 

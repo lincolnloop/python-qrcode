@@ -14,7 +14,9 @@ import qrcode
 from qrcode.compat.etree import ET
 from qrcode.console_scripts import main
 from qrcode.image import svg
-from qrcode.image.styles.moduledrawers.svg import SvgPathSquareDrawer
+from qrcode.image.styles.moduledrawers.svg import (
+    SvgPathSquareDrawer,
+)
 
 SVG = "{http://www.w3.org/2000/svg}"
 URL = "https://github.com/lincolnloop/python-qrcode"
@@ -234,13 +236,12 @@ class CustomSquareDrawer(SvgPathSquareDrawer):
 @pytest.mark.parametrize(
     "drawers",
     [
-        {"module_drawer": "circle"},
-        {"module_drawer": "gapped-square"},
-        {"eye_drawer": "gapped-square"},
-        {"eye_drawer": "circle"},
-        {"module_drawer": CustomSquareDrawer()},
+        {"body": "circle"},
+        {"body": "gapped-square"},
+        {"eye": SvgPathSquareDrawer(size_ratio=Decimal("0.8"))},
+        {"body": CustomSquareDrawer()},
     ],
-    ids=["circle", "gapped", "gapped-eyes", "circle-eyes", "subclass"],
+    ids=["circle", "gapped", "gapped-eyes", "subclass"],
 )
 def test_other_drawers_still_draw_each_module(drawers):
     qr = qrcode.QRCode(version=1)
@@ -259,8 +260,8 @@ def test_a_square_for_each_module_is_the_same_picture():
     qr.add_data("drawers")
     img = qr.make_image(
         image_factory=svg.SvgPathImage,
-        module_drawer=CustomSquareDrawer(),
-        eye_drawer=CustomSquareDrawer(),
+        body=CustomSquareDrawer(),
+        eye=CustomSquareDrawer(),
     )
 
     assert path_matrix(img.to_string(), 29) == qr.get_matrix()

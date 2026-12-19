@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Literal, overload
 
 import qrcode.image.base
 from qrcode.compat.etree import ET
+from qrcode.image.base import _format_or_kind
 from qrcode.image.styles.moduledrawers import svg as svg_drawers
 
 if TYPE_CHECKING:
@@ -67,6 +68,9 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
     _back_opacity: str | None = None
     _back_color_set = False
     default_drawer_class: type[QRModuleDrawer] = svg_drawers.SvgSquareDrawer
+    drawer_aliases: qrcode.image.base.DrawerAliases = svg_drawers.body_aliases(
+        svg_drawers.SvgSquareDrawer, svg_drawers.SvgCircleDrawer
+    )
     accepted_options = frozenset({"attrib", "fill_color", "back_color"})
 
     def __init__(self, *args, **kwargs):
@@ -118,12 +122,11 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
 
         return str(units)
 
-    def save(self, stream, kind=None, *, format=None):
-        if format is not None:
-            if kind is not None and str(format).upper() != str(kind).upper():
-                raise ValueError(f"Conflicting kind ({kind!r}) and format ({format!r})")
-            kind = format
-        self.check_kind(kind=kind)
+    def save(self, stream, format=None, *, kind=None):
+        format = _format_or_kind(format, kind)
+        if format is None:
+            self.check_path_kind(stream)
+        self.check_kind(format)
         self._write(stream)
 
     def to_string(self, **kwargs):
@@ -183,6 +186,23 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
             svg.append(ET.Element("rect", rect_attrib))
         return svg
 
+    def draw_eye(self, x, y, contours):
+        def point(pair):
+            px, py = pair
+            return f"{x + px * self.box_size:.10g},{y + py * self.box_size:.10g}"
+
+        parts = []
+        for corners in contours:
+            for i, (start, a, b, end) in enumerate(corners):
+                parts.append(("L" if i else "M") + point(start))
+                if start != end:
+                    parts.append(f"C{point(a)} {point(b)} {point(end)}")
+            parts.append("Z")
+        self._add_shape_path("".join(parts))
+
+    def _add_shape_path(self, path):
+        ET.SubElement(self._img, "path", d=path)
+
     def _write(self, stream):
         ET.ElementTree(self._img).write(stream, xml_declaration=False)
 
@@ -193,12 +213,6 @@ class SvgImage(SvgFragmentImage):
 
     Creates a QR-code image as a standalone SVG document.
     """
-
-    drawer_aliases: qrcode.image.base.DrawerAliases = {
-        "circle": (svg_drawers.SvgCircleDrawer, {}),
-        "gapped-circle": (svg_drawers.SvgCircleDrawer, {"size_ratio": Decimal("0.8")}),
-        "gapped-square": (svg_drawers.SvgSquareDrawer, {"size_ratio": Decimal("0.8")}),
-    }
 
     def _write(self, stream):
         ET.ElementTree(self._img).write(stream, encoding="UTF-8", xml_declaration=True)
@@ -287,17 +301,9 @@ class SvgPathImage(SvgImage):
     needs_processing = True
     path: ET.Element | None = None
     default_drawer_class: type[QRModuleDrawer] = svg_drawers.SvgPathSquareDrawer
-    drawer_aliases = {
-        "circle": (svg_drawers.SvgPathCircleDrawer, {}),
-        "gapped-circle": (
-            svg_drawers.SvgPathCircleDrawer,
-            {"size_ratio": Decimal("0.8")},
-        ),
-        "gapped-square": (
-            svg_drawers.SvgPathSquareDrawer,
-            {"size_ratio": Decimal("0.8")},
-        ),
-    }
+    drawer_aliases = svg_drawers.body_aliases(
+        svg_drawers.SvgPathSquareDrawer, svg_drawers.SvgPathCircleDrawer
+    )
 
     def __init__(self, *args, **kwargs):
         self._subpaths: list[str] = []
@@ -311,6 +317,9 @@ class SvgPathImage(SvgImage):
     def drawrect_context(self, row, col, qr):
         if not self._merge_modules:
             super().drawrect_context(row, col, qr)
+
+    def _add_shape_path(self, path):
+        self._subpaths.append(path)
 
     def process(self):
         attrib = {"d": "".join(self._subpaths), **self.QR_PATH_STYLE}

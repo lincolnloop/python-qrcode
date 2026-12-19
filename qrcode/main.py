@@ -8,7 +8,7 @@ from typing import Any, Generic, NamedTuple, TypeVar, cast, overload
 from qrcode import constants, exceptions, util
 from qrcode.image import resolve_factory
 from qrcode.image.base import BaseImage, _external_stacklevel
-from qrcode.image.pure import PyPNGImage
+from qrcode.image.pure import PngImage
 
 ModulesType = list[list[bool | None]]
 # Cache modules generated just based on the QR Code version
@@ -134,6 +134,9 @@ _STYLED_PIL_OPTIONS = frozenset(
     {
         "module_drawer",
         "eye_drawer",
+        "body",
+        "eye",
+        "eye_center",
         "color_mask",
         "embedded_image",
         "embedded_image_path",
@@ -739,13 +742,19 @@ class QRCode(Generic[GenericImage]):
         elif self.image_factory is not None:
             image_factory = resolve_factory(self.image_factory)
         elif kwargs.keys() & _STYLED_PIL_OPTIONS:
-            image_factory = resolve_factory("styled-pil")
+            try:
+                image_factory = resolve_factory("styled-pil")
+            except ImportError:
+                # Named body and eye shapes also work without Pillow.
+                if not kwargs.keys() <= PngImage.accepted_options:
+                    raise
+                image_factory = PngImage
         else:
-            # Use PIL by default if available, otherwise use PyPNG.
+            # Use PIL by default if available, otherwise use the built-in PNG writer.
             try:
                 from qrcode.image.pil import PilImage  # noqa: PLC0415
             except ImportError:
-                image_factory = PyPNGImage
+                image_factory = PngImage
             else:
                 image_factory = PilImage
 

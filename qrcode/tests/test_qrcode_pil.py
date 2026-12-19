@@ -110,7 +110,7 @@ def test_render_styled_with_drawer(drawer):
     qr.add_data(UNICODE_TEXT)
     img = qr.make_image(
         image_factory=StyledPilImage,
-        module_drawer=drawer(),
+        body=drawer(),
     )
     img.save(io.BytesIO())
 
@@ -332,7 +332,7 @@ def test_pil_string_factory_aliases_and_exports():
 
 
 def test_auto_selects_styled_pil_for_styling_kwargs():
-    img = qrcode.make("test", module_drawer="rounded", eye_drawer="square")
+    img = qrcode.make("test", body="rounded", eye="square")
     assert isinstance(img, StyledPilImage)
     assert isinstance(img.module_drawer, moduledrawers.pil.RoundedModuleDrawer)
     assert isinstance(img.eye_drawer, moduledrawers.pil.SquareModuleDrawer)
@@ -341,25 +341,26 @@ def test_auto_selects_styled_pil_for_styling_kwargs():
     img2 = qrcode.make("test", error_correction="H", embedded_image=logo)
     assert isinstance(img2, StyledPilImage)
 
-    img3 = qrcode.make("test", eye_drawer="circle")
+    img3 = qrcode.make("test", eye_center="circle")
     assert isinstance(img3, StyledPilImage)
-    assert isinstance(img3.eye_drawer, moduledrawers.pil.CircleModuleDrawer)
+    assert img3.eye_drawer.frame == "square"
+    assert img3.eye_drawer.center == "circle"
 
     img4 = qrcode.make("test", color_mask=colormasks.SolidFillColorMask())
     assert isinstance(img4, StyledPilImage)
 
     # Explicit PilImage does not auto-switch.
-    with pytest.raises(TypeError, match="unexpected arguments: module_drawer"):
-        qrcode.make("test", image_factory="pil", module_drawer="rounded")
+    with pytest.raises(TypeError, match="unexpected arguments: body"):
+        qrcode.make("test", image_factory="pil", body="rounded")
 
     # Per-call factory overrides constructor factory, including styling kwargs.
     qr = qrcode.QRCode(image_factory="pil")
     qr.add_data("test")
-    overridden = qr.make_image(image_factory="styled-pil", module_drawer="rounded")
+    overridden = qr.make_image(image_factory="styled-pil", body="rounded")
     assert isinstance(overridden, StyledPilImage)
 
     # Repeated alias resolutions return independent drawer instances.
-    second = qr.make_image(image_factory="styled-pil", module_drawer="rounded")
+    second = qr.make_image(image_factory="styled-pil", body="rounded")
     assert overridden.module_drawer is not second.module_drawer
 
 
@@ -376,13 +377,13 @@ def test_auto_selects_styled_pil_for_styling_kwargs():
     ],
 )
 def test_styled_pil_drawer_aliases(alias, expected_cls):
-    img = qrcode.make("test", image_factory="styled-pil", module_drawer=alias)
+    img = qrcode.make("test", image_factory="styled-pil", body=alias)
     assert isinstance(img.module_drawer, expected_cls)
 
 
 def test_styled_pil_unknown_drawer_alias():
     with pytest.raises(ValueError, match="Unknown drawer 'nope'"):
-        qrcode.make("test", image_factory="styled-pil", module_drawer="nope")
+        qrcode.make("test", image_factory="styled-pil", body="nope")
 
 
 @pytest.mark.parametrize("factory", ["pil", "styled-pil"])
@@ -398,3 +399,53 @@ def test_pil_to_bytes_and_dimensions(factory):
         height = img.height
     assert height == img.pixel_size
     assert warned[0].filename == __file__
+
+
+@pytest.mark.parametrize("factory", ["pil", "styled-pil"])
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [("code.jpg", b"\xff\xd8\xff"), ("code.PDF", b"%PDF"), ("code.gif", b"GIF8")],
+)
+def test_save_format_from_suffix(tmp_path, factory, name, expected):
+    img = qrcode.make("test", image_factory=factory, fill_color="red")
+    out = tmp_path / name
+    img.save(out)
+    assert out.read_bytes().startswith(expected)
+
+
+@pytest.mark.parametrize("factory", ["pil", "styled-pil"])
+@pytest.mark.parametrize("name", ["code", "code.qr", "code.png"])
+def test_save_png_without_known_suffix(tmp_path, factory, name):
+    img = qrcode.make("test", image_factory=factory)
+    out = tmp_path / name
+    img.save(str(out))
+    assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+@pytest.mark.parametrize("factory", ["pil", "styled-pil"])
+def test_save_explicit_format_beats_suffix(tmp_path, factory):
+    img = qrcode.make("test", image_factory=factory)
+    out = tmp_path / "code.jpg"
+    img.save(out, format="PNG")
+    assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+@pytest.mark.parametrize("factory", ["pil", "styled-pil"])
+def test_save_refuses_svg_suffix(tmp_path, factory):
+    img = qrcode.make("test", image_factory=factory)
+    with pytest.raises(ValueError, match="SVG"):
+        img.save(tmp_path / "code.svg")
+    assert not (tmp_path / "code.svg").exists()
+
+
+@pytest.mark.parametrize("factory", ["pil", "styled-pil"])
+def test_save_kind_is_deprecated(tmp_path, factory):
+    img = qrcode.make("test", image_factory=factory)
+    out = tmp_path / "code.jpg"
+    with pytest.deprecated_call(match="use format instead"):
+        img.save(out, kind="PNG")
+    assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    with pytest.deprecated_call(), pytest.raises(ValueError, match="Conflicting"):
+        img.save(io.BytesIO(), kind="PNG", format="JPEG")
+    with pytest.deprecated_call():
+        img.save(io.BytesIO(), kind="png", format="PNG")

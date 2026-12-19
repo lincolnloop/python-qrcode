@@ -1,10 +1,25 @@
 # python-qrcode
 
-Pure Python QR code generator. Outputs **PNG**, **SVG**, **data URIs**, and **terminal art** with zero required dependencies — plus styled shapes, gradients, and embedded logos with Pillow.
+Generate QR codes in pure Python. No dependencies required.
+{ .qr-intro }
+
+<div class="qr-grid qr-showcase" markdown>
+
+[![](assets/images/basic-qr.png)Default](#quickstart)
+
+[![](assets/images/colored-qr.png)Colors](#custom-colors)
+
+[![](assets/images/rounded.png)Rounded](guides/styling.md#module-shapes)
+
+[![](assets/images/styled-gradient.png)Gradient](guides/styling.md#color-masks)
+
+[![](assets/images/styled-logo.png)Logo](guides/styling.md#embedded-logos)
+
+</div>
 
 ## Install
 
-A standard install handles PNG, SVG, and terminal output out of the box (Python 3.11+):
+Requires Python 3.11+.
 
 === "pip"
 
@@ -18,20 +33,6 @@ A standard install handles PNG, SVG, and terminal output out of the box (Python 
     uv add qrcode
     ```
 
-Add the `pil` extra for [Pillow](https://pillow.readthedocs.io/) support (extra image formats, module shapes, gradients, and embedded logos):
-
-=== "pip"
-
-    ```bash
-    pip install "qrcode[pil]"
-    ```
-
-=== "uv"
-
-    ```bash
-    uv add "qrcode[pil]"
-    ```
-
 ## Quickstart
 
 === "Python"
@@ -43,93 +44,39 @@ Add the `pil` extra for [Pillow](https://pillow.readthedocs.io/) support (extra 
     img.save("qrcode.png")
     ```
 
-=== "CLI"
+=== "Command line"
 
     ```bash
-    # Print to terminal
+    # Print to the terminal
     qr "https://github.com/lincolnloop/python-qrcode"
 
-    # Write a PNG file
+    # Save a PNG
     qr --output=qrcode.png "https://github.com/lincolnloop/python-qrcode"
     ```
 
-<div class="qr-row" markdown>
-<figure markdown>
-![Basic black and white QR code](assets/images/basic-qr.png)
-<figcaption>Default PNG output</figcaption>
-</figure>
-<figure markdown>
-![Colored QR code](assets/images/colored-qr.png)
-<figcaption>Custom <code>fill_color</code> &amp; <code>back_color</code></figcaption>
-</figure>
-</div>
+## Custom colors
 
-## More control
-
-`qrcode.make()` accepts `QRCode` parameters (`version`, `error_correction`, `box_size`, `border`, `image_factory`, `mask_pattern`, `optimize`) as well as factory options like `fill_color` and `back_color`:
+<div class="qr-recipe" markdown>
 
 ```python
 import qrcode
 
 img = qrcode.make(
     "https://github.com/lincolnloop/python-qrcode",
-    error_correction="M",
-    box_size=10,
-    border=4,
     fill_color="#1d3557",
     back_color="#f1faee",
 )
 img.save("colored.png")
 ```
 
-Use `QRCode` directly when you want to append multiple chunks, reuse settings, render terminal art, or inspect the raw matrix:
-
-```python
-import qrcode
-
-qr = qrcode.QRCode(
-    version=None,  # (1)!
-    error_correction="M",
-    box_size=10,
-    border=4,
-)
-qr.add_data("https://github.com/lincolnloop/python-qrcode")
-
-img = qr.make_image(fill_color="#1d3557", back_color="#f1faee")
-img.save("colored.png")
-```
-
-1. `version` is `1`–`40` (version 1 is a 21×21 matrix). Leave as `None` to pick the smallest version that fits your data automatically.
-
-!!! tip "Reusing a `QRCode` instance"
-    `add_data()` appends to existing data. Call `qr.clear()` first to generate a fresh code with the same settings.
-
-## Next steps
-
-<div class="grid cards" markdown>
-
--   :lucide-image: **[Output Formats](guides/output-formats.md)**
-
-    ---
-
-    Choose between pure Python PNG, Pillow, compact SVG paths, HTML data URIs, and terminal output.
-
--   :lucide-palette: **[Styling & Logos](guides/styling.md)**
-
-    ---
-
-    Customize module shapes, eyes, color gradients, and center logos.
-
--   :lucide-code-2: **[Python API Reference](reference/api.md)**
-
-    ---
-
-    Parameters, methods, image factories, and extension hooks.
-
--   :lucide-terminal: **[CLI Reference (`qr`)](reference/cli.md)**
-
-    ---
-
-    All command-line flags and common shell recipes.
+![Navy QR code on pale green](assets/images/colored-qr.png)
 
 </div>
+
+## Explore
+
+- [Example gallery](guides/gallery.md) — copy a design and its Python recipe.
+- [Output formats](guides/output-formats.md) — save a PNG or SVG, embed a data URI or print to the terminal.
+- [Styling & logos](guides/styling.md) — style PNG and SVG codes or add gradients and logos with Pillow.
+- [Python API](reference/api.md) — use `QRCode` to combine data, reuse settings or inspect the matrix.
+- [Command line](reference/cli.md) — pipe data into `qr` and save the result.

@@ -10,7 +10,9 @@ import struct
 import zlib
 from collections.abc import Iterator
 
-from qrcode.image.base import BaseImage
+from qrcode.image.base import BaseImage, _format_or_kind, _style_option
+from qrcode.image.styles.body import BODY_SHAPES
+from qrcode.image.styles.eyes import EyeDrawer
 
 BLACK = (0, 0, 0, 255)
 WHITE = (255, 255, 255, 255)
@@ -55,7 +57,7 @@ def chunk(tag: bytes, data: bytes) -> bytes:
     return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
 
 
-class PurePngImage(BaseImage):
+class PngImage(BaseImage):
     """
     PNG image builder which needs no third party library.
     """
@@ -63,10 +65,43 @@ class PurePngImage(BaseImage):
     kind = "PNG"
     allowed_kinds = ("PNG",)
     needs_drawrect = False
-    accepted_options = frozenset({"fill_color", "back_color", "compress_level"})
+    accepted_options = frozenset(
+        {
+            "fill_color",
+            "back_color",
+            "compress_level",
+            "body",
+            "module_drawer",
+            "eye",
+            "eye_center",
+            "eye_drawer",
+        }
+    )
     compress_level = 6
 
-    def new_image(self, fill_color="black", back_color="white", compress_level=None):
+    eyes: EyeDrawer | None = None
+
+    def new_image(
+        self,
+        fill_color="black",
+        back_color="white",
+        compress_level=None,
+        body=None,
+        module_drawer=None,
+        eye=None,
+        eye_center=None,
+        eye_drawer=None,
+    ):
+        body = _style_option("body", body, "module_drawer", module_drawer)
+        if body is not None and (not isinstance(body, str) or body not in BODY_SHAPES):
+            msg = (
+                f"Unknown drawer {body!r} for PNG. Choose from {', '.join(BODY_SHAPES)}"
+            )
+            raise ValueError(msg)
+        self.body = BODY_SHAPES[body] if body and body != "square" else None
+        eye = _style_option("eye", eye, "eye_drawer", eye_drawer)
+        if eye is not None or eye_center is not None:
+            self.eyes = EyeDrawer(eye, eye_center)
         if compress_level is not None:
             if type(compress_level) is not int or compress_level not in range(10):
                 raise ValueError("compress_level must be an integer from 0 to 9")
@@ -76,15 +111,11 @@ class PurePngImage(BaseImage):
         # Black on white is the common case, and greyscale needs no palette.
         self.greyscale = (self.fill_color, self.back_color) == (BLACK, WHITE)
 
-    def _resolve_save_kind(self, kind=None, format=None):
-        if format is not None:
-            if kind is not None and str(format).upper() != str(kind).upper():
-                raise ValueError(f"Conflicting kind ({kind!r}) and format ({format!r})")
-            kind = format
-        return self.check_kind(kind=kind)
-
-    def save(self, stream, kind=None, *, format=None):
-        self._resolve_save_kind(kind=kind, format=format)
+    def save(self, stream, format=None, *, kind=None):
+        format = _format_or_kind(format, kind)
+        if format is None:
+            self.check_path_kind(stream)
+        self.check_kind(format)
         data = self.to_bytes()
         if isinstance(stream, (str, bytes, os.PathLike)):
             with open(stream, "wb") as f:  # noqa: PTH123 (Path rejects bytes PathLike)
@@ -92,8 +123,8 @@ class PurePngImage(BaseImage):
         else:
             stream.write(data)
 
-    def to_bytes(self, kind=None, *, format=None) -> bytes:
-        self._resolve_save_kind(kind=kind, format=format)
+    def to_bytes(self, format=None, *, kind=None) -> bytes:
+        self.check_kind(_format_or_kind(format, kind))
         size = self.pixel_size
         if self.greyscale:
             color_chunks = b""
@@ -133,10 +164,9 @@ class PurePngImage(BaseImage):
         """
         Yield one module row at a time, including its repeated pixel rows.
 
-        A module is ``box_size`` pixels tall, so most rows are a copy of the
-        row above. Only the first row of each module is written out, with
-        filter type 0. The rest use filter type 2 ("Up"), which stores each
-        byte as its difference from the byte above: here, all zeros.
+        Write the first row of each module and any changes in styled rows
+        with filter type 0. Repeated rows use filter type 2 ("Up"), which
+        stores differences from the row above as all zeros.
         """
         # In greyscale, 0 is black. In the palette, 0 is the background.
         light, dark = (b"1", b"0") if self.greyscale else (b"0", b"1")
@@ -161,12 +191,71 @@ class PurePngImage(BaseImage):
                     yield same_as_above + repeats
 
         yield from border_rows()
-        for row in self.modules:
-            # bytes() of a row of modules is a \0 or \1 for each.
-            bits = bytes(row).replace(b"\1", on).replace(b"\0", off)
-            yield scanline(quiet + bits + end) + repeats
+        if box > 1 and (self.body or self.eyes):
+            yield from self._styled_lines(quiet, end, on, off, same_as_above)
+        else:
+            for row in self.modules:
+                # bytes() of a row of modules is a zero or one for each.
+                bits = bytes(row).replace(b"\1", on).replace(b"\0", off)
+                yield scanline(quiet + bits + end) + repeats
         yield from border_rows()
+
+    def _styled_lines(self, quiet, end, on, off, up):
+        """Cache module tiles by corner pattern, streaming one module row at a time."""
+        box = self.box_size
+        light, dark = off[:1], on[:1]
+        blank, solid = (off,) * box, (on,) * box
+        tiles = {}
+        shape = self.body
+        # Reverse the top-left eye vertically for both opposite corners.
+        eyes = mirrored = ()
+        if self.eyes:
+            table = bytes.maketrans(b"01", light + dark)
+            eyes = tuple(
+                f"{bits:0{7 * box}b}".encode().translate(table)
+                for bits in self.eyes.bit_rows(box)
+            )
+            mirrored = eyes[::-1]
+        for y, row in enumerate(self.modules):
+            top = y < 7
+            bottom = y >= self.width - 7
+            start = 7 if eyes and (top or bottom) else 0
+            stop = self.width - 7 if eyes and top else self.width
+            parts = []
+            i = (y if top else y - self.width + 7) * box
+            if start:
+                parts.append((eyes if top else mirrored)[i : i + box])
+            for x in range(start, stop):
+                if not row[x]:
+                    parts.append(blank)
+                elif not shape or self.is_eye(y, x):
+                    parts.append(solid)
+                else:
+                    corners = shape.corners(
+                        y > 0 and self.modules[y - 1][x],
+                        x + 1 < self.width and row[x + 1],
+                        y + 1 < self.width and self.modules[y + 1][x],
+                        x > 0 and row[x - 1],
+                    )
+                    if corners not in tiles:
+                        tiles[corners] = tuple(
+                            light * a + dark * (b - a) + light * (box - b)
+                            for a, b in shape.spans(box, corners)
+                        )
+                    parts.append(tiles[corners])
+            if eyes and top:
+                parts.append(mirrored[i : i + box])
+            previous = None
+            for pieces in zip(*parts, strict=True):
+                line = b"".join(pieces)
+                if line == previous:
+                    yield up
+                else:
+                    yield b"\0" + int(quiet + line + end, 2).to_bytes(
+                        len(up) - 1, "big"
+                    )
+                    previous = line
 
 
 # The name from when this needed the pypng library.
-PyPNGImage = PurePngImage
+PyPNGImage = PngImage

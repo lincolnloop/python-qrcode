@@ -1,6 +1,6 @@
 """Run with just bench-png to measure PNG encoding time, size and peak memory.
 
-PurePngImage uses a 16 KiB history window (wbits=14) and memLevel=6.
+PngImage uses a 16 KiB history window (wbits=14) and memLevel=6.
 With the Up filter, repeated scanlines are mostly zeros, so many useful
 matches are nearby. A larger window costs memory even for small QR codes.
 
@@ -22,7 +22,7 @@ import tracemalloc
 import zlib
 
 import qrcode
-from qrcode.image.pure import PurePngImage
+from qrcode.image.pure import PngImage
 
 
 def main():
@@ -41,7 +41,7 @@ def main():
         for box in boxes:
             qr.box_size = box
             for level in (0, 1, 4, 6, 9):
-                img = qr.make_image(image_factory=PurePngImage, compress_level=level)
+                img = qr.make_image(image_factory=PngImage, compress_level=level)
                 number = max(3, 100 // version)
                 samples = timeit.repeat(img.to_bytes, number=number, repeat=5)
                 ms = statistics.median(samples) * 1000 / number

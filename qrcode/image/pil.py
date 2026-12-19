@@ -1,9 +1,40 @@
+import os
 import warnings
 
 from PIL import Image, ImageDraw
 
 import qrcode.image.base
-from qrcode.image.base import _external_stacklevel
+from qrcode.image.base import (
+    _SUFFIX_KINDS,
+    _external_stacklevel,
+    _format_or_kind,
+    path_suffix,
+)
+
+
+def save_format(image, stream, format=None, kind=None) -> str:
+    """
+    The Pillow format for saving ``image`` to ``stream``: ``format`` (or the
+    deprecated ``kind``) if given, else the one Pillow gives the suffix of a
+    path, else the image's ``kind`` (PNG). Raises ``ValueError`` for a suffix
+    which names a format Pillow can't write, such as ``.svg``.
+    """
+    format = _format_or_kind(format, kind)
+    if format is not None:
+        return format
+    suffix = path_suffix(stream)
+    if suffix:
+        pil_format = Image.registered_extensions().get(suffix)
+        if pil_format:
+            return pil_format
+        if suffix in _SUFFIX_KINDS:
+            raise ValueError(
+                f"Cannot save as {_SUFFIX_KINDS[suffix]} to "
+                f"{os.fsdecode(stream)!r}: {type(image).__name__} writes images "
+                "with Pillow, which doesn't write that format. Use an SVG "
+                "image factory, or pass format= to save under that name anyway."
+            )
+    return image.kind
 
 
 class PilImage(qrcode.image.base.BaseImage):
@@ -49,10 +80,11 @@ class PilImage(qrcode.image.base.BaseImage):
         self._idr.rectangle(box, fill=self.fill_color)
 
     def save(self, stream, format=None, **kwargs):
-        kind = kwargs.pop("kind", self.kind)
-        if format is None:
-            format = kind
+        format = save_format(self, stream, format, kwargs.pop("kind", None))
         self._img.save(stream, format=format, **kwargs)
+
+    def _format_for_path(self, path) -> str:
+        return save_format(self, path)
 
     def __getattr__(self, name):
         # Look _img up directly: when it isn't set yet (as on a copy, before

@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, NamedTuple
 
 from qrcode.compat.etree import ET
+from qrcode.image.styles.body import BODY_SHAPES, GAP_RATIO
 from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
 
 if TYPE_CHECKING:
@@ -80,6 +81,7 @@ class SvgSquareDrawer(SvgQRModuleDrawer):
 
 
 class SvgCircleDrawer(SvgQRModuleDrawer):
+    supports_eyes = False
     tag = "circle"
 
     def initialize(self, *args, **kwargs) -> None:
@@ -120,6 +122,8 @@ class SvgPathSquareDrawer(SvgPathQRModuleDrawer):
 
 
 class SvgPathCircleDrawer(SvgPathQRModuleDrawer):
+    supports_eyes = False
+
     def initialize(self, *args, **kwargs) -> None:
         super().initialize(*args, **kwargs)
 
@@ -137,3 +141,93 @@ class SvgPathCircleDrawer(SvgPathQRModuleDrawer):
         # x,y is the point the arc is drawn to
 
         return f"M{x0},{yh}A{radius},{radius} 0 0 0 {x1},{yh}A{radius},{radius} 0 0 0 {x0},{yh}z"
+
+
+class SvgConnectedDrawer(QRModuleDrawer):
+    """Use elliptical arcs on exposed corners and straight edges at joins."""
+
+    img: "SvgFragmentImage"
+    needs_neighbors = True
+
+    def __init__(self, style):
+        self.shape = BODY_SHAPES[style]
+
+    def initialize(self, img):
+        super().initialize(img)
+        self.paths = {}
+
+    def drawrect(self, box, is_active):
+        if not is_active:
+            return
+        shape = self.shape
+        if shape.join_x != shape.join_y:
+            # One path per run avoids hairline seams at fractional zoom.
+            if not (is_active.W if shape.join_x else is_active.N):
+                self._bar(box[0])
+            return
+        corners = shape.corners(is_active.N, is_active.E, is_active.S, is_active.W)
+        if corners not in self.paths:
+            self.paths[corners] = self._path(corners)
+        dx, dy, path = self.paths[corners]
+        x, y = box[0]
+        self.img._add_shape_path(f"M{x + dx:g},{y + dy:g}{path}")
+
+    def _bar(self, origin):
+        x, y = origin
+        box = self.img.box_size
+        row, col = y // box - self.img.border, x // box - self.img.border
+        horizontal = self.shape.join_x
+        step_y, step_x = (0, 1) if horizontal else (1, 0)
+        length = 0
+        while True:
+            row += step_y
+            col += step_x
+            if (
+                row >= self.img.width
+                or col >= self.img.width
+                or not self.img.modules[row][col]
+            ):
+                break
+            length += box
+        rx, ry = self.shape.width * box / 2, self.shape.height * box / 2
+        arc = f"a{rx:g},{ry:g} 0 0 1 "
+        if horizontal:
+            path = f"M{x + rx:g},{y + box / 2 - ry:g}h{length}{arc}0,{2 * ry:g}h{-length}{arc}0,{-2 * ry:g}z"
+        else:
+            path = f"M{x + box / 2 + rx:g},{y + ry:g}v{length}{arc}{-2 * rx:g},0v{-length}{arc}{2 * rx:g},0z"
+        self.img._add_shape_path(path)
+
+    def _path(self, corners):
+        # Start at the top midpoint. Each quadrant is an arc or two lines.
+        box = self.img.box_size
+        rx, ry = self.shape.width * box / 2, self.shape.height * box / 2
+        nw, ne, se, sw = corners
+        arc = f"a{rx:g},{ry:g} 0 0 1 "
+        parts = []
+        for curved, x, y, horizontal in (
+            (ne, rx, ry, True),
+            (se, -rx, ry, False),
+            (sw, -rx, -ry, True),
+            (nw, rx, -ry, False),
+        ):
+            if curved:
+                parts.append(f"{arc}{x:g},{y:g}")
+            elif horizontal:
+                parts.append(f"h{x:g}v{y:g}")
+            else:
+                parts.append(f"v{y:g}h{x:g}")
+        return box / 2, box / 2 - ry, "".join(parts) + "z"
+
+
+def body_aliases(square, circle):
+    gap = Decimal(str(GAP_RATIO))
+    return {
+        "square": (square, {}),
+        "circle": (circle, {}),
+        "gapped-circle": (circle, {"size_ratio": gap}),
+        "gapped-square": (square, {"size_ratio": gap}),
+        **{
+            name: (SvgConnectedDrawer, {"style": name})
+            for name in ("rounded", "horizontal-bars", "vertical-bars")
+        },
+    }

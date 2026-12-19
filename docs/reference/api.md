@@ -17,9 +17,7 @@ qrcode.make(
 ) -> BaseImage
 ```
 
-Shortcut that constructs a `QRCode(...)`, calls `add_data(data, optimize=optimize)`, and returns `make_image(**image_kwargs)`. `data` is required and must not be `None`.
-
----
+Creates a `QRCode`, adds `data` and returns the image. Pass image options such as `fill_color` directly to `make()`. `data` cannot be `None`.
 
 ## `qrcode.QRCode`
 
@@ -40,10 +38,24 @@ qrcode.QRCode(
 | `error_correction` | `ERROR_CORRECT_M` | Error correction level: `"L"`, `"M"`, `"Q"`, `"H"` (case-insensitive) or the `ERROR_CORRECT_*` constants. |
 | `box_size` | `10` | Pixels per module (or `viewBox` units for SVG). Must be `> 0`. |
 | `border` | `4` | Quiet zone width in modules (`>= 0`; spec minimum is `4`). |
-| `image_factory` | `None` | Default factory class or string shortcut (`"png"`, `"pil"`, `"styled-pil"`, `"svg"`, `"svg-fill"`, `"svg-fragment"`, `"svg-path"`, `"svg-path-fill"`). Defaults to `PilImage` if Pillow is installed (or `StyledPilImage` when styling options are passed), else `PurePngImage`. |
+| `image_factory` | `None` | Default factory class or string shortcut (`"png"`, `"pil"`, `"styled-pil"`, `"svg"`, `"svg-fill"`, `"svg-fragment"`, `"svg-path"`, `"svg-path-fill"`). Defaults to `PilImage` if Pillow is installed (or `StyledPilImage` when styling options are passed), else `PngImage`. |
 | `mask_pattern` | `None` | Pin a specific mask pattern (`0`–`7`). `None` picks the lowest-penalty pattern automatically. |
 
 `version`, `error_correction`, and `mask_pattern` are validated properties and can be updated before calling `make()` / `make_image()`.
+
+### Reuse settings
+
+`add_data()` appends to the current code. Call `clear()` between images to keep the settings and start fresh.
+
+```python
+import qrcode
+
+qr = qrcode.QRCode(box_size=8)
+for name in ("first", "second"):
+    qr.clear()
+    qr.add_data(name)
+    qr.make_image().save(f"{name}.png")
+```
 
 ### Methods
 
@@ -60,8 +72,6 @@ qrcode.QRCode(
 | `print_ascii(out=None, tty=False, invert=False)` | Write `get_ascii()` to `out` (defaults to `sys.stdout`). Raises `OSError` if `tty=True` and `out` is not a TTY. |
 | `print_tty(out=None)` | Render using ANSI background escape sequences. Requires a TTY. |
 
----
-
 ## Error correction levels
 
 Pass either a string (`"L"`, `"M"`, `"Q"`, `"H"`, case-insensitive) or a constant from `qrcode` / `qrcode.constants`:
@@ -73,15 +83,11 @@ Pass either a string (`"L"`, `"M"`, `"Q"`, `"H"`, case-insensitive) or a constan
 | `"Q"` | `ERROR_CORRECT_Q` | ~25% |
 | `"H"` | `ERROR_CORRECT_H` | ~30% (recommended with embedded logos) |
 
----
-
 ## Exceptions
 
 | Exception | Base class | When raised |
 | --- | --- | --- |
 | `qrcode.exceptions.DataOverflowError` | `ValueError` | Encoded data does not fit in the requested `version` (with `fit=False`) or exceeds version 40 at the selected error correction level. |
-
----
 
 ## Image factories & `BaseImage`
 
@@ -96,26 +102,28 @@ All built-in factories inherit from `qrcode.image.base.BaseImage` and are re-exp
 | `border` | Quiet zone width in modules. |
 | `box_size` | Pixels (or SVG units) per module. |
 | `pixel_size` | Total image size in pixels: `(width + 2 * border) * box_size`. |
-| `save(stream, kind=None)` | Save to a file path or binary stream. Built-in PNG and SVG factories also accept keyword-only `format=`; `PilImage` / `StyledPilImage` accept Pillow's `format=` and format kwargs. |
+| `save(stream, format=None)` | Save to a file path or binary stream. Without `format`, a path's suffix picks it (PNG otherwise). `PilImage` / `StyledPilImage` also pass Pillow's save options through. `kind=` is a deprecated name for `format`. |
 | `to_bytes(**kwargs) -> bytes` | Return the encoded image as `bytes`. Forwards kwargs (such as `format=`) to `save()`. |
 | `to_data_uri(**kwargs) -> str` | Return a `data:<mime>;base64,...` URI (`PNG`, `SVG`, `JPEG`, `GIF`, `WEBP`). Forwards kwargs to `to_bytes()`. |
-| `get_image()` | Return the underlying image object (`PIL.Image.Image` for Pillow, `Element` for SVG, `None` for `PurePngImage`). |
+| `get_image()` | Return the underlying image object (`PIL.Image.Image` for Pillow, `Element` for SVG, `None` for `PngImage`). |
 
 ### Built-in factories
 
+`"png"`, `"styled-pil"` and all SVG factories support [body shapes](../guides/styling.md#module-shapes). Set `body` to `"square"` (default), `"circle"`, `"gapped-square"`, `"gapped-circle"`, `"rounded"`, `"horizontal-bars"` or `"vertical-bars"`. The plain `"pil"` factory has no styling options.
+
+For PNG, styled Pillow and SVG images, [custom eyes](../guides/styling.md#custom-eyes) accept `"square"`, `"rounded"`, `"squircle"`, `"leaf"` and `"bevel"` for the frame and centre. `eye` sets both. `eye_center` overrides the centre alone. `"circle"`, `"cushion"` and `"extra-rounded"` are available only through `eye_center` for these markers. Use `body="circle"` for dotted data modules on supported factories.
+
 | Class | Shortcut | Module | Accepted `make_image()` kwargs |
 | --- | --- | --- | --- |
-| `PurePngImage` *(alias `PyPNGImage`)* | `"png"` | `qrcode.image.pure` | `fill_color`, `back_color`, `compress_level` (0–9, default 6) |
+| `PngImage` *(alias `PyPNGImage`)* | `"png"` | `qrcode.image.pure` | `body`, `eye`, `eye_center`, `fill_color`, `back_color`, `compress_level` (0–9, default 6) |
 | `PilImage` | `"pil"` | `qrcode.image.pil` | `fill_color`, `back_color` |
-| `StyledPilImage` | `"styled-pil"` | `qrcode.image.styledpil` | `module_drawer`, `eye_drawer`, `color_mask`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `embedded_image_resample` |
-| `SvgFragmentImage` | `"svg-fragment"` | `qrcode.image.svg` | `module_drawer`, `eye_drawer`, `fill_color`, `back_color`, `attrib`, plus any non-underscore string root SVG attribute (e.g., `width`, `height`, `viewBox`) |
+| `StyledPilImage` | `"styled-pil"` | `qrcode.image.styledpil` | `body`, `eye`, `eye_center`, `color_mask`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `embedded_image_resample` |
+| `SvgFragmentImage` | `"svg-fragment"` | `qrcode.image.svg` | `body`, `eye`, `eye_center`, `fill_color`, `back_color`, `attrib`, plus any non-underscore string root SVG attribute (e.g., `width`, `height`, `viewBox`) |
 | `SvgImage` / `SvgFillImage` | `"svg"` / `"svg-fill"` | `qrcode.image.svg` | Same as `SvgFragmentImage` |
 | `SvgPathImage` / `SvgPathFillImage` | `"svg-path"` / `"svg-path-fill"` | `qrcode.image.svg` | Same as `SvgFragmentImage` |
 
----
-
 ## Extending `python-qrcode`
 
-- **Custom image factory**: Subclass `BaseImage` and implement `new_image(**kwargs)` and `save(stream, kind=None)`, plus `drawrect(row, col)` (unless using `needs_context = True` with `drawrect_context(row, col, qr)`, or `needs_drawrect = False` to render directly from `self.modules`). Set `needs_processing = True` to run `process()` after drawing, and declare `accepted_options = frozenset({...})` to enforce strict kwargs.
+- **Custom image factory**: Subclass `BaseImage` and implement `new_image(**kwargs)` and `save(stream, format=None)`, plus `drawrect(row, col)` (unless using `needs_context = True` with `drawrect_context(row, col, qr)`, or `needs_drawrect = False` to render directly from `self.modules`). Set `needs_processing = True` to run `process()` after drawing, and declare `accepted_options = frozenset({...})` to enforce strict kwargs.
 - **Custom module drawer**: Subclass `StyledPilQRModuleDrawer` (or `QRModuleDrawer`) and implement `drawrect(box, is_active)`. Set `needs_neighbors = True` to receive an `ActiveWithNeighbors` named tuple (`NW, N, NE, W, me, E, SW, S, SE`) as `is_active`.
 - **Custom color mask**: Subclass `QRColorMask` and implement `get_fg_pixel(image, x, y)` (and optionally `get_bg_pixel`).

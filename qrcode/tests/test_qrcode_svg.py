@@ -1,6 +1,8 @@
 import io
 from decimal import Decimal
 
+import pytest
+
 import qrcode
 from qrcode.image import svg
 from qrcode.image.styles.moduledrawers.svg import SvgPathCircleDrawer
@@ -52,7 +54,7 @@ def test_render_svg_with_background():
 def test_svg_circle_drawer():
     qr = qrcode.QRCode()
     qr.add_data(UNICODE_TEXT)
-    img = qr.make_image(image_factory=svg.SvgPathImage, module_drawer="circle")
+    img = qr.make_image(image_factory=svg.SvgPathImage, body="circle")
     img.save(io.BytesIO())
 
 
@@ -61,7 +63,7 @@ def test_svg_path_circle_radius_at_half_size():
     qr.add_data("example")
     img = qr.make_image(
         image_factory=svg.SvgPathImage,
-        module_drawer=SvgPathCircleDrawer(size_ratio=Decimal("0.5")),
+        body=SvgPathCircleDrawer(size_ratio=Decimal("0.5")),
     )
     # A half-width module is 5px across with a box size of 10, so its radius is 2.5.
     assert b"A2.5,2.5 " in img.to_string()
@@ -71,10 +73,10 @@ def test_svg_unknown_drawer_alias():
     import pytest
 
     with pytest.raises(ValueError, match="Unknown drawer 'nope'"):
-        qrcode.make("test", image_factory="svg-path", module_drawer="nope")
+        qrcode.make("test", image_factory="svg-path", body="nope")
 
-    with pytest.raises(ValueError, match="SvgFragmentImage has no drawer aliases"):
-        qrcode.make("test", image_factory="svg-fragment", module_drawer="circle")
+    with pytest.raises(ValueError, match="Unknown drawer 'nope'"):
+        qrcode.make("test", image_factory="svg-fragment", body="nope")
 
 
 def test_svg_colors_tuples_and_transparency():
@@ -181,12 +183,9 @@ def test_svg_invalid_colors_and_formats():
             qrcode.make("test", image_factory="svg-path", fill_color=bad)
 
     img = qrcode.make("test", image_factory="svg-path")
-    assert img.to_bytes(format="svg") == img.to_bytes(kind="SVG")
-    assert img.to_bytes(kind="SVG", format="svg") == img.to_bytes()
+    assert img.to_bytes(format="svg") == img.to_bytes()
     with pytest.raises(ValueError, match="Cannot set SvgPathImage type to PNG"):
         img.to_bytes(format="PNG")
-    with pytest.raises(ValueError, match="Conflicting kind"):
-        img.to_bytes(kind="SVG", format="PNG")
 
 
 def test_svg_direct_svg_method_keeps_subclass_background():
@@ -198,3 +197,22 @@ def test_svg_direct_svg_method_keeps_subclass_background():
 
     img = qrcode.make("test", image_factory=CustomBg)
     assert b'fill="ivory"' in img.to_bytes()
+
+
+@pytest.mark.parametrize("factory", [svg.SvgImage, svg.SvgPathImage])
+@pytest.mark.parametrize("name", ["code.png", "code.pdf"])
+def test_svg_save_refuses_other_format_suffix(tmp_path, factory, name):
+    img = qrcode.make("test", image_factory=factory)
+    out = tmp_path / name
+    with pytest.raises(ValueError, match=f"{factory.__name__} only writes SVG"):
+        img.save(out)
+    assert not out.exists()
+    img.save(out, format="SVG")
+    assert out.read_bytes() == img.to_bytes()
+
+
+@pytest.mark.parametrize("name", ["code.svg", "code.SVG", "code.svgz", "code"])
+def test_svg_save_svg_suffixes(tmp_path, name):
+    img = qrcode.make("test", image_factory=svg.SvgPathImage)
+    img.save(tmp_path / name)
+    assert (tmp_path / name).read_bytes() == img.to_bytes()

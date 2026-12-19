@@ -14,17 +14,20 @@ nav = [
   { "Guides" = [
     { "Output Formats" = "guides/output-formats.md" },
     { "Styling & Logos" = "guides/styling.md" },
+    { "Example Gallery" = "guides/gallery.md" },
   ]},
   { "Reference" = [
     { "Python API" = "reference/api.md" },
-    { "CLI (qr)" = "reference/cli.md" },
+    { "Command Line" = "reference/cli.md" },
   ]},
-  { "Upgrading to 9.0" = "upgrading.md" },
+  { "Migration Guide" = "upgrading.md" },
 ]
 
 extra_css = ["assets/stylesheets/extra.css"]
 
 [project.theme]
+logo = "assets/images/mark.svg"
+favicon = "assets/images/mark.svg"
 language = "en"
 features = [
   "content.action.edit",
@@ -46,7 +49,6 @@ features = [
 ]
 
 [project.theme.icon]
-logo = "lucide/qr-code"
 repo = "fontawesome/brands/github"
 
 [[project.theme.palette]]

@@ -60,7 +60,7 @@ def test_solid_fill_keeps_antialiased_edges():
     qr.add_data("x")
     img = qr.make_image(
         image_factory=StyledPilImage,
-        module_drawer=CircleModuleDrawer(),
+        body=CircleModuleDrawer(),
         color_mask=SolidFillColorMask(front_color=(255, 0, 0)),
     ).get_image()
     assert len(img.getcolors(1000)) > 2

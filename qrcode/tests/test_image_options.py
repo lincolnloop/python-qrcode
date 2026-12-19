@@ -114,7 +114,7 @@ def test_pypng_accepts_the_color_arguments():
 
 @pytest.mark.parametrize(
     "kwargs",
-    [{"fil_color": "red"}, {"module_drawer": "circle"}, {"fit": True}],
+    [{"fil_color": "red"}, {"body": "circle"}, {"fit": True}],
 )
 def test_pil_rejects_unknown_arguments(kwargs):
     pytest.importorskip("PIL", reason="Requires PIL")

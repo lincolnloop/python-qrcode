@@ -4,7 +4,11 @@
 
 **Backwards incompatible changes:**
 
-- PNG output without Pillow no longer needs `pypng`: `PurePngImage` (still
+- Circular frames and dotted eye drawers are rejected because they can
+  prevent scanning. Use `eye_center="circle"` for a round centre or
+  `body="circle"` for dotted data modules.
+
+- PNG output without Pillow no longer needs `pypng`: `PngImage` (still
   importable as `PyPNGImage`) writes the PNG itself with `zlib`. It now uses
   `fill_color` and `back_color`, which it ignored before. The new
   `compress_level` option sets the zlib compression level (0–9, default 6).
@@ -30,10 +34,10 @@
   non-`BaseImage` values raise `TypeError` (rather than `AssertionError`, which
   `python -O` skipped).
 
-- Passing an unknown string alias to `module_drawer` or `eye_drawer` now raises
+- Passing an unknown string alias to `body` or `eye` now raises
   `ValueError` listing the valid aliases rather than `KeyError`.
 
-- `PurePngImage.save()` now validates `kind`/`format` (raising `ValueError` for
+- `PngImage.save()` now validates `format` (raising `ValueError` for
   unsupported formats) and accepts any `os.PathLike`.
 
 - Dropped support for Python 3.10, which is end-of-life. Python 3.11 or later is
@@ -88,17 +92,25 @@
 
 - `make_image()` now raises `TypeError` for arguments the image factory does not
   take, which used to be silently ignored or to fail when saving. Check for
-  misspelled names, and for `embedded_image` or `module_drawer` passed without
-  `image_factory=StyledPilImage`. For SVG factories, other arguments still set
+  misspelled names and options unsupported by the chosen factory. For SVG factories, other arguments still set
   attributes on the root element, but their names may not contain an underscore
   and their values must be strings. Your own subclasses of the built-in
   factories are not checked. ([#333])
 
 - Removed the `pymaging` factory alias of the `qr` script and the
-  `PymagingImage` class. Use `qr --factory png` or `PyPNGImage`.
+  `PymagingImage` class. Use `qr --factory png` or `PngImage`.
 
 - The tests are no longer installed with the package. They are still included in
   the source distribution.
+
+- `save()` takes the image format from a file name's suffix when no `format`
+  is given. With Pillow, `img.save("code.jpg")` writes a
+  JPEG rather than a PNG named `code.jpg`, and `qr --output code.jpg` does the
+  same; no suffix, or one Pillow doesn't know, still gives PNG. A suffix naming
+  a format the factory can't write, such as `"code.pdf"` for `PngImage` or
+  SVG factories, or `"code.svg"` for Pillow, raises `ValueError` rather than
+  writing the wrong format under that name. Pass `format=` to keep the old
+  behaviour.
 
 - `qr --factory-drawer` with `--output` is now an error when the factory has no
   drawers, as it already was without `--output`. ([#449])
@@ -113,7 +125,28 @@
   `BitBuffer.get()`, and the `transform` argument of
   `BaseImage.check_kind()`.
 
+**Deprecated:**
+
+- Use `body` and `eye` in place of `module_drawer` and `eye_drawer`.
+
+- The `kind` argument of `save()`, `to_bytes()` and `to_data_uri()`. Use
+  `format`, which every built-in factory now takes, as the second positional
+  argument too: `img.save(stream, "PNG")` or `img.save(stream, format="PNG")`.
+  `kind` still works, with a `DeprecationWarning`, and giving both with
+  different values raises `ValueError`. The `kind` class attribute, a factory's
+  default format, is unchanged.
+
 **Added:**
+
+- All seven `body` styles work with the built-in PNG writer, styled Pillow
+  and all SVG factories, including fragments. SVG bars use one path per run.
+  Pillow now centres gapped circles and defaults to the same 80% diameter
+  as SVG. Use `GappedCircleModuleDrawer(size_ratio=0.9)` for the old size.
+
+- Style whole finder patterns on PNG, styled Pillow and SVG images with
+  `eye` and `eye_center`. Choose square, rounded, squircle, leaf or bevel.
+  The centre matches the frame by default and also supports circle, cushion
+  and extra-rounded.
 
 - `--box-size`, `--border`, `--fill-color`, and `--back-color` options of the
   `qr` command, automatic `svg-path` selection for `.svg` `--output` files, and

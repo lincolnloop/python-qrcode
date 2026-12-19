@@ -3,11 +3,12 @@ from __future__ import annotations
 import warnings
 from typing import TYPE_CHECKING
 
-from PIL import Image, ImageColor
+from PIL import Image, ImageColor, ImageDraw
 
 import qrcode.image.base
 from qrcode.constants import ERROR_CORRECT_H
 from qrcode.image.base import _external_stacklevel
+from qrcode.image.pil import save_format
 from qrcode.image.styles.colormasks import QRColorMask, SolidFillColorMask
 from qrcode.image.styles.moduledrawers.pil import (
     CircleModuleDrawer,
@@ -29,13 +30,8 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
     """
     Styled PIL image builder, default format is PNG.
 
-    This differs from the PilImage in that there is a module_drawer, a
-    color_mask, and an optional image
-
-    The module_drawer should extend the QRModuleDrawer class and implement the
-    drawrect_context(self, box, active, context), and probably also the
-    initialize function. This will draw an individual "module" or square on
-    the QR code.
+    The body and eye options accept shape names or QRModuleDrawer instances.
+    Use eye_center to override the centre of a named eye shape.
 
     The color_mask will extend the QRColorMask class and will at very least
     implement the get_fg_pixel(image, x, y) function, calculating a color to
@@ -172,6 +168,32 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
         self.color_mask.initialize(self, self._img)
         super().init_new_image()
 
+    def draw_eye(self, x, y, contours):
+        # Rasterize only the finder at higher resolution. Leave the colour
+        # mask to process it together with the rest of the image.
+        size = 7 * self.box_size
+        scale = 4 * self.box_size
+        mask = Image.new("L", (size * 4, size * 4))
+        draw = ImageDraw.Draw(mask)
+
+        def sample(a, b, c, d, t):
+            u = 1 - t
+            value = u**3 * a + 3 * u**2 * t * b + 3 * u * t**2 * c + t**3 * d
+            # Pillow includes both endpoints. Mirror at the centre so the
+            # left and right edges have identical coverage.
+            return round(value * scale) - (value > 3.5)
+
+        for corners, fill in zip(contours, (255, 0, 255), strict=True):
+            points = []
+            for corner in corners:
+                xs, ys = zip(*corner, strict=True)
+                for step in range(17):
+                    t = step / 16
+                    points.append((sample(*xs, t), sample(*ys, t)))
+            draw.polygon(points, fill=fill)
+        mask = mask.resize((size, size), Image.Resampling.BOX)
+        self._img.paste(self.paint_color, (x, y, x + size, y + size), mask)
+
     def process(self):
         self.color_mask.apply_mask(self._img)
         # Checked here too, for subclasses which override draw_embedded_image().
@@ -203,10 +225,11 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
             self._img.paste(region, logo_position)
 
     def save(self, stream, format=None, **kwargs):
-        if format is None:
-            format = kwargs.get("kind", self.kind)
-        kwargs.pop("kind", None)
+        format = save_format(self, stream, format, kwargs.pop("kind", None))
         self._img.save(stream, format=format, **kwargs)
+
+    def _format_for_path(self, path) -> str:
+        return save_format(self, path)
 
     def __getattr__(self, name):
         # Look _img up directly: when it isn't set yet (as on a copy, before

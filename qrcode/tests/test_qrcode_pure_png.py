@@ -8,13 +8,13 @@ from pathlib import Path
 import pytest
 
 import qrcode
-from qrcode.image.pure import PurePngImage, PyPNGImage, to_rgba
+from qrcode.image.pure import PngImage, PyPNGImage, to_rgba
 from qrcode.tests.consts import UNICODE_TEXT
 
 
 def read_png(data):
     """
-    Decode the 1-bit PNGs written by PurePngImage, checking every CRC.
+    Decode the 1-bit PNGs written by PngImage, checking every CRC.
     """
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     chunks, pos = {}, 8
@@ -94,7 +94,7 @@ def expected_filters(qr):
 def test_black_on_white_is_greyscale(version, box_size, border):
     qr = qrcode.QRCode(version=version, box_size=box_size, border=border)
     qr.add_data(UNICODE_TEXT)
-    data = qr.make_image(image_factory=PurePngImage).to_bytes()
+    data = qr.make_image(image_factory=PngImage).to_bytes()
 
     color_type, chunks, rows, filters = read_png(data)
     assert color_type == 0
@@ -118,7 +118,7 @@ def test_colors_use_a_palette(fill_color, back_color, palette, alpha, box_size, 
     qr = qrcode.QRCode(box_size=box_size, border=border)
     qr.add_data("colors")
     img = qr.make_image(
-        image_factory=PurePngImage, fill_color=fill_color, back_color=back_color
+        image_factory=PngImage, fill_color=fill_color, back_color=back_color
     )
 
     color_type, chunks, rows, filters = read_png(img.to_bytes())
@@ -131,7 +131,7 @@ def test_colors_use_a_palette(fill_color, back_color, palette, alpha, box_size, 
 
 @pytest.mark.parametrize("compress_level", [0, 1, 9])
 def test_compress_level(compress_level):
-    class Compressed(PurePngImage):
+    class Compressed(PngImage):
         pass
 
     Compressed.compress_level = compress_level
@@ -139,19 +139,19 @@ def test_compress_level(compress_level):
     qr.add_data(UNICODE_TEXT)
 
     data = qr.make_image(image_factory=Compressed).to_bytes()
-    img = qr.make_image(image_factory=PurePngImage, compress_level=compress_level)
+    img = qr.make_image(image_factory=PngImage, compress_level=compress_level)
     assert img.to_bytes() == data
     _, chunks, rows, _ = read_png(data)
     assert zlib.decompress(chunks[b"IDAT"]) == img.scanlines()
     assert img.compress_level == compress_level
-    assert qr.make_image(image_factory=PurePngImage).compress_level == 6
+    assert qr.make_image(image_factory=PngImage).compress_level == 6
     assert rows == expected_rows(qr, dark=0, light=1)
 
 
 def test_streamed_png_spans_multiple_uncompressed_blocks(monkeypatch):
     qr = qrcode.QRCode(version=15)
     qr.add_data(UNICODE_TEXT)
-    img = qr.make_image(image_factory=PurePngImage, compress_level=0)
+    img = qr.make_image(image_factory=PngImage, compress_level=0)
     expected = img.scanlines()
     monkeypatch.setattr(img, "scanlines", lambda: pytest.fail("Buffered whole image"))
 
@@ -163,7 +163,7 @@ def test_streamed_png_spans_multiple_uncompressed_blocks(monkeypatch):
 @pytest.mark.parametrize("level", [-1, 10, 1.0, True, "6"])
 def test_invalid_compress_level(level):
     with pytest.raises(ValueError, match="compress_level"):
-        qrcode.QRCode().make_image(image_factory=PurePngImage, compress_level=level)
+        qrcode.QRCode().make_image(image_factory=PngImage, compress_level=level)
 
 
 @pytest.mark.parametrize("color", ["#12345", (1, 2), (0, 0, 256), "not a color"])
@@ -204,7 +204,7 @@ def test_pillow_reads_the_same_pixels(
     qr = qrcode.QRCode(version=version, box_size=box_size, border=border)
     qr.add_data(UNICODE_TEXT)
     colors = {"fill_color": fill_color, "back_color": back_color}
-    data = qr.make_image(image_factory=PurePngImage, **colors).to_bytes()
+    data = qr.make_image(image_factory=PngImage, **colors).to_bytes()
     pil_data = io.BytesIO()
     qr.make_image(image_factory=pil.PilImage, **colors).save(pil_data)
 
@@ -222,12 +222,12 @@ def test_pillow_reads_the_same_pixels(
 
 
 def test_old_name():
-    assert PyPNGImage is PurePngImage
+    assert PyPNGImage is PngImage
 
 
 @pytest.mark.parametrize("path_type", [str, Path])
 def test_save_to_path(tmp_path, path_type):
-    img = qrcode.make(UNICODE_TEXT, image_factory=PurePngImage)
+    img = qrcode.make(UNICODE_TEXT, image_factory=PngImage)
     expected = io.BytesIO()
     img.save(expected)
 
@@ -252,28 +252,26 @@ def test_save_to_pathlike_and_kind_validation(tmp_path):
         def __fspath__(self):
             return os.fsencode(self._path)
 
-    img = qrcode.make("test", image_factory=PurePngImage)
+    img = qrcode.make("test", image_factory=PngImage)
     assert img.modules_count == img.width
 
     out = tmp_path / "custom.png"
     img.save(CustomPath(out), format="png")
-    assert out.read_bytes() == img.to_bytes(kind="PNG")
-    assert img.to_bytes(kind="PNG", format="png") == img.to_bytes()
+    assert out.read_bytes() == img.to_bytes(format="PNG")
+    assert img.to_bytes("png") == img.to_bytes()
 
     bytes_out = tmp_path / "bytes.png"
     img.save(BytesPath(bytes_out))
     assert bytes_out.read_bytes() == img.to_bytes()
 
-    with pytest.raises(ValueError, match="Cannot set PurePngImage type to JPEG"):
-        img.save(out, kind="JPEG")
-    with pytest.raises(ValueError, match="Cannot set PurePngImage type to JPEG"):
+    with pytest.raises(ValueError, match="Cannot set PngImage type to JPEG"):
+        img.save(out, format="JPEG")
+    with pytest.raises(ValueError, match="Cannot set PngImage type to JPEG"):
         img.to_bytes(format="JPEG")
-    with pytest.raises(ValueError, match="Conflicting kind"):
-        img.to_bytes(kind="PNG", format="JPEG")
 
 
 def test_pure_png_subclass_with_no_arg_to_bytes(tmp_path):
-    class CustomPng(PurePngImage):
+    class CustomPng(PngImage):
         def to_bytes(self) -> bytes:
             return b"custom-png"
 
@@ -281,3 +279,22 @@ def test_pure_png_subclass_with_no_arg_to_bytes(tmp_path):
     out = tmp_path / "sub.png"
     img.save(out)
     assert out.read_bytes() == b"custom-png"
+
+
+@pytest.mark.parametrize("name", ["code.pdf", "code.svg", "code.JPG"])
+def test_save_refuses_other_format_suffix(tmp_path, name):
+    img = qrcode.make("test", image_factory=PngImage)
+    out = tmp_path / name
+    with pytest.raises(ValueError, match="PngImage only writes PNG"):
+        img.save(out)
+    assert not out.exists()
+    # An explicit format saves under any name.
+    img.save(out, format="PNG")
+    assert out.read_bytes() == img.to_bytes()
+
+
+@pytest.mark.parametrize("name", ["code", "code.qr", "code.PNG"])
+def test_save_png_suffixes(tmp_path, name):
+    img = qrcode.make("test", image_factory=PngImage)
+    img.save(tmp_path / name)
+    assert (tmp_path / name).read_bytes() == img.to_bytes()

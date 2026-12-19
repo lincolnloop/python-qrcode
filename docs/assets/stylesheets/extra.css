@@ -1,46 +1,111 @@
-/* Keep QR code examples crisp and scannable in both light and dark modes */
-.qr-card {
-  background: #ffffff;
-  border: 1px solid var(--md-default-fg-color--lightest);
-  border-radius: 0.5rem;
-  padding: 0.75rem;
-  display: inline-block;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+:root, body[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #153451;
+  --md-typeset-a-color: #006d69;
+  --md-accent-fg-color: #00746f;
 }
 
-.qr-gallery {
-  background: #ffffff;
-  border: 1px solid var(--md-default-fg-color--lightest);
-  border-radius: 0.5rem;
-  padding: 0.5rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+body[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #153451;
+  --md-typeset-a-color: #72dece;
+  --md-accent-fg-color: #92f1dc;
 }
 
-.qr-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.25rem;
-  align-items: flex-start;
-  margin: 1rem 0 1.5rem;
+.md-typeset h1:has(+ .qr-intro) {
+  margin-bottom: .25em;
+  font-weight: 750;
+  letter-spacing: -.035em;
+  color: var(--md-default-fg-color);
 }
 
-.qr-row figure {
+.md-typeset .qr-intro {
+  margin-top: 0;
+  font-size: 1.08em;
+}
+
+.md-typeset .qr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 48%), 1fr));
+  gap: .8rem 2%;
+  margin-block: 1rem;
+}
+
+.md-typeset .qr-grid p {
   margin: 0;
+  min-width: 0;
   text-align: center;
+  font-size: .72rem;
+  font-weight: 600;
 }
 
-.qr-row figure img {
-  background: #ffffff;
-  border: 1px solid var(--md-default-fg-color--lightest);
-  border-radius: 0.5rem;
-  padding: 0.5rem;
-  width: 150px;
-  height: 150px;
+.qr-grid a {
   display: block;
 }
 
-.qr-row figcaption {
-  margin-top: 0.4rem;
-  font-size: 0.78rem;
-  color: var(--md-default-fg-color--light);
+.md-typeset :is(.qr-grid, .qr-recipe) img {
+  display: block;
+  width: 100%;
+  max-width: 10rem;
+  margin: 0 auto .35rem;
+  background: white;
+  border-radius: .45rem;
+  box-shadow: 0 0 0 1px var(--md-default-fg-color--lightest);
+}
+
+.qr-grid a:is(:hover, :focus-visible) img {
+  outline: 2px solid var(--md-accent-fg-color);
+}
+
+.md-typeset .qr-showcase {
+  grid-template-columns: repeat(5, 1fr);
+  padding: .9rem .8rem .6rem;
+  border-radius: .6rem;
+  background: url("../images/modules.svg") repeat, #008e840e;
+}
+
+.qr-recipe {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24%;
+  align-items: center;
+  gap: 1rem;
+}
+
+.md-typeset .qr-recipe > * {
+  margin: 0;
+}
+
+@media (max-width: 36em) {
+  .md-typeset .qr-showcase {
+    grid-template-columns: repeat(6, 1fr);
+  }
+
+  .qr-showcase p {
+    grid-column: span 2;
+  }
+
+  .qr-showcase p:nth-child(4) {
+    grid-column: 2 / span 2;
+  }
+
+  .qr-recipe {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Zensical sets a separate link color inside dark-mode articles. */
+[data-md-color-scheme="slate"] .md-typeset a:not(.md-button) {
+  color: #72dece;
+}
+
+[data-md-color-scheme="slate"] .md-typeset a:is(:hover, :focus-visible) {
+  color: #92f1dc;
+}
+
+.md-typeset .qr-eyes {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 40em) {
+  .md-typeset .qr-eyes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
