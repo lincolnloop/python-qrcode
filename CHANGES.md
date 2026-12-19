@@ -133,6 +133,12 @@
   subclass of the factory (`None` for no limit), or use an SVG factory, which
   has no limit.
 
+- Text output and `get_matrix()` raise `ValueError` for more than a million
+  modules, border included, which is a border of more than 411 around the
+  largest QR code. The time and memory they take grow with the square of
+  the border. For more text, set `max_modules` on a subclass of `TextImage`
+  (`None` for no limit).
+
 - `embedded_image_ratio` must be more than 0 and at most 1, and raises
   `ValueError` otherwise. A larger ratio used to scale the logo past the
   edges of the code, taking the memory of a much larger image.

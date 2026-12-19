@@ -7,7 +7,7 @@ from typing import Any, Generic, NamedTuple, TypeVar, cast, overload
 
 from qrcode import constants, exceptions, util
 from qrcode.image import resolve_factory
-from qrcode.image.base import BaseImage, _external_stacklevel
+from qrcode.image.base import MAX_MODULES, BaseImage, _external_stacklevel
 from qrcode.image.pure import PngImage
 from qrcode.image.text import TextImage
 
@@ -842,6 +842,12 @@ class QRCode(Generic[GenericImage]):
             return cast("list[list[bool]]", self.modules)
 
         width = len(self.modules) + border * 2
+        if width**2 > MAX_MODULES:
+            raise ValueError(
+                f"Matrix too large: a border of {border} makes {width} x {width} "
+                f"modules, which is more than {MAX_MODULES}. Use a smaller border, "
+                "or add one to get_matrix(border=0) yourself."
+            )
         code = [[False] * width for _ in range(border)]
         x_border = [False] * border
         for module in self.modules:

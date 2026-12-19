@@ -67,7 +67,7 @@ for name in ("first", "second"):
 | `clear()` | Reset encoded data and modules while keeping configured options (`version`, `error_correction`, `box_size`, `border`, `mask_pattern`, `image_factory`). |
 | `best_fit(start=None) -> int` | Compute and set the smallest version (`>= start`) that fits the data. Raises `DataOverflowError` if data exceeds version 40. |
 | `best_mask_pattern() -> int` | Evaluate all 8 mask patterns under ISO 18004 penalty rules and return the best index (`0`–`7`). |
-| `get_matrix(border=None) -> list[list[bool]]` | Return the full QR code as a 2D list of booleans (`True` = dark). Uses `self.border` by default; pass `border=0` to omit the quiet zone without mutating `self.border`. |
+| `get_matrix(border=None) -> list[list[bool]]` | Return the full QR code as a 2D list of booleans (`True` = dark). Uses `self.border` by default; pass `border=0` to omit the quiet zone without mutating `self.border`. Raises `ValueError` for more than a million modules, border included. |
 | `get_ascii(tty=False, invert=False) -> str` | Return the QR code as Unicode half-block characters. `tty=True` adds ANSI colors (implies `invert=True`). |
 | `print_ascii(out=None, tty=False, invert=False)` | Write `get_ascii()` to `out` (defaults to `sys.stdout`). Raises `OSError` if `tty=True` and `out` is not a TTY. |
 | `print_tty(out=None)` | Render using ANSI background escape sequences. Requires a TTY. |
@@ -104,6 +104,7 @@ All built-in factories inherit from `qrcode.image.base.BaseImage` and are re-exp
 | `box_size` | Pixels (or SVG units) per module. |
 | `pixel_size` | Total image size in pixels: `(width + 2 * border) * box_size`. |
 | `max_pixels` | Class attribute: the most pixels the image may have (`pixel_size` squared) before the factory raises `ValueError`. `89_478_485` for `PngImage` and `PilImage`, `None` (no limit) for the others. Set it on a subclass to change it. |
+| `max_modules` | Class attribute of `TextImage`: the most modules the text may have, border included, before it raises `ValueError`. `1_000_000` by default; set it on a subclass to change it, or to `None` for no limit. |
 | `show()` | [Preview the image](../guides/output-formats.md#previews) in a desktop viewer or browser. `PilImage` delegates to Pillow and accepts `title=`. `TextImage` prints to `stdout`. |
 | `save(stream, format=None)` | Save to a file path or binary stream. Without `format`, a path's suffix picks it (PNG otherwise). `PilImage` also passes Pillow's save options through. `kind=` is a deprecated name for `format`. |
 | `to_bytes(**kwargs) -> bytes` | Return the encoded image as `bytes`. Forwards kwargs (such as `format=`) to `save()`. |

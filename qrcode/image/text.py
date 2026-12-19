@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 
-from qrcode.image.base import BaseImage, _format_or_kind
+from qrcode.image.base import MAX_MODULES, BaseImage, _format_or_kind
 
 # A space, an upper half, a lower half and a full block, indexed by whether the
 # upper module (bit 0) and the lower one (bit 1) of a character are dark.
@@ -35,8 +35,18 @@ class TextImage(BaseImage):
     allowed_kinds = ("TEXT",)
     needs_drawrect = False
     accepted_options = frozenset({"invert", "tty"})
+    # The most modules the text may have, border included, so that a border
+    # from untrusted input can't use up the memory. None is no limit.
+    max_modules: int | None = MAX_MODULES
 
     def new_image(self, invert=False, tty=False):
+        size = self.width + self.border * 2
+        if self.max_modules is not None and size**2 > self.max_modules:
+            raise ValueError(
+                f"Text too large: {size} x {size} modules is more than "
+                f"{type(self).__name__}.max_modules ({self.max_modules}). Use a "
+                "smaller border, or set max_modules to allow it."
+            )
         for name, value in (("invert", invert), ("tty", tty)):
             if not isinstance(value, bool):
                 raise TypeError(f"{name} must be a boolean")

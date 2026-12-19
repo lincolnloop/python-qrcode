@@ -11,6 +11,7 @@ import pytest
 import qrcode
 from qrcode import util
 from qrcode.exceptions import DataOverflowError
+from qrcode.image.text import TextImage
 
 _unreachable = mock.Mock(side_effect=AssertionError("oversized data was encoded"))
 
@@ -137,3 +138,53 @@ def test_embedded_image_ratio_whole_image():
         embedded_image_ratio=1,
     )
     assert img.get_image().getpixel((0, 0)) == (255, 0, 0)
+
+
+def test_text_too_large_from_border():
+    # 1021 modules square, which is over a million.
+    with pytest.raises(ValueError, match="max_modules"):
+        qrcode.make("x", border=500, image_factory="text")
+
+
+def test_ascii_too_large_from_border():
+    qr = qrcode.QRCode(border=500)
+    qr.add_data("x")
+    with pytest.raises(ValueError, match="max_modules"):
+        qr.get_ascii()
+
+
+def test_text_limit_can_be_changed():
+    # A version 1 code with the default border is 29 modules wide.
+    class Exact(TextImage):
+        max_modules = 29 * 29
+
+    class Small(TextImage):
+        max_modules = 29 * 29 - 1
+
+    # Two rows of modules to a line.
+    assert str(qrcode.make("x", image_factory=Exact)).count("\n") == 15
+    with pytest.raises(ValueError, match="max_modules"):
+        qrcode.make("x", image_factory=Small)
+
+
+def test_text_limit_can_be_removed():
+    class Small(TextImage):
+        max_modules = 1
+
+    class Unlimited(Small):
+        max_modules = None
+
+    assert str(qrcode.make("x", image_factory=Unlimited)).count("\n") == 15
+
+
+def test_matrix_too_large_from_border():
+    qr = qrcode.QRCode()
+    qr.add_data("x")
+    # 999 modules square is under a million, and 1001 is over.
+    assert len(qr.get_matrix(border=489)) == 999
+    with pytest.raises(ValueError, match="border"):
+        qr.get_matrix(border=490)
+
+    qr.border = 490
+    with pytest.raises(ValueError, match="border"):
+        qr.get_matrix()

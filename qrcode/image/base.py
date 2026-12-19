@@ -100,6 +100,10 @@ DrawerAliases = dict[str, tuple[type[QRModuleDrawer], dict[str, Any]]]
 # without a decompression bomb warning (its Image.MAX_IMAGE_PIXELS).
 MAX_IMAGE_PIXELS = 89_478_485
 
+# The default most modules of a text image or a matrix, border included: a
+# thousand each way, where the largest QR Code is 177.
+MAX_MODULES = 1_000_000
+
 # The qrcode package, less its tests, which are callers like any other.
 # Not resolved, so that they match the code's filenames even through a link.
 _PACKAGE_DIR = str(Path(__file__).absolute().parent.parent) + os.sep

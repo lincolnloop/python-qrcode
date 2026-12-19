@@ -89,6 +89,8 @@ img.get_image().set("height", size)
 
 `PngImage` and `PilImage` raise `ValueError` for an image of more than `max_pixels` pixels: 89,478,485 by default, about 9,459 pixels square. Set `max_pixels` on a subclass for [a larger image](guides/output-formats.md#image-dimensions), or use SVG. `embedded_image_ratio` must be more than 0 and at most 1.
 
+Text output (`TextImage`, `get_ascii()`, `print_ascii()`) and `get_matrix()` raise `ValueError` for more than a million modules, border included: a border of more than 411 around the largest code.
+
 ### `BaseImage` is now an abstract base class
 
 Custom factories must implement `new_image()` and `save()`; omitting either now raises `TypeError` on instantiation. `drawrect()` is no longer abstract for factories that draw another way (`needs_context = True` or `needs_drawrect = False`).
