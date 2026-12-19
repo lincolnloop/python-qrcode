@@ -28,7 +28,7 @@ def test_svg_elements_are_all_in_the_svg_namespace(image_factory):
     Browsers draw nothing for shapes outside the SVG namespace.
     """
     img = qrcode.make("test", image_factory=image_factory)
-    root = ET.fromstring(img.to_string())
+    root = ET.fromstring(str(img))
 
     assert {element.tag.startswith(SVG) for element in root.iter()} == {True}
 

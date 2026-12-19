@@ -41,7 +41,16 @@ def test_svg_string():
     file_like = io.BytesIO()
     img.save(file_like)
     file_like.seek(0)
-    assert file_like.read() in img.to_string()
+    assert file_like.read().decode() in str(img)
+
+
+def test_svg_to_string_is_deprecated():
+    img = qrcode.make("data", image_factory="svg")
+    with pytest.warns(DeprecationWarning, match=r"str\(img\) or img.to_bytes\(\)"):
+        data = img.to_string()
+    assert data == str(img).encode("ascii", "xmlcharrefreplace")
+    with pytest.warns(DeprecationWarning, match="to_string"):
+        assert img.to_string(encoding="unicode") == str(img)
 
 
 def test_render_svg_with_background():
@@ -66,7 +75,7 @@ def test_svg_path_circle_radius_at_half_size():
         body=SvgPathCircleDrawer(size_ratio=Decimal("0.5")),
     )
     # A half-width module is 5px across with a box size of 10, so its radius is 2.5.
-    assert b"A2.5,2.5 " in img.to_string()
+    assert "A2.5,2.5 " in str(img)
 
 
 def test_svg_unknown_drawer_alias():

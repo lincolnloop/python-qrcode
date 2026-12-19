@@ -50,7 +50,7 @@ def test_svg_accepts_root_element_attributes(image_factory):
         preserveAspectRatio="none",
         attrib={"class": "some-css-class"},
     )
-    root = ET.fromstring(img.to_string())
+    root = ET.fromstring(str(img))
 
     assert root.get("id") == "code"
     assert root.get("preserveAspectRatio") == "none"
@@ -60,7 +60,7 @@ def test_svg_accepts_root_element_attributes(image_factory):
 @pytest.mark.parametrize("image_factory", SVG_FACTORIES)
 def test_svg_width_and_height_size_the_image(image_factory):
     img = make_image(image_factory, width="29mm", height="30mm")
-    root = ET.fromstring(img.to_string())
+    root = ET.fromstring(str(img))
 
     assert (root.get("width"), root.get("height")) == ("29mm", "30mm")
     # The number of modules is left alone.
@@ -76,7 +76,7 @@ def test_svg_width_must_be_a_string(image_factory):
 @pytest.mark.parametrize("image_factory", SVG_FACTORIES)
 def test_svg_accepts_color_arguments(image_factory):
     img = make_image(image_factory, fill_color="red", back_color="blue")
-    root = ET.fromstring(img.to_string())
+    root = ET.fromstring(str(img))
 
     bg_rects = [
         el for el in root if el.tag.endswith("rect") and el.get("width") == "100%"

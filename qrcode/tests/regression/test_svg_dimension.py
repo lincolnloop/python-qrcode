@@ -31,7 +31,7 @@ def test_svg_no_width_height(image_factory: BaseImageWithDrawer) -> None:
 
     # Create a svg with the specified factory and (optional) module drawer
     img = qr.make_image(image_factory=image_factory)
-    svg_str = img.to_string().decode("utf-8")
+    svg_str = str(img)
 
     # Check that width and height attributes are not present in the SVG tag
     svg_tag_match = re.search(r"<svg[^>]*>", svg_str)

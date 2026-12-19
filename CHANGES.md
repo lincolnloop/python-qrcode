@@ -148,6 +148,10 @@
   different values raises `ValueError`. The `kind` class attribute, a factory's
   default format, is unchanged.
 
+- `to_string()` on SVG images. Use `str(img)` for the markup as text, or
+  `to_bytes()` for the encoded document (with its XML declaration, for
+  `SvgImage`). It still works, with a `DeprecationWarning`.
+
 **Added:**
 
 - PNG and all SVG factories accept `color_mask` for solid fills and horizontal,

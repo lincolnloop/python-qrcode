@@ -4,12 +4,13 @@ import decimal
 import math
 import re
 import uuid
+import warnings
 from decimal import Decimal
 from typing import TYPE_CHECKING, Literal, overload
 
 import qrcode.image.base
 from qrcode.compat.etree import ET
-from qrcode.image.base import _format_or_kind
+from qrcode.image.base import _external_stacklevel, _format_or_kind
 from qrcode.image.styles.colormasks import _Gradient, _mask_colors
 from qrcode.image.styles.moduledrawers import svg as svg_drawers
 
@@ -218,11 +219,24 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         self.check_kind(format)
         self._write(stream)
 
+    def __str__(self) -> str:
+        """The SVG markup as text, without an XML declaration."""
+        return ET.tostring(self._img, encoding="unicode")
+
     def _repr_svg_(self) -> str:
         """Inline SVG for notebook displays, without the XML declaration."""
-        return self.to_string(encoding="unicode")
+        return str(self)
 
     def to_string(self, **kwargs):
+        """
+        Deprecated: use ``str(img)`` for text, or :meth:`to_bytes` for the
+        encoded document. The keyword arguments go to ``ET.tostring()``.
+        """
+        warnings.warn(
+            "to_string() is deprecated, use str(img) or img.to_bytes() instead.",
+            DeprecationWarning,
+            stacklevel=_external_stacklevel(),
+        )
         return ET.tostring(self._img, **kwargs)
 
     def new_image(self, *, fill_color=None, back_color=None, color_mask=None, **kwargs):

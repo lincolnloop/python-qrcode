@@ -152,7 +152,7 @@ img = qrcode.make(
 
 ```python
 svg_bytes = img.to_bytes()
-svg_text = img.to_string(encoding="unicode")
+svg_text = str(img)  # without the XML declaration
 ```
 
 ## Bytes & HTML

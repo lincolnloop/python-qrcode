@@ -137,4 +137,4 @@ def test_notebook_svg(factory):
     assert isinstance(svg, str)
     assert svg.startswith("<svg")
     assert ET.fromstring(svg).tag == "{http://www.w3.org/2000/svg}svg"
-    assert svg == image.to_string(encoding="unicode")
+    assert svg == str(image)

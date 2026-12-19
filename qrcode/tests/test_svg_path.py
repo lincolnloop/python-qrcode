@@ -109,7 +109,7 @@ def test_path_draws_the_matrix(image_factory, version, box_size, border):
     img = qr.make_image(image_factory=image_factory)
 
     matrix = qr.get_matrix()
-    assert path_matrix(img.to_string(), len(matrix)) == matrix
+    assert path_matrix(str(img), len(matrix)) == matrix
     size = len(matrix) * box_size
     assert img.get_image().get("viewBox") == f"0 0 {size} {size}"
 
@@ -121,7 +121,7 @@ def test_path_is_small():
 
     assert qr.version == 4
     # A square for each module took 11078 bytes.
-    assert len(img.to_string()) <= 1581
+    assert len(str(img)) <= 1581
 
 
 def test_path_is_scaled_to_the_box_size():
@@ -141,7 +141,7 @@ def test_path_is_scaled_to_a_fractional_box_size():
 
     assert img.get_image().get("viewBox") == "0 0 10.0 10.0"
     assert img.path.get("transform") == "scale(2.5)"
-    assert path_matrix(img.to_string(), 4) == [
+    assert path_matrix(str(img), 4) == [
         [False] * 4,
         [False, True, False, False],
         [False, True, True, False],
@@ -174,7 +174,7 @@ def test_path_keeps_the_width_and_height():
     root = img.get_image()
     assert (root.get("width"), root.get("height")) == ("29mm", "29mm")
     assert root.get("viewBox") == "0 0 410 410"
-    assert path_matrix(img.to_string(), 41) == qr.get_matrix()
+    assert path_matrix(str(img), 41) == qr.get_matrix()
 
 
 def test_path_runs_straight_through_diagonal_modules():
@@ -184,7 +184,7 @@ def test_path_runs_straight_through_diagonal_modules():
 
     assert img.path.get("d") == "M0 0h1v2h1v-1h-2z"
     assert img.path.get("fill-rule") == "evenodd"
-    assert path_matrix(img.to_string(), 2) == modules
+    assert path_matrix(str(img), 2) == modules
 
 
 @pytest.mark.parametrize(
@@ -208,14 +208,14 @@ def test_path_draws_awkward_shapes(modules, border):
         *([False] * border + row + [False] * border for row in modules),
         *[blank] * border,
     ]
-    assert path_matrix(img.to_string(), len(expected)) == expected
+    assert path_matrix(str(img), len(expected)) == expected
 
 
 def test_path_of_a_symbol_with_no_dark_modules_is_empty():
     img = make_path(svg.SvgPathFillImage, [[False] * 3] * 3, border=1)
 
     assert img.path.get("d") == ""
-    assert path_matrix(img.to_string(), 5) == [[False] * 5] * 5
+    assert path_matrix(str(img), 5) == [[False] * 5] * 5
 
 
 def test_path_uses_the_even_odd_rule_whatever_the_style():
@@ -264,7 +264,7 @@ def test_a_square_for_each_module_is_the_same_picture():
         eye=CustomSquareDrawer(),
     )
 
-    assert path_matrix(img.to_string(), 29) == qr.get_matrix()
+    assert path_matrix(str(img), 29) == qr.get_matrix()
 
 
 def test_script_svg_path(capfdbinary):
