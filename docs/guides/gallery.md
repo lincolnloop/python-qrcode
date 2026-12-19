@@ -2,7 +2,7 @@
 
 Pick a design and copy its Python recipe. Each example encodes the same URL.
 
-Shapes and gradients work without extra packages. For image masks and logos, use [SVG](#svg-image-mask-and-logo) or install [Pillow](styling.md#pillow-features) for PNG. Save the [sample logo](../assets/images/logo.png) as `logo.png` or use your own image.
+All recipes work without extra packages. For the logo examples, save the [sample logo](../assets/images/logo.png) as `logo.png` or use your own PNG.
 
 ## Basics
 
@@ -456,31 +456,24 @@ img.save("masked-logo.svg")
 
 ### Image mask
 
+Save the [PNG wave pattern](../assets/images/waves.png) as `waves.png`. Choose a dark image so the lightest parts still contrast with the background.
+
 <div class="qr-recipe" markdown>
 
 ```python
 import qrcode
-from PIL import Image, ImageOps
 from qrcode.image.styles.colormasks import ImageColorMask
-
-# Keep even the lightest parts of the mask dark enough to scan.
-mask = ImageOps.colorize(
-    Image.open("logo.png").convert("L"),
-    black="#153451",
-    white="#00746f",
-)
 
 img = qrcode.make(
     "https://github.com/lincolnloop/python-qrcode",
+    image_factory="png",
     body="rounded",
-    color_mask=ImageColorMask(
-        color_mask_image=mask,
-    ),
+    color_mask=ImageColorMask(color_mask_path="waves.png"),
 )
 img.save("image-mask.png")
 ```
 
-![Image mask QR code](../assets/images/image-mask.png)
+![Blue and teal waves across rounded QR modules](../assets/images/image-mask.png)
 
 </div>
 
@@ -495,6 +488,7 @@ import qrcode
 
 img = qrcode.make(
     "https://github.com/lincolnloop/python-qrcode",
+    image_factory="png",
     error_correction="H",
     body="rounded",
     fill_color="#1d3557",

@@ -131,16 +131,6 @@ def _parse_error_correction(error_correction) -> int:
     )
 
 
-_PIL_ONLY_OPTIONS = frozenset(
-    {
-        "embedded_image",
-        "embedded_image_path",
-        "embedded_image_ratio",
-        "embedded_image_resample",
-    }
-)
-
-
 def copy_2d_array(x):
     return [row[:] for row in x]
 
@@ -732,7 +722,7 @@ class QRCode(Generic[GenericImage]):
             try:
                 image_factory = resolve_factory("pil")
             except ImportError:
-                if kwargs.keys() & _PIL_ONLY_OPTIONS:
+                if "embedded_image_resample" in kwargs:
                     raise
                 image_factory = PngImage
 

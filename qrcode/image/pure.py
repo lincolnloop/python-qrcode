@@ -2,7 +2,7 @@
 PNG output written with the standard library only (zlib and struct).
 
 Plain codes use 1 bit per pixel. Antialiased shapes use 4-bit greyscale
-or a 16-entry palette with optional transparency. Gradients use RGB or RGBA.
+or a 16-entry palette with optional transparency. Gradients, image masks and logos use RGB or RGBA.
 """
 
 import binascii
@@ -19,7 +19,8 @@ from qrcode.image.base import (
     _style_option,
 )
 from qrcode.image.styles.body import BODY_SHAPES, BodyShape
-from qrcode.image.styles.colormasks import _Gradient, _mask_colors
+from qrcode.image.styles.colormasks import ImageColorMask, _Gradient, _mask_colors
+from qrcode.image.styles.embedded import logo_warnings, validate_ratio
 from qrcode.image.styles.eyes import EyeDrawer
 
 BLACK = (0, 0, 0, 255)
@@ -111,6 +112,9 @@ class PngImage(BaseImage):
     accepted_options = frozenset(
         {
             "color_mask",
+            "embedded_image",
+            "embedded_image_path",
+            "embedded_image_ratio",
             "fill_color",
             "back_color",
             "compress_level",
@@ -135,6 +139,9 @@ class PngImage(BaseImage):
         fill_color=None,
         back_color=None,
         color_mask=None,
+        embedded_image=None,
+        embedded_image_path=None,
+        embedded_image_ratio=0.25,
         compress_level=None,
         antialias=True,
         body=None,
@@ -168,19 +175,38 @@ class PngImage(BaseImage):
             if type(compress_level) is not int or compress_level not in range(10):
                 raise ValueError("compress_level must be an integer from 0 to 9")
             self.compress_level = compress_level
+        validate_ratio(embedded_image_ratio)
+        self.embedded_image_ratio = embedded_image_ratio
+        self.logo = self.mask = None
+        if embedded_image is not None or embedded_image_path is not None:
+            from qrcode.image._png_images import decode  # noqa: PLC0415
+
+            self.logo = decode(embedded_image, embedded_image_path)
         self.gradient: _Gradient | None = None
         if color_mask is not None:
-            fill_color, back_color, self.gradient = _mask_colors(
-                color_mask, fill_color, back_color
+            fill_color, back_color, paint = _mask_colors(
+                color_mask, fill_color, back_color, allow_image=True
             )
+            if isinstance(paint, ImageColorMask):
+                from qrcode.image._png_images import decode  # noqa: PLC0415
+
+                self.mask = decode(paint.color_mask_image, paint.color_mask_path)
+            else:
+                self.gradient = paint
         self.fill_color = BLACK if fill_color is None else to_rgba(fill_color)
         self.back_color = WHITE if back_color is None else to_rgba(back_color)
-        if self.gradient:
+        if self.gradient or self.mask or self.logo:
             self.greyscale = False
-            self.channels = 3 if self.back_color[3] == 255 else 4
+            self.channels = (
+                3 if self.back_color[3] == 255 and self.fill_color[3] == 255 else 4
+            )
             return
         # Black on white is the common case, and greyscale needs no palette.
         self.greyscale = (self.fill_color, self.back_color) == (BLACK, WHITE)
+
+    def warnings_for(self, qr):
+        if self.logo:
+            yield from logo_warnings(qr)
 
     def save(self, stream, format=None, *, kind=None):
         format = _format_or_kind(format, kind)
@@ -199,7 +225,7 @@ class PngImage(BaseImage):
         size = self.pixel_size
         depth = 4 if self.antialias else 1
         color_type = 0 if self.greyscale else 3
-        if self.gradient:
+        if self.gradient or self.mask or self.logo:
             depth = 8
             color_type = 2 if self.channels == 3 else 6
             color_chunks = b""
@@ -257,6 +283,11 @@ class PngImage(BaseImage):
         with filter type 0. Repeated rows use filter type 2 ("Up"), which
         stores differences from the row above as all zeros.
         """
+        if self.mask or self.logo:
+            from qrcode.image._png_images import scanlines  # noqa: PLC0415
+
+            yield from scanlines(self)
+            return
         if self.gradient:
             yield from self._gradient_lines(self.gradient)
             return

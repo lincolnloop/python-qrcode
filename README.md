@@ -1,6 +1,6 @@
 # python-qrcode
 
-Pure Python QR code generator. Generate **PNG**, **SVG**, **data URIs** and **terminal art** without extra packages. Customize shapes, corner markers and gradients in PNG and SVG. SVG also supports image fills and embedded logos. Add Pillow for the same features in raster output.
+Pure Python QR code generator. Generate **PNG**, **SVG**, **data URIs** and **terminal art** without extra packages. Customize PNG and SVG codes with shapes, corner markers, gradients, image masks and logos.
 
 **[Documentation](https://lincolnloop.github.io/python-qrcode/)** · **[Changelog](https://github.com/lincolnloop/python-qrcode/blob/main/CHANGES.md)** · **[Contributing](https://github.com/lincolnloop/python-qrcode/blob/main/CONTRIBUTING.md)**
 
@@ -12,7 +12,7 @@ Requires Python 3.11+. PNG, SVG, and terminal output work out of the box:
 pip install qrcode
 ```
 
-Install with the `pil` extra for [Pillow](https://pypi.org/project/pillow/) support (extra raster formats, image masks and embedded logos in PNGs):
+Install with the `pil` extra for [Pillow](https://pypi.org/project/pillow/) support (extra raster formats, image editing and custom color masks):
 
 ```bash
 pip install "qrcode[pil]"

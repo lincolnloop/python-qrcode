@@ -159,7 +159,7 @@ def test_svg_jpeg_and_pillow_source():
 
 
 def test_png_image_mask_error():
-    with pytest.raises(TypeError, match="SVG or Pillow"):
+    with pytest.raises(ValueError, match="SVG or Pillow"):
         qrcode.make(
             "QR", image_factory="png", color_mask=ImageColorMask(color_mask_image=MASK)
         )

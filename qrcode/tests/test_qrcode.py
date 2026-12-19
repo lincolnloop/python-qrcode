@@ -901,7 +901,7 @@ def test_pil_factory_alias_without_pil_raises_helpful_error(monkeypatch):
     assert isinstance(qrcode.make("test", body="rounded"), qrcode.image.PngImage)
 
     with pytest.raises(ImportError, match=r"qrcode\[pil\]"):
-        qrcode.make("test", body="rounded", embedded_image_path="logo.png")
+        qrcode.make("test", body="rounded", embedded_image_resample=1)
 
     with pytest.raises(ImportError, match=r"qrcode\[pil\]"):
         _ = qrcode.image.PilImage

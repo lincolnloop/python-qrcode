@@ -4,8 +4,8 @@ Use `qrcode.make(data)` for PNG. For other formats, set `image_factory` to a sho
 
 | Output | Shortcut | When to use it |
 | --- | --- | --- |
-| [PNG](#png) | `"png"` | [Body shapes, eyes and gradients](styling.md) without Pillow |
-| PNG, JPEG, WebP, GIF | `"pil"` | Edit with Pillow or [add shapes, gradients and logos](styling.md) |
+| [PNG](#png) | `"png"` | [Shapes, gradients, image masks and logos](styling.md) without Pillow |
+| PNG, JPEG, WebP, GIF | `"pil"` | Edit with Pillow or use artwork in other raster formats |
 | [SVG](#svg) | `"svg-path"` | Compact vector graphics |
 | SVG rectangles | `"svg"` | Edit individual modules |
 | Inline SVG | `"svg-fragment"` | Embed in HTML without an XML declaration |
@@ -34,7 +34,9 @@ The built-in PNG and SVG factories use temporary files for desktop previews; use
 
 The default factory is `PngImage` unless Pillow is installed, in which case it’s `PilImage`. Both smooth custom shapes and accept hex colors and RGB or RGBA tuples.
 
-For solid colors, the built-in `"png"` writer keeps plain squares at 1 bit per pixel. For curves and fractional gaps, it samples a 4 × 4 grid per pixel and stores 16 shades in a 4-bit PNG. This also works with transparent backgrounds. Set `antialias=False` for smaller, two-color files or processes such as engraving. [Gradients](styling.md#color-masks) use RGB or RGBA with 8 bits per channel.
+For solid colors, the built-in `"png"` writer keeps plain squares at 1 bit per pixel. For curves and fractional gaps, it samples a 4 × 4 grid per pixel and stores 16 shades in a 4-bit PNG. This also works with transparent backgrounds. Set `antialias=False` for smaller, two-color files or processes such as engraving.
+
+[Gradients](styling.md#color-masks), [image masks](styling.md#image-masks) and [logos](styling.md#embedded-logos) use RGB or RGBA with 8 bits per channel. Select `image_factory="png"` to use the built-in reader for PNG artwork even when Pillow is installed.
 
 ```python
 import qrcode

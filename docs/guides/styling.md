@@ -1,6 +1,6 @@
 # Styling & Logos
 
-PNG, Pillow and [SVG](output-formats.md#svg) share the same `body`, `eye` and `eye_center` shapes. PNG and SVG include [gradients](#color-masks) with the standard install. Use SVG for [image fills](#image-masks) and [logos](#embedded-logos) without extra packages, or install [Pillow](#pillow-features) for those features in PNG.
+PNG, Pillow and [SVG](output-formats.md#svg) share the same `body`, `eye` and `eye_center` shapes. The standard install includes [gradients](#color-masks), [image masks](#image-masks) and [logos](#embedded-logos) for both PNG and SVG.
 
 !!! warning "Test your design"
     Keep the contrast high and scan the finished code at its intended size and angle. Square eyes are the safest choice, especially when the code may be rotated. Use `error_correction="H"` for logos.
@@ -142,11 +142,23 @@ Masks in `qrcode.image.styles.colormasks` accept RGB or RGBA tuples. An RGBA bac
 
 ## Image masks
 
-An image mask fills the dark modules and eyes with one picture stretched across the code. Choose a dark image so even the lightest parts contrast with the background. See the [SVG example](gallery.md#svg-image-mask-and-logo) or the [Pillow recipe](gallery.md#image-mask).
+An image mask fills the dark modules and eyes with one picture stretched across the code. Choose a dark image so even the lightest parts contrast with the background. See the [SVG example](gallery.md#svg-image-mask-and-logo) or the [PNG recipe](gallery.md#image-mask).
 
-Pass `ImageColorMask(color_mask_path="waves.svg")` as `color_mask`. The background defaults to white. For an image in memory, use `color_mask_image` instead.
+Pass `ImageColorMask(color_mask_path="waves.png")` as `color_mask`. The background defaults to white. For an image in memory, use `color_mask_image` instead.
 
-SVG output accepts PNG, JPEG and self-contained SVG files for both masks and logos. The writer embeds the original file in a data URI. Use artwork with all its resources included, since the writer doesn't fetch linked files. For `color_mask_image` and `embedded_image`, pass encoded bytes, a binary stream or a Pillow image.
+### Artwork for masks and logos
+
+Choose a factory based on the artwork you have. Pass a file path with `color_mask_path` or `embedded_image_path`. For in-memory artwork, use `color_mask_image` or `embedded_image`.
+
+| Factory | Artwork files | In memory |
+| --- | --- | --- |
+| `"png"` | PNG | Encoded PNG bytes or a binary stream |
+| SVG factories | PNG, JPEG or self-contained SVG | Encoded bytes, a binary stream or a Pillow image |
+| [`"pil"`](#pillow-features) | Formats Pillow can open | Pillow image |
+
+The built-in PNG reader supports grayscale, indexed, RGB and alpha images, including interlaced PNGs. It rounds 16-bit channels to 8 bits after checking transparency. Each source file can be up to 16 MiB and 4,000,000 pixels, with neither side longer than 16,384 pixels. For faster rendering, use artwork close to the size it will appear in the code.
+
+SVG embeds the original file as a data URI. Include all resources in the artwork because the writer doesn't fetch linked files.
 
 ## Embedded logos
 
@@ -175,13 +187,13 @@ img.save("styled-logo.svg")
 | Option | Default | Description |
 | --- | --- | --- |
 | `embedded_image_path` | `None` | Path to an image file to center on the QR code |
-| `embedded_image` | `None` | Pillow image, or encoded bytes or a binary stream for SVG output. Takes precedence over the path. |
-| `embedded_image_ratio` | `0.25` | Longest side of the logo as a fraction (`0`–`1`) of QR width |
-| `embedded_image_resample` | `Image.Resampling.LANCZOS` | Pillow only. SVG scales the original artwork in the viewer. |
+| `embedded_image` | `None` | [In-memory artwork](#artwork-for-masks-and-logos). Takes precedence over the path. |
+| `embedded_image_ratio` | `0.25` | Longest side of the logo as a fraction of QR width, greater than 0 and at most 1 |
+| `embedded_image_resample` | `Image.Resampling.LANCZOS` | Pillow only. The built-in PNG writer uses bilinear resizing. SVG scales the original artwork in the viewer. |
 
 ## Pillow features
 
-Install Pillow for raster output with image masks or logos. Select `image_factory="pil"` or let the default factory pick Pillow.
+Install Pillow to use JPEG artwork in PNG output, choose a logo resampling filter or write custom color masks. Select `image_factory="pil"` or let the default factory pick Pillow.
 
 === "pip"
 

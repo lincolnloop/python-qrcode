@@ -232,7 +232,7 @@ class ImageColorMask(QRColorMask):
         self.has_transparency = len(self.back_color) == 4
 
     def initialize(self, styledPilImage, image):
-        # Only Pillow needs decoded pixels. SVG embeds the original bytes.
+        # The PNG and SVG writers read the source directly.
         from PIL import Image  # noqa: PLC0415
 
         self.paint_color = styledPilImage.paint_color
@@ -281,7 +281,5 @@ def _mask_colors(mask, fill_color, back_color, *, allow_image=False):
         kind = "radial" if type(mask) is RadialGradiantColorMask else "square"
         start, end = mask.center_color, mask.edge_color
     else:
-        raise TypeError(
-            "Unsupported color_mask. Image masks require SVG or Pillow. Custom masks require Pillow."
-        )
+        raise TypeError("Unsupported color_mask. Custom masks require Pillow.")
     return None, rgba(mask.back_color), _Gradient(kind, rgba(start), rgba(end))

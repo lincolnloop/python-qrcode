@@ -123,7 +123,7 @@ All built-in factories inherit from `qrcode.image.base.BaseImage` and are re-exp
 
 `"png"`, `"pil"` and all SVG factories support [body shapes](../guides/styling.md#module-shapes). Set `body` to `"square"` (default), `"circle"`, `"gapped-square"`, `"gapped-circle"`, `"rounded"`, `"horizontal-bars"` or `"vertical-bars"`. `PngImage` accepts only string aliases for `body`, `eye`, and `eye_center`, whereas `PilImage` and SVG factories also accept module drawer instances for `body` and `eye`. Pillow uses its fast 1-bit mode for plain black and white squares.
 
-PNG, Pillow and SVG accept [solid and gradient color masks](../guides/styling.md#color-masks). Use `color_mask` in place of `fill_color` and `back_color` — combining a non-`None` `color_mask` with `fill_color` or `back_color` raises `ValueError` (`color_mask=None` is treated as no color mask). SVG and Pillow also support [image masks](../guides/styling.md#image-masks) and [logos](../guides/styling.md#embedded-logos). Custom masks require Pillow.
+PNG, Pillow and SVG accept [solid and gradient color masks](../guides/styling.md#color-masks). Use `color_mask` in place of `fill_color` and `back_color` — combining a non-`None` `color_mask` with `fill_color` or `back_color` raises `ValueError` (`color_mask=None` is treated as no color mask). All three support [image masks](../guides/styling.md#image-masks) and [logos](../guides/styling.md#embedded-logos). See [supported artwork](../guides/styling.md#artwork-for-masks-and-logos) for input formats and limits. Custom masks require Pillow.
 
 For PNG, Pillow and SVG images, [custom eyes](../guides/styling.md#custom-eyes) accept `"square"`, `"rounded"`, `"squircle"`, `"leaf"` and `"bevel"` for the frame and center. `eye` sets both. `eye_center` overrides the center alone and requires a named `eye` style (or `eye=None`, not a drawer instance). `"circle"`, `"cushion"` and `"extra-rounded"` are available only through `eye_center` for these markers. Use `body="circle"` for dotted data modules on supported factories.
 
@@ -131,7 +131,7 @@ For PNG, Pillow and SVG images, [custom eyes](../guides/styling.md#custom-eyes) 
 
 | Class | Shortcut | Module | Accepted `make_image()` kwargs |
 | --- | --- | --- | --- |
-| `PngImage` *(alias `PyPNGImage`)* | `"png"` | `qrcode.image.pure` | `color_mask`, `body`, `eye`, `eye_center`, `fill_color`, `back_color`, [`antialias`](../guides/output-formats.md#png) (default `True`), `compress_level` (0–9, default 6) |
+| `PngImage` *(alias `PyPNGImage`)* | `"png"` | `qrcode.image.pure` | `color_mask`, `body`, `eye`, `eye_center`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, [`antialias`](../guides/output-formats.md#png) (default `True`), `compress_level` (0–9, default 6) |
 | `PilImage` | `"pil"` | `qrcode.image.pil` | `body`, `eye`, `eye_center`, `color_mask`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `embedded_image_resample` |
 | `SvgFragmentImage` | `"svg-fragment"` | `qrcode.image.svg` | `color_mask`, `body`, `eye`, `eye_center`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `attrib`, plus any non-underscore string root SVG attribute with a valid XML name (e.g., `width`, `height`, `viewBox`) |
 | `SvgImage` / `SvgFillImage` | `"svg"` / `"svg-fill"` | `qrcode.image.svg` | Same as `SvgFragmentImage` |
