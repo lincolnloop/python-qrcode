@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from qrcode.image.base import BaseImage, BaseImageWithDrawer
 from qrcode.image.pure import PngImage, PyPNGImage
+from qrcode.image.text import TextImage
 
 if TYPE_CHECKING:
     from qrcode.image.pil import PilImage as PilImage
@@ -26,6 +27,7 @@ FACTORIES: dict[str, str] = {
     "svg-fragment": "qrcode.image.svg.SvgFragmentImage",
     "svg-path": "qrcode.image.svg.SvgPathImage",
     "svg-path-fill": "qrcode.image.svg.SvgPathFillImage",
+    "text": "qrcode.image.text.TextImage",
 }
 
 _LAZY_EXPORTS: dict[str, str] = {
@@ -49,6 +51,7 @@ __all__ = [
     "SvgImage",
     "SvgPathFillImage",
     "SvgPathImage",
+    "TextImage",
     "resolve_factory",
 ]
 

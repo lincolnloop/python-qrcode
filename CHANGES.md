@@ -29,8 +29,8 @@
   booleans, floats, or numeric strings via `int()`.
 
 - `image_factory` now accepts built-in string shortcuts (`"png"`, `"pil"`,
-  `"svg"`, `"svg-fill"`, `"svg-fragment"`, `"svg-path"`, `"svg-path-fill"`).
-  An unrecognized string raises `ValueError`; non-string,
+  `"svg"`, `"svg-fill"`, `"svg-fragment"`, `"svg-path"`, `"svg-path-fill"`,
+  `"text"`). An unrecognized string raises `ValueError`; non-string,
   non-`BaseImage` values raise `TypeError` (rather than `AssertionError`, which
   `python -O` skipped).
 
@@ -177,6 +177,11 @@
   `qr` command, automatic `svg-path` selection for `.svg` `--output` files, and
   `svg-fill` and `svg-path-fill` factory aliases. (ashishdhillon
   in [#451], closes [#114])
+- A `TextImage` factory (`"text"`) for the Unicode half-block output of
+  `get_ascii()`, which it now renders, with `invert` and `tty` options. It
+  saves UTF-8 text, so `to_bytes()` and `save("qr.txt")` work, and the `qr`
+  command uses it for terminal output and `--ascii`, and picks it for a `.txt`
+  `--output`. Other factories now refuse to save to a `.txt` path.
 - `to_bytes()` and `to_data_uri()` on `BaseImage` (available on all image
   factories), plus `modules_count` on `BaseImage`.
 - `qrcode.image` re-exports of built-in image factories (with lazy loading for
@@ -196,6 +201,9 @@
   on headless systems or when a viewer reports a launch failure.
 
 **Changed:**
+
+- `qr --ascii --output` writes UTF-8 with LF line endings on all platforms
+  (it wrote CRLF on Windows).
 
 - Data is now split into numeric, alphanumeric and byte chunks in the way that
   takes the fewest bits, for the version it ends up in, rather than by looking

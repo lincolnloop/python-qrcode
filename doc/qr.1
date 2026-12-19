@@ -27,9 +27,10 @@ Full python path to the image factory class to create the
 image with. You can use the following shortcuts to the
 built-in image factory classes: pil (default), png (
 default if pillow is not installed), svg,
-svg-fill, svg-fragment, svg-path, svg-path-fill. When
+svg-fill, svg-fragment, svg-path, svg-path-fill, text. When
 \-\-factory and \-\-ascii are omitted and \-\-output ends
-with .svg, svg-path is selected automatically.
+with .svg, svg-path is selected automatically, and text
+when it ends with .txt.
 A full path is imported, so only give one which you trust.
 .RE
 
@@ -105,8 +106,8 @@ Print as Unicode ASCII art even if stdout is redirected or
 \fB\ \-\-output=PATH\fR
 .RS 4
 Write output directly to a file instead of stdout. A .svg
-suffix selects the svg-path factory when \-\-factory and
-\-\-ascii are not given.
+suffix selects the svg-path factory and a .txt suffix the
+text factory when \-\-factory and \-\-ascii are not given.
 .RE
 
 .PP

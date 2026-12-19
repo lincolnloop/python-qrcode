@@ -16,11 +16,16 @@ def bad_read():
     raise UnicodeDecodeError("utf-8", b"0x80", 0, 1, "invalid start byte")
 
 
+def tty_text(data="testtext"):
+    qr = qrcode.QRCode()
+    qr.add_data(data)
+    return qr.get_ascii(tty=True)
+
+
 @mock.patch("os.isatty", return_value=True)
-@mock.patch("qrcode.main.QRCode.print_ascii")
-def test_isatty(mock_print_ascii, mock_isatty):
+def test_isatty(mock_isatty, capfd):
     main(["testtext"])
-    mock_print_ascii.assert_called_with(tty=True)
+    assert capfd.readouterr().out == tty_text()
 
 
 @mock.patch("os.isatty", return_value=True)
@@ -31,23 +36,17 @@ def test_piped(mock_stdout_isatty, mock_isatty):
 
 
 @mock.patch("os.isatty", return_value=True)
-def test_stdin(mock_isatty):
-    with (
-        mock.patch("qrcode.main.QRCode.print_ascii") as mock_print_ascii,
-        mock.patch("sys.stdin") as mock_stdin,
-    ):
+def test_stdin(mock_isatty, capfd):
+    with mock.patch("sys.stdin") as mock_stdin:
         mock_stdin.buffer.read.return_value = "testtext"
         main([])
         assert mock_stdin.buffer.read.called
-        mock_print_ascii.assert_called_with(tty=True)
+    assert capfd.readouterr().out == tty_text()
 
 
 @mock.patch("os.isatty", return_value=True)
-def test_stdin_py3_unicodedecodeerror(mock_isatty):
-    with (
-        mock.patch("qrcode.main.QRCode.print_ascii") as mock_print_ascii,
-        mock.patch("sys.stdin") as mock_stdin,
-    ):
+def test_stdin_py3_unicodedecodeerror(mock_isatty, capfd):
+    with mock.patch("sys.stdin") as mock_stdin:
         mock_stdin.buffer.read.return_value = "testtext"
         mock_stdin.read.side_effect = bad_read
         # sys.stdin.read() will raise an error...
@@ -55,7 +54,7 @@ def test_stdin_py3_unicodedecodeerror(mock_isatty):
             sys.stdin.read()
         # ... but it won't be used now.
         main([])
-        mock_print_ascii.assert_called_with(tty=True)
+    assert capfd.readouterr().out == tty_text()
 
 
 def test_optimize():

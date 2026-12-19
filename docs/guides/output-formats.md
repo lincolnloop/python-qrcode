@@ -190,6 +190,10 @@ qr.add_data("Some data")
 text = qr.get_ascii()
 qr.print_ascii(invert=True)
 
+# The same text from the "text" image factory, which can also save it
+img = qr.make_image("text", invert=True)
+img.save("qr.txt")  # UTF-8
+
 # ANSI background colors (requires a TTY)
 qr.print_tty()
 

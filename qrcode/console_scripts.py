@@ -120,7 +120,8 @@ def main(args=None):
         "--output",
         help="The output file. If not specified, the image is sent to "
         "the standard output. A '.svg' suffix selects the 'svg-path' factory "
-        "when --factory and --ascii are not given.",
+        "and a '.txt' suffix the 'text' factory when --factory and --ascii are "
+        "not given.",
     )
 
     opts, args = parser.parse_args(args)
@@ -133,10 +134,10 @@ def main(args=None):
                 image_factory = get_factory(opts.factory)
         except (AttributeError, ImportError, ValueError) as e:
             raise_error(str(e))
-    elif opts.output and not opts.ascii and Path(opts.output).suffix.lower() == ".svg":
-        image_factory = qrcode.image.SvgPathImage
     else:
-        image_factory = None
+        image_factory = _infer_factory(opts.output, opts.ascii)
+    # Text the script chose itself, which ignores the image styling options.
+    implicit_text = not opts.factory and image_factory is qrcode.image.TextImage
 
     try:
         qr = qrcode.QRCode(
@@ -164,23 +165,14 @@ def main(args=None):
     except qrcode.exceptions.DataOverflowError as e:
         raise_error(str(e))
 
-    if image_factory is None and (
-        opts.ascii or (not opts.output and os.isatty(sys.stdout.fileno()))
-    ):
-        if opts.output:
-            with Path(opts.output).open("w", encoding="utf-8") as out:
-                qr.print_ascii(out=out, tty=False)
-        else:
-            _ensure_stdout_can_print_blocks()
-            qr.print_ascii(tty=not opts.ascii)
-        return
-
     kwargs = {}
-    if opts.fill_color is not None:
+    if implicit_text and not opts.output and not opts.ascii:
+        kwargs["tty"] = True
+    if not implicit_text and opts.fill_color is not None:
         kwargs["fill_color"] = opts.fill_color
-    if opts.back_color is not None:
+    if not implicit_text and opts.back_color is not None:
         kwargs["back_color"] = opts.back_color
-    if opts.factory_drawer:
+    if opts.factory_drawer and not implicit_text:
         aliases = _body_names(qr.image_factory)
         if not aliases:
             raise_error("The selected factory has no drawer aliases.")
@@ -197,14 +189,44 @@ def main(args=None):
 
     if opts.output:
         try:
-            format = img._format_for_path(opts.output)
+            # --ascii writes text whatever the suffix.
+            if implicit_text and opts.ascii:
+                format = "TEXT"
+            else:
+                format = img._format_for_path(opts.output)
             data = img.to_bytes(format=format) if format else img.to_bytes()
         except (OSError, ValueError) as e:
             raise_error(str(e))
         Path(opts.output).write_bytes(data)
+    elif image_factory is qrcode.image.TextImage:
+        _ensure_stdout_can_print_blocks()
+        img.save(sys.stdout)
+        sys.stdout.flush()
     else:
         sys.stdout.flush()
         img.save(sys.stdout.buffer)
+
+
+def _infer_factory(output: str | None, ascii: bool) -> type[BaseImage] | None:
+    """
+    The factory for when --factory isn't given: text for --ascii, a terminal
+    or a '.txt' file, 'svg-path' for a '.svg' file, else the default.
+    """
+    if ascii or (not output and _stdout_is_tty()):
+        return qrcode.image.TextImage
+    suffix = Path(output).suffix.lower() if output else ""
+    if suffix == ".svg":
+        return qrcode.image.SvgPathImage
+    if suffix == ".txt":
+        return qrcode.image.TextImage
+    return None
+
+
+def _stdout_is_tty() -> bool:
+    try:
+        return os.isatty(sys.stdout.fileno())
+    except (OSError, ValueError):  # No file descriptor, as for an io.StringIO.
+        return False
 
 
 def _ensure_stdout_can_print_blocks() -> None:

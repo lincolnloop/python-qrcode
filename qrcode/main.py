@@ -9,6 +9,7 @@ from qrcode import constants, exceptions, util
 from qrcode.image import resolve_factory
 from qrcode.image.base import BaseImage, _external_stacklevel
 from qrcode.image.pure import PngImage
+from qrcode.image.text import TextImage
 
 ModulesType = list[list[bool | None]]
 # Cache modules generated just based on the QR Code version
@@ -684,36 +685,7 @@ class QRCode(Generic[GenericImage]):
         :param tty: use fixed TTY color codes (forces invert=True)
         :param invert: invert the ASCII characters (solid <-> transparent)
         """
-        if self.data_cache is None:
-            self.make()
-
-        modcount = self.modules_count
-        codes = [bytes((code,)).decode("cp437") for code in (255, 223, 220, 219)]
-        output = []
-        if tty:
-            invert = True
-        if invert:
-            codes.reverse()
-
-        def get_module(x, y) -> int:
-            if invert and self.border and max(x, y) >= modcount + self.border:
-                return 1
-            if min(x, y) < 0 or max(x, y) >= modcount:
-                return 0
-            return cast("int", self.modules[x][y])
-
-        for r in range(-self.border, modcount + self.border, 2):
-            if tty:
-                if not invert or r < modcount + self.border - 1:
-                    output.append("\x1b[48;5;232m")  # Background black
-                output.append("\x1b[38;5;255m")  # Foreground white
-            for c in range(-self.border, modcount + self.border):
-                pos = get_module(r, c) + (get_module(r + 1, c) << 1)
-                output.append(codes[pos])
-            if tty:
-                output.append("\x1b[0m")
-            output.append("\n")
-        return "".join(output)
+        return str(self.make_image(TextImage, tty=tty, invert=invert))
 
     def print_ascii(self, out=None, tty=False, invert=False):
         """

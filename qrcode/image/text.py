@@ -1,0 +1,102 @@
+"""
+Text output: the QR code drawn with Unicode half-block characters, two module
+rows to each line of text.
+"""
+
+from __future__ import annotations
+
+import os
+
+from qrcode.image.base import BaseImage, _format_or_kind
+
+# A space, an upper half, a lower half and a full block, indexed by whether the
+# upper module (bit 0) and the lower one (bit 1) of a character are dark.
+# The space is a no-break space, as cp437 code 255 always gave.
+_BLOCKS = ("\xa0", "\u2580", "\u2584", "\u2588")
+
+_TTY_BACKGROUND = "\x1b[48;5;232m"
+_TTY_FOREGROUND = "\x1b[38;5;255m"
+_TTY_RESET = "\x1b[0m"
+
+
+class TextImage(BaseImage):
+    """
+    The QR code as text, which ``str(img)`` returns and :meth:`save`
+    writes as UTF-8.
+
+    ``box_size`` doesn't apply: each module is half a character.
+
+    :param invert: swap the solid and empty characters, for light text on a
+        dark background.
+    :param tty: add ANSI codes for white on black, which also inverts.
+    """
+
+    kind = "TEXT"
+    allowed_kinds = ("TEXT",)
+    needs_drawrect = False
+    accepted_options = frozenset({"invert", "tty"})
+
+    def new_image(self, invert=False, tty=False):
+        for name, value in (("invert", invert), ("tty", tty)):
+            if not isinstance(value, bool):
+                raise TypeError(f"{name} must be a boolean")
+        self.tty = tty
+        self.invert = invert or tty
+
+    def get_image(self, **kwargs) -> str:
+        return str(self)
+
+    def __str__(self) -> str:
+        """Return the QR code as text, ending with a newline."""
+        size = self.width
+        border = self.border
+        invert = self.invert
+        blocks = _BLOCKS[::-1] if invert else _BLOCKS
+        modules = self.modules
+
+        def dark(row: int, col: int) -> int:
+            # Inverted, the border past the last row and column stays dark so
+            # that the light quiet zone isn't lost against a dark background.
+            # The rows and columns before the first get the terminal's own.
+            if invert and border and max(row, col) >= size + border:
+                return 1
+            if min(row, col) < 0 or max(row, col) >= size:
+                return 0
+            return int(modules[row][col])
+
+        output = []
+        for row in range(-border, size + border, 2):
+            if self.tty:
+                if row < size + border - 1:
+                    output.append(_TTY_BACKGROUND)
+                output.append(_TTY_FOREGROUND)
+            output.extend(
+                blocks[dark(row, col) + (dark(row + 1, col) << 1)]
+                for col in range(-border, size + border)
+            )
+            if self.tty:
+                output.append(_TTY_RESET)
+            output.append("\n")
+        return "".join(output)
+
+    def show(self) -> None:
+        """Print the QR code to standard output."""
+        print(str(self), end="", flush=True)  # noqa: T201
+
+    def save(self, stream, format=None, *, kind=None):
+        """
+        Write the text to a path or stream: as UTF-8 to a path or a binary
+        stream, as ``str`` to a text stream (one with an ``encoding``).
+        """
+        format = _format_or_kind(format, kind)
+        if format is None:
+            self.check_path_kind(stream)
+        self.check_kind(format)
+        text = str(self)
+        if isinstance(stream, (str, bytes, os.PathLike)):
+            with open(stream, "wb") as f:  # noqa: PTH123 (Path rejects bytes PathLike)
+                f.write(text.encode("utf-8"))
+        elif hasattr(stream, "encoding"):
+            stream.write(text)
+        else:
+            stream.write(text.encode("utf-8"))

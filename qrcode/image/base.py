@@ -23,6 +23,7 @@ _MIME_TYPES = {
     "JPEG": "image/jpeg",
     "PNG": "image/png",
     "SVG": "image/svg+xml",
+    "TEXT": "text/plain;charset=utf-8",
     "WEBP": "image/webp",
 }
 
@@ -45,6 +46,7 @@ _SUFFIX_KINDS = {
     ".svg": "SVG",
     ".tif": "TIFF",
     ".tiff": "TIFF",
+    ".txt": "TEXT",
     ".webp": "WEBP",
     ".xbm": "XBM",
 }

@@ -12,7 +12,7 @@ In a terminal, `qr` prints Unicode blocks. Redirect output or use `--output` to 
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `--factory=FACTORY` | `pil` or `png` *(or `svg-path` for `.svg` `--output`)* | Image factory shortcut (`pil`, `png`, `svg`, `svg-fill`, `svg-fragment`, `svg-path`, `svg-path-fill`) or full Python import path. |
+| `--factory=FACTORY` | `pil` or `png` *(or `svg-path` for `.svg` `--output`)* | Image factory shortcut (`pil`, `png`, `svg`, `svg-fill`, `svg-fragment`, `svg-path`, `svg-path-fill`, `text`) or full Python import path. |
 | `--factory-drawer=DRAWER` | `square` | [Body shape](../guides/styling.md#module-shapes) for `png`, `pil` or any SVG factory. |
 | `--error-correction=LEVEL` | `M` | Error correction level: `L` (7%), `M` (15%), `Q` (25%), `H` (30%). |
 | `--box-size=SIZE` | `10` | Module size in pixels (or SVG `viewBox` units). Ignored for terminal output. |
@@ -22,7 +22,7 @@ In a terminal, `qr` prints Unicode blocks. Redirect output or use `--output` to 
 | `--back-color=COLOR` | *(factory default)* | Background color (e.g. `white`, `transparent`, `#f1faee`). Ignored for terminal output. |
 | `--optimize=OPTIMIZE` | *(on)* | Pass `0` to encode data as a single chunk rather than optimal numeric/alphanumeric/byte chunks. Any non-zero integer enables optimization. |
 | `--ascii` | `false` | Force Unicode block output even when `stdout` is redirected or `--output` is set (ignored if `--factory` is explicitly specified). |
-| `--output=PATH` | `stdout` | Write output directly to a file instead of `stdout`. A `.svg` suffix selects `svg-path` automatically unless `--factory` or `--ascii` is given. Other suffixes pick the Pillow format; a suffix the factory can't write is an error. |
+| `--output=PATH` | `stdout` | Write output directly to a file instead of `stdout`. A `.svg` suffix selects `svg-path`, and a `.txt` suffix `text`, automatically unless `--factory` or `--ascii` is given. Other suffixes pick the Pillow format; a suffix the factory can't write is an error. |
 | `--version` | — | Print installed `qrcode` version and exit. |
 | `-h`, `--help` | — | Show help message and exit. |
 
