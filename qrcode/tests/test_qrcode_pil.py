@@ -449,3 +449,24 @@ def test_save_kind_is_deprecated(tmp_path, factory):
         img.save(io.BytesIO(), kind="PNG", format="JPEG")
     with pytest.deprecated_call():
         img.save(io.BytesIO(), kind="png", format="PNG")
+
+
+def test_none_color_options_mean_the_default():
+    plain = qrcode.make("test", image_factory="styled-pil")
+    for kwargs in (
+        {"color_mask": None},
+        {"color_mask": None, "fill_color": "black"},
+        {"color_mask": None, "fill_color": None, "back_color": None},
+    ):
+        img = qrcode.make("test", image_factory="styled-pil", **kwargs)
+        assert img.to_bytes() == plain.to_bytes()
+    mask = colormasks.SolidFillColorMask(front_color=RED)
+    expected = qrcode.make("test", image_factory="styled-pil", color_mask=mask)
+    img = qrcode.make(
+        "test",
+        image_factory="styled-pil",
+        color_mask=mask,
+        fill_color=None,
+        back_color=None,
+    )
+    assert img.to_bytes() == expected.to_bytes()

@@ -116,9 +116,11 @@ class StyledPilImage(qrcode.image.base.BaseImageWithDrawer):
         Use ``color_mask``, or build a solid one from ``fill_color`` and
         ``back_color``.
         """
-        if "fill_color" not in kwargs and "back_color" not in kwargs:
-            return kwargs.get("color_mask", SolidFillColorMask())
-        if "color_mask" in kwargs:
+        # None means not given, for each of these.
+        color_mask = kwargs.get("color_mask")
+        if kwargs.get("fill_color") is None and kwargs.get("back_color") is None:
+            return SolidFillColorMask() if color_mask is None else color_mask
+        if color_mask is not None:
             msg = "Pass either color_mask or fill_color and back_color, not both."
             raise ValueError(msg)
 
