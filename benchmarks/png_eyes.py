@@ -21,7 +21,7 @@ def main():
             ("pil", "pil"),
             ("cold", PngImage),
             ("warm", PngImage),
-            ("Pillow", "styled-pil"),
+            ("Pillow", "pil"),
         ):
             options = (
                 {}

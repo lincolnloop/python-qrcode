@@ -6,6 +6,8 @@ Use Python 3.11+ and Pillow 13.0.0+ for `qrcode[pil]` or `qrcode[all]`. Wheels n
 
 | Before | After |
 | --- | --- |
+| `image_factory="styled-pil"` | `image_factory="pil"` |
+| `qrcode.image.styledpil.StyledPilImage` | `qrcode.image.pil.PilImage` |
 | `module_drawer=drawer` | `body=drawer` |
 | `eye_drawer=drawer` | `eye=drawer` |
 | `qrcode.make(None)` | `qrcode.make("None")` to encode the literal text |
@@ -14,11 +16,13 @@ Use Python 3.11+ and Pillow 13.0.0+ for `qrcode[pil]` or `qrcode[all]`. Wheels n
 | `qr --factory=pymaging` | `qr --factory=png` |
 | `except KeyError` for unknown drawers | `except ValueError` |
 
+`PilImage` now handles plain and styled images. The deprecated `StyledPilImage` class and `"styled-pil"` shortcut still work and retain RGB output for plain codes. With `"pil"`, plain black and white codes use 1-bit output. Call `img.convert("RGB")` if you need RGB pixels.
+
 The old styling keywords still work with a deprecation warning. Use `eye` for the entire marker and `eye_center` only for a different centre. [See the eye gallery](guides/gallery.md#custom-eyes).
 
 Circular frames and dotted eyes are unsupported, including through `eye_drawer` or a circle drawer instance. Remove the eye option for a square frame, or use [`eye_center="circle"`](guides/gallery.md#circular-centre) for a round centre. `body="circle"` still draws dots in the data area.
 
-All [body shapes](guides/styling.md#module-shapes) work on PNG, styled Pillow and SVG. Pillow now centres gapped circles and uses the same default diameter as SVG (80% of a module, previously 90%). For the previous diameter, pass `GappedCircleModuleDrawer(size_ratio=0.9)`.
+All [body shapes](guides/styling.md#module-shapes) work on PNG, Pillow and SVG. Pillow now centres gapped circles and uses the same default diameter as SVG (80% of a module, previously 90%). For the previous diameter, pass `GappedCircleModuleDrawer(size_ratio=0.9)`.
 
 ## Breaking changes
 
@@ -41,11 +45,11 @@ Use `"L"`, `"M"`, `"Q"` or `"H"` (case-insensitive) or an `ERROR_CORRECT_*` inte
 
 ### `StyledPilImage` and SVG factories now apply `fill_color` and `back_color`
 
-Code that previously passed `fill_color` or `back_color` to `StyledPilImage` or any SVG factory (where they were previously ignored or added as XML attributes) will now render in those colors. On `StyledPilImage`, passing either alongside `color_mask` raises `ValueError`.
+Code that previously passed `fill_color` or `back_color` to `StyledPilImage` or any SVG factory (where they were previously ignored or added as XML attributes) will now render in those colors. Passing either alongside `color_mask` raises `ValueError` on PNG, SVG and Pillow.
 
 ### Unknown factory strings and drawer aliases raise `ValueError`
 
-Passing a built-in factory name (like `"svg-path"`, `"png"`, `"styled-pil"`) to `image_factory=` is now supported; an unrecognized string raises `ValueError` (non-class, non-string values still raise `TypeError`). Unknown `body` / `eye` aliases now raise `ValueError` instead of `KeyError`.
+Passing a built-in factory name (like `"svg-path"`, `"png"`, `"pil"`) to `image_factory=` is now supported; an unrecognized string raises `ValueError` (non-class, non-string values still raise `TypeError`). Unknown `body` / `eye` aliases now raise `ValueError` instead of `KeyError`.
 
 ### SVG sizing and coordinates
 

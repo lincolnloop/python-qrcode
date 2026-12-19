@@ -26,15 +26,20 @@ def run_example(data="http://www.lincolnloop.com", *args, **kwargs):
     There's an even easier way than the code here though: just use the ``make``
     shortcut.
     """
+    from qrcode.exceptions import ViewerError  # noqa: PLC0415
+    from qrcode.image._display import has_display  # noqa: PLC0415
+
     qr = QRCode(*args, **kwargs)
     qr.add_data(data)
-
     im = qr.make_image()
-    show = getattr(im, "show", None)
-    if show is not None:
-        show()
-    else:
-        qr.print_ascii()
+    if has_display():
+        try:
+            im.show()
+        except ViewerError:
+            pass
+        else:
+            return
+    qr.print_ascii()
 
 
 if __name__ == "__main__":  # pragma: no cover

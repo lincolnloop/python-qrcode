@@ -1,25 +1,13 @@
 # Styling & Logos
 
-Style the body and [eyes](#custom-eyes) of PNG and SVG codes with the standard install. Add Pillow for antialiasing, gradients and logos.
-
-=== "pip"
-
-    ```bash
-    pip install "qrcode[pil]"
-    ```
-
-=== "uv"
-
-    ```bash
-    uv add "qrcode[pil]"
-    ```
+PNG, Pillow and [SVG](output-formats.md#svg) share the same `body`, `eye` and `eye_center` shapes. PNG and SVG include [gradients](#color-masks) with the standard install. Add [Pillow](#pillow-features) for image fills and logos.
 
 !!! warning "Test your design"
-    Keep the contrast high and scan the finished code at its intended size. Use `error_correction="H"` for logos.
+    Keep the contrast high and scan the finished code at its intended size and angle. Square eyes are the safest choice, especially when the code may be rotated. Use `error_correction="H"` for logos.
 
 ## Module shapes
 
-Each small square in a QR code is a *module*. Choose a shape below to see its recipe.
+Each small square in a QR code is a *module*. Set `body` to change its shape. The default is `"square"`. Choose a preview for the recipe.
 
 <div class="qr-grid" markdown>
 
@@ -37,21 +25,20 @@ Each small square in a QR code is a *module*. Choose a shape below to see its re
 
 </div>
 
-Set `body` to any of the seven names below. The default is `"square"`. Use `image_factory="png"` for 1-bit PNG, `"styled-pil"` for antialiased Pillow output, or any [SVG factory](#svg-shapes). Without an explicit factory, `body` selects styled Pillow when installed and PNG otherwise.
+For SVG, set `image_factory="svg-path"` and save as `.svg`. For PNG, the default is `"pil"` when Pillow is installed and `"png"` otherwise. Both smooth curved edges automatically. For [two-colour output](output-formats.md#png), use `image_factory="png", antialias=False`. At one pixel per module the built-in PNG writer keeps the body and eyes square.
 
-Small modules leave less space for gaps and curves. At one pixel per module, the built-in PNG writer keeps the original squares.
+??? tip "Fine-tune gaps and corners"
+    With Pillow, pass a drawer from `qrcode.image.styles.moduledrawers.pil` to `body`. For SVG, see [custom gaps](output-formats.md#custom-gaps).
 
-For finer control with Pillow, pass a drawer instance from `qrcode.image.styles.moduledrawers.pil` to `body`.
-
-| Alias | Class | Parameters & defaults |
-| --- | --- | --- |
-| `"square"` | `SquareModuleDrawer` | *(none)* — default solid squares |
-| `"gapped-square"` | `GappedSquareModuleDrawer` | `size_ratio=0.8` |
-| `"circle"` | `CircleModuleDrawer` | *(none)* |
-| `"gapped-circle"` | `GappedCircleModuleDrawer` | `size_ratio=0.8` |
-| `"rounded"` | `RoundedModuleDrawer` | `radius_ratio=1` (`0` = sharp corners, `1` = full round) |
-| `"vertical-bars"` | `VerticalBarsDrawer` | `horizontal_shrink=0.8` |
-| `"horizontal-bars"` | `HorizontalBarsDrawer` | `vertical_shrink=0.8` |
+    | Alias | Class | Parameters & defaults |
+    | --- | --- | --- |
+    | `"square"` | `SquareModuleDrawer` | *(none)* — default solid squares |
+    | `"gapped-square"` | `GappedSquareModuleDrawer` | `size_ratio=0.8` |
+    | `"circle"` | `CircleModuleDrawer` | *(none)* |
+    | `"gapped-circle"` | `GappedCircleModuleDrawer` | `size_ratio=0.8` |
+    | `"rounded"` | `RoundedModuleDrawer` | `radius_ratio=1` (`0` = sharp corners, `1` = full round) |
+    | `"vertical-bars"` | `VerticalBarsDrawer` | `horizontal_shrink=0.8` |
+    | `"horizontal-bars"` | `HorizontalBarsDrawer` | `vertical_shrink=0.8` |
 
 ## Custom eyes
 
@@ -89,8 +76,6 @@ img.save("styled.png")
 
 </div>
 
-Use `image_factory="png"` for crisp, two-colour eyes without dependencies. At one pixel per module the eyes stay square. For antialiased edges, install Pillow and select `"styled-pil"`. All SVG factories support the same shapes.
-
 Set only `eye_center` to keep the frame square. For a square centre inside a rounded frame, use `eye="rounded", eye_center="square"`.
 
 ### Centre-only shapes
@@ -99,7 +84,25 @@ Use `eye_center="cushion"`, `eye_center="extra-rounded"` or [`eye_center="circle
 
 ## Color masks
 
-Use `fill_color` and `back_color` for [plain colors](../index.md#custom-colors). For gradients or image fills, replace both with `color_mask`.
+Use `fill_color` and `back_color` for [plain colors](../index.md#custom-colors). For gradients, replace both with `color_mask`. The gradient spans the whole QR code, including its eyes.
+
+```python
+import qrcode
+from qrcode.image.styles.colormasks import HorizontalGradiantColorMask
+
+img = qrcode.make(
+    "Hello",
+    image_factory="svg-path",
+    body="rounded",
+    color_mask=HorizontalGradiantColorMask(
+        left_color=(29, 53, 87),
+        right_color=(10, 123, 119),
+    ),
+)
+img.save("gradient.svg")
+```
+
+For PNG, change `image_factory` to `"png"` and save as `gradient.png`. Choose a preview for its recipe.
 
 <div class="qr-grid" markdown>
 
@@ -113,8 +116,6 @@ Use `fill_color` and `back_color` for [plain colors](../index.md#custom-colors).
 
 [![](../assets/images/vertical-gradient.png)Vertical gradient](gallery.md#vertical-gradient)
 
-[![](../assets/images/image-mask.png)Image mask](gallery.md#image-mask)
-
 </div>
 
 Masks in `qrcode.image.styles.colormasks` accept RGB or RGBA tuples. An RGBA background enables transparency.
@@ -126,12 +127,31 @@ Masks in `qrcode.image.styles.colormasks` accept RGB or RGBA tuples. An RGBA bac
 | `SquareGradiantColorMask` | `back_color=(255, 255, 255)`, `center_color=(0, 0, 0)`, `edge_color=(0, 0, 255)` |
 | `HorizontalGradiantColorMask` | `back_color=(255, 255, 255)`, `left_color=(0, 0, 0)`, `right_color=(0, 0, 255)` |
 | `VerticalGradiantColorMask` | `back_color=(255, 255, 255)`, `top_color=(0, 0, 0)`, `bottom_color=(0, 0, 255)` |
-| `ImageColorMask` | `back_color=(255, 255, 255)`, `color_mask_path=None`, `color_mask_image=None` |
 
 !!! note "Spelling"
     Gradient classes keep the original `Gradiant` spelling for compatibility.
 
-## Embedded logos
+## Pillow features
+
+Install Pillow to fill modules with an image or embed a logo.
+
+=== "pip"
+
+    ```bash
+    pip install "qrcode[pil]"
+    ```
+
+=== "uv"
+
+    ```bash
+    uv add "qrcode[pil]"
+    ```
+
+### Image masks
+
+For an [image fill](gallery.md#image-mask), pass `ImageColorMask` as `color_mask`. Supply `color_mask_path` or a Pillow image as `color_mask_image`. The background defaults to white.
+
+### Embedded logos
 
 Save the [sample logo](../assets/images/logo.png) as `logo.png` or use your own. The logo keeps its proportions and spans a quarter of the QR code by default.
 
@@ -160,44 +180,3 @@ img.save("styled-logo.png")
 | `embedded_image` | `None` | Pillow `Image` instance (takes precedence over path) |
 | `embedded_image_ratio` | `0.25` | Longest side of the logo as a fraction (`0`–`1`) of QR width |
 | `embedded_image_resample` | `Image.Resampling.LANCZOS` | Pillow resampling filter used when resizing the logo |
-
-## SVG shapes
-
-All SVG factories, including `"svg-fragment"`, accept the same seven body shapes. Choose a preview for the recipe.
-
-<div class="qr-grid" markdown>
-
-[![](../assets/images/svg-gapped-square.svg)Gapped square](gallery.md#svg-gapped-square)
-
-[![](../assets/images/svg-circle.svg)Circle](gallery.md#svg-circle)
-
-[![](../assets/images/svg-gapped-circle.svg)Gapped circle](gallery.md#svg-gapped-circle)
-
-[![](../assets/images/svg-rounded.svg)Rounded](gallery.md#svg-rounded)
-
-[![](../assets/images/svg-horizontal-bars.svg)Horizontal bars](gallery.md#svg-horizontal-bars)
-
-[![](../assets/images/svg-vertical-bars.svg)Vertical bars](gallery.md#svg-vertical-bars)
-
-</div>
-
-```python
-import qrcode
-
-img = qrcode.make(
-    "python-qrcode",
-    image_factory="svg-path",
-    body="gapped-circle",
-)
-img.save("dots.svg")
-```
-
-For custom gaps, pass a drawer from `qrcode.image.styles.moduledrawers.svg` to `body`, for example `SvgPathCircleDrawer(size_ratio=Decimal("0.8"))`.
-
-| Factory family | Drawer classes (`size_ratio: Decimal = Decimal(1)`) |
-| --- | --- |
-| `SvgImage` / `SvgFillImage` / `SvgFragmentImage` | `SvgSquareDrawer`, `SvgCircleDrawer` |
-| `SvgPathImage` / `SvgPathFillImage` | `SvgPathSquareDrawer`, `SvgPathCircleDrawer` |
-
-!!! note "Path merging"
-    `SvgPathImage` merges adjacent modules into compact outlines only when both `body` and `eye` use the default `SvgPathSquareDrawer(size_ratio=1)`. Bar styles use a single path per connected run.

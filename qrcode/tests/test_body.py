@@ -20,7 +20,7 @@ BODIES = (
 )
 FACTORIES = (
     "png",
-    "styled-pil",
+    "pil",
     "svg",
     "svg-fill",
     "svg-path",
@@ -31,7 +31,7 @@ FACTORIES = (
 
 @pytest.mark.parametrize("factory", FACTORIES)
 def test_body_names(factory):
-    if factory == "styled-pil":
+    if factory == "pil":
         pytest.importorskip("PIL.Image")
     qr = qrcode.QRCode(image_factory=factory, box_size=9)
     qr.add_data("shapes")
@@ -47,7 +47,7 @@ def test_body_names(factory):
 @pytest.mark.parametrize("body", BODIES)
 def test_body_geometry(factory, body):
     """Check module centres and finder isolation, including odd module sizes."""
-    if factory == "styled-pil":
+    if factory == "pil":
         pytest.importorskip("PIL.Image")
     qr = qrcode.QRCode(image_factory=factory, box_size=7, border=1)
     qr.add_data("shapes")
@@ -60,7 +60,7 @@ def test_body_geometry(factory, body):
     )
     raw = img.to_bytes()
     if factory == "png":
-        dark = read_png(raw)[2]
+        dark = [[value >= 8 for value in row] for row in read_png(raw)[2]]
     else:
         image = pytest.importorskip("PIL.Image")
         if factory.startswith("svg"):
@@ -90,7 +90,11 @@ def test_png_preserves_eyes_and_padding(body):
     qr.add_data("shapes")
     for eye in ("square", "bevel"):
         plain = read_png(qr.make_image(eye=eye).to_bytes())[2]
-        styled = read_png(qr.make_image(eye=eye, body=body).to_bytes())[2]
+        data = qr.make_image(eye=eye, body=body).to_bytes()
+        styled = read_png(data)[2]
+        if eye == "square" and data[24] == 4:
+            # Compare 1-bit and 4-bit greyscale using the same white value.
+            plain = [[15 * pixel for pixel in row] for row in plain]
         edge = qr.border * qr.box_size
         last = len(plain) - edge - 7 * qr.box_size
         for x, y in ((edge, edge), (edge, last), (last, edge)):
@@ -133,3 +137,28 @@ def test_body_spans(body):
         assert len(rows) == size
         assert rows == rows[::-1]
         assert all(0 <= left <= right <= size for left, right in rows)
+
+
+@pytest.mark.parametrize("body", BODIES)
+def test_antialias_matches_supersampled_coverage(body):
+    """Compare the packed tiles with an independent full-image box filter."""
+    image = pytest.importorskip("PIL.Image")
+    qr = qrcode.QRCode(image_factory="png", box_size=5, border=1)
+    qr.add_data("coverage")
+    options = {"body": body, "eye": "leaf", "eye_center": "circle"}
+    actual = image.open(io.BytesIO(qr.make_image(**options).to_bytes())).convert("L")
+    qr.box_size *= 4
+    high = qr.make_image(**options, antialias=False).to_bytes()
+    expected = (
+        image.open(io.BytesIO(high))
+        .convert("L")
+        .resize(actual.size, image.Resampling.BOX)
+    )
+    # Four-bit greyscale rounds to the nearest multiple of 17.
+    assert (
+        max(
+            abs(a - b)
+            for a, b in zip(actual.tobytes(), expected.tobytes(), strict=True)
+        )
+        <= 9
+    )

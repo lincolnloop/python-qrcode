@@ -77,6 +77,6 @@ img.save("colored.png")
 
 - [Example gallery](guides/gallery.md) — copy a design and its Python recipe.
 - [Output formats](guides/output-formats.md) — save a PNG or SVG, embed a data URI or print to the terminal.
-- [Styling & logos](guides/styling.md) — style PNG and SVG codes or add gradients and logos with Pillow.
+- [Styling & logos](guides/styling.md) — add shapes and gradients to PNG and SVG codes, or embed logos with Pillow.
 - [Python API](reference/api.md) — use `QRCode` to combine data, reuse settings or inspect the matrix.
 - [Command line](reference/cli.md) — pipe data into `qr` and save the result.

@@ -26,7 +26,7 @@ Show the installed qrcode version and exit.
 Full python path to the image factory class to create the
 image with. You can use the following shortcuts to the
 built-in image factory classes: pil (default), png (
-default if pillow is not installed), styled-pil, svg,
+default if pillow is not installed), svg,
 svg-fill, svg-fragment, svg-path, svg-path-fill. When
 \-\-factory and \-\-ascii are omitted and \-\-output ends
 with .svg, svg-path is selected automatically.
@@ -35,10 +35,9 @@ with .svg, svg-path is selected automatically.
 .PP
 \fB\ \-\-factory\-drawer=DRAWER\fR
 .RS 4
-Use an alternate module drawer alias supported by the selected
-factory (e.g. circle, gapped-circle, gapped-square for SVG
-factories; rounded, circle, square, vertical-bars, horizontal-bars
-for styled-pil).
+Choose the body shape for pil, png, or any SVG factory. Available
+shapes are square (default), circle, gapped-circle, gapped-square,
+rounded, vertical-bars and horizontal-bars.
 .RE
 
 .PP

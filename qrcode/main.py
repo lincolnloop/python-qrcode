@@ -130,14 +130,8 @@ def _parse_error_correction(error_correction) -> int:
     )
 
 
-_STYLED_PIL_OPTIONS = frozenset(
+_PIL_ONLY_OPTIONS = frozenset(
     {
-        "module_drawer",
-        "eye_drawer",
-        "body",
-        "eye",
-        "eye_center",
-        "color_mask",
         "embedded_image",
         "embedded_image_path",
         "embedded_image_ratio",
@@ -741,22 +735,13 @@ class QRCode(Generic[GenericImage]):
             image_factory = resolve_factory(image_factory)
         elif self.image_factory is not None:
             image_factory = resolve_factory(self.image_factory)
-        elif kwargs.keys() & _STYLED_PIL_OPTIONS:
+        else:
             try:
-                image_factory = resolve_factory("styled-pil")
+                image_factory = resolve_factory("pil")
             except ImportError:
-                # Named body and eye shapes also work without Pillow.
-                if not kwargs.keys() <= PngImage.accepted_options:
+                if kwargs.keys() & _PIL_ONLY_OPTIONS:
                     raise
                 image_factory = PngImage
-        else:
-            # Use PIL by default if available, otherwise use the built-in PNG writer.
-            try:
-                from qrcode.image.pil import PilImage  # noqa: PLC0415
-            except ImportError:
-                image_factory = PngImage
-            else:
-                image_factory = PilImage
 
         im = image_factory(
             self.border,

@@ -46,9 +46,9 @@ def test_pil_data_uri_with_another_format():
 
 def test_styled_pil_data_uri():
     Image = pytest.importorskip("PIL.Image", reason="PIL is not installed")
-    from qrcode.image.styledpil import StyledPilImage
+    from qrcode.image.pil import PilImage
 
-    img = qrcode.make(UNICODE_TEXT, image_factory=StyledPilImage)
+    img = qrcode.make(UNICODE_TEXT, image_factory=PilImage, body="rounded")
     decoded = Image.open(io.BytesIO(decode(img.to_data_uri(), "image/png")))
 
     assert decoded.format == "PNG"

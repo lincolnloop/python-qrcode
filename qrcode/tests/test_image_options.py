@@ -114,7 +114,7 @@ def test_pypng_accepts_the_color_arguments():
 
 @pytest.mark.parametrize(
     "kwargs",
-    [{"fil_color": "red"}, {"body": "circle"}, {"fit": True}],
+    [{"fil_color": "red"}, {"fit": True}],
 )
 def test_pil_rejects_unknown_arguments(kwargs):
     pytest.importorskip("PIL", reason="Requires PIL")
@@ -128,10 +128,10 @@ def test_pil_rejects_unknown_arguments(kwargs):
 
 def test_styled_pil_rejects_unknown_arguments():
     pytest.importorskip("PIL", reason="Requires PIL")
-    from qrcode.image.styledpil import StyledPilImage
+    from qrcode.image.pil import PilImage
 
     with pytest.raises(TypeError, match="unexpected arguments: fil_color"):
-        make_image(StyledPilImage, fil_color="x")
+        make_image(PilImage, body="rounded", fil_color="x")
 
 
 @pytest.mark.parametrize(
@@ -148,12 +148,12 @@ def test_styled_pil_rejects_the_old_spelling_even_in_subclasses(name):
     Otherwise a subclass would silently draw a code without its logo.
     """
     pytest.importorskip("PIL", reason="Requires PIL")
-    from qrcode.image.styledpil import StyledPilImage
+    from qrcode.image.pil import PilImage
 
-    class Branded(StyledPilImage):
+    class Branded(PilImage):
         pass
 
-    for factory in (StyledPilImage, Branded):
+    for factory in (PilImage, Branded):
         with pytest.raises(TypeError, match=f"{name}.*embedded_"):
             make_image(factory, **{name: "x"})
 

@@ -203,6 +203,12 @@ class BaseImage(abc.ABC):
         in the one a path's suffix names, else in the factory's ``kind``.
         """
 
+    def show(self) -> None:
+        """Preview the image on the desktop, or raise ViewerError."""
+        from qrcode.image._display import show  # noqa: PLC0415
+
+        show(self)
+
     def to_bytes(self, **kwargs) -> bytes:
         """
         Return the encoded image as ``bytes``.

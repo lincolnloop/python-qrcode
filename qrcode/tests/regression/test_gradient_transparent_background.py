@@ -9,7 +9,7 @@ import qrcode
 
 pytest.importorskip("PIL", reason="Requires PIL")
 
-from qrcode.image.styledpil import StyledPilImage
+from qrcode.image.pil import PilImage
 from qrcode.image.styles import colormasks
 
 TRANSPARENT = (255, 255, 255, 0)
@@ -30,7 +30,7 @@ def test_gradient_on_a_transparent_background(mask_class, colors):
     qr = qrcode.QRCode()
     qr.add_data("test")
 
-    img = qr.make_image(image_factory=StyledPilImage, color_mask=mask).get_image()
+    img = qr.make_image(image_factory=PilImage, color_mask=mask).get_image()
 
     assert img.getpixel((0, 0)) == TRANSPARENT
     # The corner of the top left eye, in opaque foreground color.

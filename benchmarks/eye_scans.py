@@ -4,6 +4,8 @@ Run from the repository root with libzbar and rsvg-convert installed:
 uv run --isolated --no-project --python 3.13 --with zxing-cpp==3.2.2 --with pillow==13.0.0 --with pyzbar==0.1.9 python -m benchmarks.eye_scans
 
 Add --body to compare all body styles with square eyes.
+Use --antialias to compare PNG smoothing on and off for bodies, eyes and both.
+Use --gradients to test gallery colors across PNG, Pillow and all SVG factories.
 Each capture is a synthetic grayscale image. Success requires an exact payload
 match. Rates describe these transforms, not camera performance.
 """
@@ -21,6 +23,7 @@ from PIL import Image, ImageFilter
 from pyzbar.pyzbar import ZBarSymbol, decode
 
 import qrcode
+from qrcode.image.styles import colormasks
 from qrcode.image.styles.body import BODY_SHAPES
 
 FRAMES = ("rounded", "squircle", "leaf", "bevel")
@@ -50,14 +53,50 @@ def captures(image):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--body", action="store_true", help="compare body styles")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--body", action="store_true", help="compare body styles")
+    group.add_argument(
+        "--antialias", action="store_true", help="compare PNG antialiasing"
+    )
+    group.add_argument(
+        "--gradients", action="store_true", help="compare gradient masks"
+    )
     args = parser.parse_args()
     styles = {name: {"body": name} for name in BODY_SHAPES} if args.body else STYLES
-    factories = ["png", "styled-pil", "svg-path-fill"]
+    factories = ["png", "pil", "svg-path-fill"]
     if args.body:
         factories.append("svg-fill")
+    if args.antialias:
+        factories = ["png-off", "png"]
+        styles = {
+            **{f"body-{body}": {"body": body} for body in BODY_SHAPES},
+            **STYLES,
+            "mixed": {"body": "rounded", "eye": "leaf", "eye_center": "squircle"},
+        }
+    if args.gradients:
+        factories = [
+            "png",
+            "pil",
+            "svg",
+            "svg-fill",
+            "svg-path",
+            "svg-path-fill",
+            "svg-fragment",
+        ]
+        styles = {
+            name: {
+                "body": "rounded",
+                "color_mask": mask((255, 255, 255), (29, 53, 87), (10, 123, 119)),
+            }
+            for name, mask in (
+                ("horizontal", colormasks.HorizontalGradiantColorMask),
+                ("vertical", colormasks.VerticalGradiantColorMask),
+                ("radial", colormasks.RadialGradiantColorMask),
+                ("square", colormasks.SquareGradiantColorMask),
+            )
+        }
     rsvg = shutil.which("rsvg-convert")
-    if not rsvg:
+    if not args.antialias and not rsvg:
         raise SystemExit("Install rsvg-convert to rasterize SVGs")
     for factory in factories:
         counts = Counter()
@@ -67,7 +106,12 @@ def main():
             qr.add_data(data)
             qr.make()
             for name, options in styles.items():
-                raw = qr.make_image(image_factory=factory, **options).to_bytes()
+                if factory == "png-off":
+                    raw = qr.make_image(
+                        image_factory="png", antialias=False, **options
+                    ).to_bytes()
+                else:
+                    raw = qr.make_image(image_factory=factory, **options).to_bytes()
                 if factory.startswith("svg"):
                     raw = subprocess.check_output([rsvg], input=raw)
                 image = Image.open(io.BytesIO(raw)).convert("L")

@@ -42,7 +42,7 @@ def test_eye_geometry(style):
     pytest.importorskip("PIL.Image")
     qr = qrcode.QRCode(box_size=7, border=0)
     qr.add_data("test")
-    base = qr.make_image(image_factory="styled-pil").get_image()
+    base = qr.make_image(image_factory="pil").get_image().convert("RGB")
     img = qr.make_image(eye=style)
     pixels = img.get_image()
     for row in range(img.width):
@@ -60,10 +60,10 @@ def test_eye_geometry(style):
             assert pixels.getpixel((x + 24, y + offset)) == expected
 
 
-@pytest.mark.parametrize("factory", ["png", "styled-pil", "svg", "svg-path"])
+@pytest.mark.parametrize("factory", ["png", "pil", "svg", "svg-path"])
 @pytest.mark.parametrize("style", STYLES)
 def test_center_matches_frame_by_default(factory, style):
-    if factory == "styled-pil":
+    if factory == "pil":
         pytest.importorskip("PIL.Image")
     qr = qrcode.QRCode(image_factory=factory)
     qr.add_data("test")
@@ -97,7 +97,7 @@ def test_invalid_eyes(frame, center, factory):
     [{"eye": style} for style in STYLES]
     + [{"eye_center": "circle"}, {"eye": "rounded", "eye_center": "circle"}],
 )
-@pytest.mark.parametrize("factory", ["png", "styled-pil", "svg-path-fill"])
+@pytest.mark.parametrize("factory", ["png", "pil", "svg-path-fill"])
 def test_eye_decode(options, factory):
     """Exercise real decoders where the optional system tools are available."""
     image = pytest.importorskip("PIL.Image")
@@ -129,18 +129,20 @@ def test_eye_decode(options, factory):
 
 @pytest.mark.parametrize("style", STYLES)
 @pytest.mark.parametrize(("box", "border", "palette"), [(3, 0, True), (6, 3, False)])
-def test_png_eyes(style, box, border, palette):
+@pytest.mark.parametrize("antialias", [True, False])
+def test_png_eyes(style, box, border, palette, antialias):
     from qrcode.tests.test_qrcode_pure_png import expected_rows, read_png
 
     qr = qrcode.QRCode(box_size=box, border=border)
     qr.add_data("test")
     colors = {"fill_color": "#153451", "back_color": "transparent"} if palette else {}
-    img = qr.make_image(image_factory="png", eye=style, **colors)
+    img = qr.make_image(image_factory="png", eye=style, antialias=antialias, **colors)
     kind, chunks, rows, _ = read_png(img.to_bytes())
-    dark, light = (1, 0) if palette else (0, 1)
+    full = 15 if antialias else 1
+    dark, light = (full, 0) if palette else (0, full)
     assert kind == (3 if palette else 0)
     if palette:
-        assert chunks[b"tRNS"] == bytes((0, 255))
+        assert chunks[b"tRNS"] == bytes(range(0, 256, 255 // full))
     # Check all three eyes (including the reflected leaf), and ensure every
     # pixel outside the finders still matches the matrix and quiet zone.
     expected = expected_rows(qr, dark, light)
@@ -174,7 +176,7 @@ def test_png_eyes_without_pillow(monkeypatch):
     from qrcode.image import PngImage, PyPNGImage
 
     monkeypatch.setitem(sys.modules, "PIL", None)
-    monkeypatch.delitem(sys.modules, "qrcode.image.styledpil", raising=False)
+    monkeypatch.delitem(sys.modules, "qrcode.image.pil", raising=False)
     assert PyPNGImage is PngImage
     for options in ({"eye": "leaf"}, {"eye_center": "squircle"}):
         img = qrcode.make("test", **options)
@@ -225,22 +227,22 @@ def test_body_eye_and_center():
     assert legacy.to_bytes() == img.to_bytes()
 
 
-@pytest.mark.parametrize("factory", ["png", "styled-pil", "svg", "svg-path"])
+@pytest.mark.parametrize("factory", ["png", "pil", "svg", "svg-path"])
 @pytest.mark.parametrize(
     "name",
     ["gapped-circle", "gapped-square", "vertical-bars", "horizontal-bars"],
 )
 def test_eye_names_are_whole_patterns_only(factory, name):
-    if factory == "styled-pil":
+    if factory == "pil":
         pytest.importorskip("PIL.Image")
     with pytest.raises(ValueError, match="Invalid eye"):
         qrcode.make("test", image_factory=factory, eye=name)
 
 
-@pytest.mark.parametrize("factory", ["styled-pil", "svg", "svg-path"])
+@pytest.mark.parametrize("factory", ["pil", "svg", "svg-path"])
 def test_legacy_gapped_square_eye(factory):
     alias = "gapped-square"
-    if factory == "styled-pil":
+    if factory == "pil":
         pytest.importorskip("PIL.Image")
     cls, kwargs = qrcode.image.resolve_factory(factory).drawer_aliases[alias]
     with pytest.warns(DeprecationWarning, match=cls.__name__):
@@ -251,10 +253,10 @@ def test_legacy_gapped_square_eye(factory):
         qrcode.make("test", image_factory=factory, eye="leaf", eye_drawer=alias)
 
 
-@pytest.mark.parametrize("factory", ["styled-pil", "svg", "svg-path"])
+@pytest.mark.parametrize("factory", ["pil", "svg", "svg-path"])
 @pytest.mark.parametrize("alias", ["circle", "gapped-circle"])
 def test_dotted_drawers_are_body_only(factory, alias):
-    if factory == "styled-pil":
+    if factory == "pil":
         pytest.importorskip("PIL.Image")
     cls, kwargs = qrcode.image.resolve_factory(factory).drawer_aliases[alias]
     for options in (
@@ -273,7 +275,12 @@ def test_circular_center_keeps_square_frame():
     from qrcode.tests.test_qrcode_pure_png import read_png
 
     img = qrcode.make(
-        "test", image_factory="png", eye_center="circle", border=0, box_size=10
+        "test",
+        image_factory="png",
+        eye_center="circle",
+        border=0,
+        box_size=10,
+        antialias=False,
     )
     _, _, rows, _ = read_png(img.to_bytes())
     for y in range(70):
@@ -283,12 +290,10 @@ def test_circular_center_keeps_square_frame():
             assert rows[y][x] == int(not dark)
 
 
-@pytest.mark.parametrize(
-    "factory", ["png", "styled-pil", "svg", "svg-path", "svg-fragment"]
-)
+@pytest.mark.parametrize("factory", ["png", "pil", "svg", "svg-path", "svg-fragment"])
 @pytest.mark.parametrize("style", ["circle", "cushion", "extra-rounded"])
 def test_center_only_styles(factory, style):
-    if factory == "styled-pil":
+    if factory == "pil":
         pytest.importorskip("PIL.Image")
     qr = qrcode.QRCode(image_factory=factory)
     qr.add_data("test")

@@ -29,7 +29,9 @@ if sys.platform.startswith(("win", "cygwin")):  # pragma: no cover
 
     colorama.init()
 
-default_factories = qrcode.image.FACTORIES
+default_factories = {
+    k: v for k, v in qrcode.image.FACTORIES.items() if k != "styled-pil"
+}
 
 error_correction = {
     "L": qrcode.ERROR_CORRECT_L,
@@ -121,7 +123,7 @@ def main(args=None):
 
     if opts.factory:
         try:
-            if opts.factory.lower() in default_factories:
+            if opts.factory.lower() in qrcode.image.FACTORIES:
                 image_factory = qrcode.image.resolve_factory(opts.factory)
             else:
                 image_factory = get_factory(opts.factory)

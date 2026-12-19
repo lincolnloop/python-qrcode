@@ -20,7 +20,7 @@ def main():
         qr = qrcode.QRCode(version=version, box_size=10)
         qr.add_data("https://github.com/lincolnloop/python-qrcode")
         qr.make(fit=False)
-        for factory in ("png", "styled-pil", "svg-path", "svg"):
+        for factory in ("png", "pil", "svg-path", "svg"):
             for style in BODY_SHAPES:
 
                 def render(qr=qr, factory=factory, style=style):

@@ -2,7 +2,7 @@
 
 Pick a design and copy its Python recipe. Each example encodes the same URL.
 
-PNG and SVG shapes work without extra packages. Install [Pillow](styling.md) for gradients, image masks and logos. For the image mask and center logo, save the [sample logo](../assets/images/logo.png) as `logo.png` or use your own image.
+PNG and SVG shapes and gradients work without extra packages. Install [Pillow](styling.md#pillow-features) for image masks and logos. For the image mask and center logo, save the [sample logo](../assets/images/logo.png) as `logo.png` or use your own image.
 
 ## Basics
 
@@ -42,7 +42,7 @@ img.save("colored-qr.png")
 
 ## Shapes
 
-Use `image_factory="png"` for compact, two-colour output or `"styled-pil"` for antialiased edges. The same `body` names work for [SVG](#svg-shapes).
+The built-in PNG writer smooths edges automatically. Set `antialias=False` for crisp, two-colour output. For [SVG](output-formats.md#svg), use `"svg-path-fill"` and save as `.svg`. Keep the same `body`, `eye` and `eye_center` values.
 
 ### Gapped square
 
@@ -308,6 +308,8 @@ img.save("eyes-mixed.svg")
 
 ## Color masks
 
+Use these recipes with `"png"`, `"pil"` or any SVG factory. For [SVG output](styling.md#color-masks), set `image_factory="svg-path"` and save as `.svg`.
+
 ### Solid fill
 
 <div class="qr-recipe" markdown>
@@ -318,6 +320,7 @@ from qrcode.image.styles.colormasks import SolidFillColorMask
 
 img = qrcode.make(
     "https://github.com/lincolnloop/python-qrcode",
+    image_factory="png",
     body="rounded",
     color_mask=SolidFillColorMask(
         front_color=(29, 53, 87),
@@ -340,6 +343,7 @@ from qrcode.image.styles.colormasks import RadialGradiantColorMask
 
 img = qrcode.make(
     "https://github.com/lincolnloop/python-qrcode",
+    image_factory="png",
     body="rounded",
     color_mask=RadialGradiantColorMask(
         center_color=(29, 53, 87),
@@ -363,6 +367,7 @@ from qrcode.image.styles.colormasks import SquareGradiantColorMask
 
 img = qrcode.make(
     "https://github.com/lincolnloop/python-qrcode",
+    image_factory="png",
     body="rounded",
     color_mask=SquareGradiantColorMask(
         center_color=(29, 53, 87),
@@ -386,6 +391,7 @@ from qrcode.image.styles.colormasks import HorizontalGradiantColorMask
 
 img = qrcode.make(
     "https://github.com/lincolnloop/python-qrcode",
+    image_factory="png",
     body="rounded",
     color_mask=HorizontalGradiantColorMask(
         left_color=(29, 53, 87),
@@ -409,6 +415,7 @@ from qrcode.image.styles.colormasks import VerticalGradiantColorMask
 
 img = qrcode.make(
     "https://github.com/lincolnloop/python-qrcode",
+    image_factory="png",
     body="rounded",
     color_mask=VerticalGradiantColorMask(
         top_color=(29, 53, 87),
@@ -472,123 +479,5 @@ img.save("styled-logo.png")
 ```
 
 ![Center logo QR code](../assets/images/styled-logo.png)
-
-</div>
-
-## SVG shapes
-
-These examples work without Pillow.
-
-### SVG gapped square
-
-<div class="qr-recipe" markdown>
-
-```python
-import qrcode
-
-img = qrcode.make(
-    "https://github.com/lincolnloop/python-qrcode",
-    image_factory="svg-path-fill",
-    body="gapped-square",
-)
-img.save("svg-gapped-square.svg")
-```
-
-![Gapped square SVG](../assets/images/svg-gapped-square.svg)
-
-</div>
-
-### SVG circle
-
-<div class="qr-recipe" markdown>
-
-```python
-import qrcode
-
-img = qrcode.make(
-    "https://github.com/lincolnloop/python-qrcode",
-    image_factory="svg-path-fill",
-    body="circle",
-)
-img.save("svg-circle.svg")
-```
-
-![Circle SVG](../assets/images/svg-circle.svg)
-
-</div>
-
-### SVG gapped circle
-
-<div class="qr-recipe" markdown>
-
-```python
-import qrcode
-
-img = qrcode.make(
-    "https://github.com/lincolnloop/python-qrcode",
-    image_factory="svg-path-fill",
-    body="gapped-circle",
-)
-img.save("svg-gapped-circle.svg")
-```
-
-![Gapped circle SVG](../assets/images/svg-gapped-circle.svg)
-
-</div>
-
-### SVG rounded
-
-<div class="qr-recipe" markdown>
-
-```python
-import qrcode
-
-img = qrcode.make(
-    "https://github.com/lincolnloop/python-qrcode",
-    image_factory="svg-path-fill",
-    body="rounded",
-)
-img.save("svg-rounded.svg")
-```
-
-![Rounded SVG](../assets/images/svg-rounded.svg)
-
-</div>
-
-### SVG horizontal bars
-
-<div class="qr-recipe" markdown>
-
-```python
-import qrcode
-
-img = qrcode.make(
-    "https://github.com/lincolnloop/python-qrcode",
-    image_factory="svg-path-fill",
-    body="horizontal-bars",
-)
-img.save("svg-horizontal-bars.svg")
-```
-
-![Horizontal bars SVG](../assets/images/svg-horizontal-bars.svg)
-
-</div>
-
-### SVG vertical bars
-
-<div class="qr-recipe" markdown>
-
-```python
-import qrcode
-
-img = qrcode.make(
-    "https://github.com/lincolnloop/python-qrcode",
-    image_factory="svg-path-fill",
-    body="vertical-bars",
-)
-img.save("svg-vertical-bars.svg")
-```
-
-![Vertical bars SVG](../assets/images/svg-vertical-bars.svg)
 
 </div>

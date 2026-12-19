@@ -6,7 +6,7 @@ import qrcode
 
 pytest.importorskip("PIL.Image", reason="PIL is not installed")
 
-from qrcode.image.styledpil import StyledPilImage
+from qrcode.image.pil import PilImage
 from qrcode.image.styles.colormasks import RadialGradiantColorMask, SolidFillColorMask
 from qrcode.image.styles.moduledrawers.pil import CircleModuleDrawer
 
@@ -26,7 +26,7 @@ def module_colors(color_mask) -> tuple[set, set]:
     """
     qr = qrcode.QRCode(border=1)
     qr.add_data("x")
-    img = qr.make_image(image_factory=StyledPilImage, color_mask=color_mask)
+    img = qr.make_image(image_factory=PilImage, color_mask=color_mask)
     found = ({*()}, {*()})
     for r, row in enumerate(qr.get_matrix()):
         for c, dark in enumerate(row):
@@ -59,7 +59,7 @@ def test_solid_fill_keeps_antialiased_edges():
     qr = qrcode.QRCode()
     qr.add_data("x")
     img = qr.make_image(
-        image_factory=StyledPilImage,
+        image_factory=PilImage,
         body=CircleModuleDrawer(),
         color_mask=SolidFillColorMask(front_color=(255, 0, 0)),
     ).get_image()

@@ -6,7 +6,7 @@ from qrcode.image.styles.body import BODY_SHAPES, GAP_RATIO, BodyShape
 from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
 
 if TYPE_CHECKING:
-    from qrcode.image.styledpil import StyledPilImage
+    from qrcode.image.pil import PilImage
     from qrcode.main import ActiveWithNeighbors
 
 # When drawing antialiased things, make them bigger and then shrink them down
@@ -16,14 +16,14 @@ ANTIALIASING_FACTOR = 4
 
 class StyledPilQRModuleDrawer(QRModuleDrawer):
     """
-    A base class for StyledPilImage module drawers.
+    A base class for PilImage module drawers.
 
     NOTE: the color that this draws in should be whatever is equivalent to
     black in the color space, and the specified QRColorMask will handle adding
     colors as necessary to the image
     """
 
-    img: "StyledPilImage"
+    img: "PilImage"
 
 
 class SquareModuleDrawer(StyledPilQRModuleDrawer):

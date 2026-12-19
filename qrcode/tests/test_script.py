@@ -138,11 +138,11 @@ def test_ascii_redirected_stdout_that_cannot_encode_blocks(tmp_path, monkeypatch
     assert "█" in out.read_text(encoding="utf-8")
 
 
-def test_factory_drawer_none(capsys):
+def test_factory_drawer_bad_pil(capsys):
     pytest.importorskip("PIL", reason="Requires PIL")
     with pytest.raises(SystemExit):
         main(["testtext", "--factory", "pil", "--factory-drawer", "nope"])
-    assert "The selected factory has no drawer aliases" in capsys.readouterr()[1]
+    assert "nope factory drawer not found" in capsys.readouterr()[1]
 
 
 def test_factory_drawer_bad(capsys):
@@ -336,13 +336,13 @@ def test_cli_invalid_color_preserves_output(tmp_path, capsys, bad_color):
     assert out.read_bytes() == b"existing"
 
 
-def test_cli_styled_pil_factory_and_drawer(tmp_path):
+def test_cli_pil_factory_and_drawer(tmp_path):
     pytest.importorskip("PIL", reason="Requires PIL")
     out = tmp_path / "styled.png"
     main(
         [
             "testtext",
-            "--factory=styled-pil",
+            "--factory=pil",
             "--factory-drawer=rounded",
             "--fill-color=#1d3557",
             f"--output={out}",
@@ -372,7 +372,8 @@ def test_cli_drawer_help_is_sorted():
     from qrcode.console_scripts import get_drawer_help
 
     help_text = get_drawer_help()
-    assert help_text.startswith("For png, ")
+    assert help_text.startswith(("For pil, png, ", "For png, "))
+    assert "styled-pil" not in help_text
     assert "svg, svg-fill, svg-fragment, svg-path and svg-path-fill" in help_text
     assert help_text.endswith(
         "circle, gapped-circle, gapped-square, horizontal-bars, rounded, square or vertical-bars"

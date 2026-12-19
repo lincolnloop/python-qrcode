@@ -12,8 +12,8 @@ In a terminal, `qr` prints Unicode blocks. Redirect output or use `--output` to 
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `--factory=FACTORY` | `pil` or `png` *(or `svg-path` for `.svg` `--output`)* | Image factory shortcut (`pil`, `png`, `styled-pil`, `svg`, `svg-fill`, `svg-fragment`, `svg-path`, `svg-path-fill`) or full Python import path. |
-| `--factory-drawer=DRAWER` | `square` | [Body shape](../guides/styling.md#module-shapes) for `png`, `styled-pil` or any SVG factory. |
+| `--factory=FACTORY` | `pil` or `png` *(or `svg-path` for `.svg` `--output`)* | Image factory shortcut (`pil`, `png`, `svg`, `svg-fill`, `svg-fragment`, `svg-path`, `svg-path-fill`) or full Python import path. |
+| `--factory-drawer=DRAWER` | `square` | [Body shape](../guides/styling.md#module-shapes) for `png`, `pil` or any SVG factory. |
 | `--error-correction=LEVEL` | `M` | Error correction level: `L` (7%), `M` (15%), `Q` (25%), `H` (30%). |
 | `--box-size=SIZE` | `10` | Module size in pixels (or SVG `viewBox` units). Ignored for terminal output. |
 | `--border=BOXES` | `4` | Border thickness in modules (spec minimum is `4`). |

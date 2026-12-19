@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import decimal
+import math
+import uuid
 from decimal import Decimal
 from typing import TYPE_CHECKING, Literal, overload
 
 import qrcode.image.base
 from qrcode.compat.etree import ET
 from qrcode.image.base import _format_or_kind
+from qrcode.image.styles.colormasks import _Gradient, _mask_colors
 from qrcode.image.styles.moduledrawers import svg as svg_drawers
 
 if TYPE_CHECKING:
@@ -50,6 +53,65 @@ def _format_svg_color(color) -> tuple[str | None, str | None]:
     return f"#{r:02x}{g:02x}{b:02x}", None
 
 
+def _gradient_fill(svg, gradient: _Gradient, size: int) -> str:
+    """One paint server for the whole QR, including separate module elements."""
+    prefix = "qr-" + uuid.uuid4().hex
+    defs = ET.SubElement(svg, "defs", fill="none")
+    mid = size / 2
+
+    def paint(name, tag, **attrs):
+        element = ET.SubElement(
+            defs,
+            tag,
+            id=name,
+            gradientUnits="userSpaceOnUse",
+            **{k: f"{v:.12g}" for k, v in attrs.items()},
+        )
+        for offset, color in enumerate((gradient.start, gradient.end)):
+            stop = ET.SubElement(element, "stop", offset=str(offset))
+            stop.set("stop-color", "#" + bytes(color[:3]).hex())
+            if color[3] != 255:
+                stop.set("stop-opacity", f"{color[3] / 255:.6g}")
+
+    if gradient.kind == "radial":
+        paint(prefix, "radialGradient", cx=mid, cy=mid, r=mid * math.sqrt(2))
+    elif gradient.kind == "square":
+        # Each triangle varies along the axis furthest from the centre.
+        pattern = ET.SubElement(
+            defs,
+            "pattern",
+            id=prefix,
+            patternUnits="userSpaceOnUse",
+            width=str(size),
+            height=str(size),
+        )
+        corners = [(0, 0), (size, 0), (size, size), (0, size)]
+        for i, (x, y) in enumerate(corners):
+            a, b = corners[(i + 1) % 4]
+            name = f"{prefix}-{i}"
+            paint(
+                name, "linearGradient", x1=mid, y1=mid, x2=(x + a) / 2, y2=(y + b) / 2
+            )
+            ET.SubElement(
+                pattern,
+                "path",
+                d=f"M{mid},{mid}L{x},{y} {a},{b}Z",
+                fill=f"url(#{name})",
+                **{"shape-rendering": "crispEdges"},
+            )
+    else:
+        horizontal = gradient.kind == "horizontal"
+        paint(
+            prefix,
+            "linearGradient",
+            x1=0,
+            y1=0,
+            x2=size if horizontal else 0,
+            y2=0 if horizontal else size,
+        )
+    return f"url(#{prefix})"
+
+
 class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
     """
     SVG image builder
@@ -62,6 +124,7 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
     allowed_kinds = ("SVG",)
     background: str | None = None
     _apply_fill_to_root = True
+    _merge_modules = False
     _fill_color: str | None = None
     _fill_opacity: str | None = None
     _back_color: str | None = None
@@ -71,7 +134,7 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
     drawer_aliases: qrcode.image.base.DrawerAliases = svg_drawers.body_aliases(
         svg_drawers.SvgSquareDrawer, svg_drawers.SvgCircleDrawer
     )
-    accepted_options = frozenset({"attrib", "fill_color", "back_color"})
+    accepted_options = frozenset({"attrib", "fill_color", "back_color", "color_mask"})
 
     def __init__(self, *args, **kwargs):
         ET.register_namespace("svg", self._SVG_namespace)
@@ -129,10 +192,19 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         self.check_kind(format)
         self._write(stream)
 
+    def _repr_svg_(self) -> str:
+        """Inline SVG for notebook displays, without the XML declaration."""
+        return self.to_string(encoding="unicode")
+
     def to_string(self, **kwargs):
         return ET.tostring(self._img, **kwargs)
 
-    def new_image(self, *, fill_color=None, back_color=None, **kwargs):
+    def new_image(self, *, fill_color=None, back_color=None, color_mask=None, **kwargs):
+        gradient = None
+        if color_mask is not None:
+            fill_color, back_color, gradient = _mask_colors(
+                color_mask, fill_color, back_color
+            )
         if fill_color is not None:
             color, opacity = _format_svg_color(fill_color)
             self._fill_color = "none" if color is None else color
@@ -144,7 +216,18 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         bg_input = self.background if back_color is None else back_color
         self._back_color, self._back_opacity = _format_svg_color(bg_input)
         self._back_color_set = True
-        return self._svg(**kwargs)
+        svg = self._svg(**kwargs)
+        if gradient:
+            # A merged outline is scaled from modules to pixels by the path.
+            size = (
+                self.pixel_size // self.box_size
+                if self._merge_modules
+                else self.pixel_size
+            )
+            self._fill_color = _gradient_fill(svg, gradient, size)
+            if self._apply_fill_to_root:
+                svg.set("fill", self._fill_color)
+        return svg
 
     def _svg(self, tag="svg", version="1.1", **kwargs):
         dimension = self.units(self.pixel_size, text=False)
@@ -305,14 +388,14 @@ class SvgPathImage(SvgImage):
         svg_drawers.SvgPathSquareDrawer, svg_drawers.SvgPathCircleDrawer
     )
 
-    def __init__(self, *args, **kwargs):
+    def new_image(self, **kwargs):
         self._subpaths: list[str] = []
-        super().__init__(*args, **kwargs)
         # Whole squares can be merged, which process() does from the matrix.
         self._merge_modules = all(
             type(drawer) is svg_drawers.SvgPathSquareDrawer and drawer.size_ratio == 1
             for drawer in (self.module_drawer, self.eye_drawer)
         )
+        return super().new_image(**kwargs)
 
     def drawrect_context(self, row, col, qr):
         if not self._merge_modules:

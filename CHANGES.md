@@ -29,8 +29,8 @@
   booleans, floats, or numeric strings via `int()`.
 
 - `image_factory` now accepts built-in string shortcuts (`"png"`, `"pil"`,
-  `"styled-pil"`, `"svg"`, `"svg-fill"`, `"svg-fragment"`, `"svg-path"`,
-  `"svg-path-fill"`). An unrecognized string raises `ValueError`; non-string,
+  `"svg"`, `"svg-fill"`, `"svg-fragment"`, `"svg-path"`, `"svg-path-fill"`).
+  An unrecognized string raises `ValueError`; non-string,
   non-`BaseImage` values raise `TypeError` (rather than `AssertionError`, which
   `python -O` skipped).
 
@@ -138,26 +138,34 @@
 
 **Added:**
 
+- PNG and all SVG factories accept `color_mask` for solid fills and horizontal,
+  vertical, radial and square gradients without Pillow. Image masks and
+  custom color masks still require Pillow.
+
+- The built-in PNG writer smooths body shapes and eyes by default without
+  Pillow. Antialiased PNGs use 4 bits per pixel. Plain squares stay 1-bit.
+  Use `image_factory="png", antialias=False` for the original two-color output.
+
 - All seven `body` styles work with the built-in PNG writer, styled Pillow
   and all SVG factories, including fragments. SVG bars use one path per run.
   Pillow now centres gapped circles and defaults to the same 80% diameter
   as SVG. Use `GappedCircleModuleDrawer(size_ratio=0.9)` for the old size.
 
-- Style whole finder patterns on PNG, styled Pillow and SVG images with
+- Style whole finder patterns on PNG, Pillow and SVG images with
   `eye` and `eye_center`. Choose square, rounded, squircle, leaf or bevel.
   The centre matches the frame by default and also supports circle, cushion
   and extra-rounded.
 
 - `--box-size`, `--border`, `--fill-color`, and `--back-color` options of the
   `qr` command, automatic `svg-path` selection for `.svg` `--output` files, and
-  `styled-pil`, `svg-fill`, and `svg-path-fill` factory aliases. (ashishdhillon
+  `svg-fill` and `svg-path-fill` factory aliases. (ashishdhillon
   in [#451], closes [#114])
 - `to_bytes()` and `to_data_uri()` on `BaseImage` (available on all image
   factories), plus `modules_count` on `BaseImage`.
 - `qrcode.image` re-exports of built-in image factories (with lazy loading for
-  `PilImage` and `StyledPilImage`), automatic `StyledPilImage` selection when
-  styling options are passed with the default factory, and string
-  `drawer_aliases` on `StyledPilImage`.
+  `PilImage`). The `pil` factory now supports body shapes, eyes, color masks
+  and logos while keeping the fast 1-bit path for plain black and white codes.
+  `StyledPilImage` and `styled-pil` are deprecated and retain their RGB default.
 - `QRCode.get_matrix(border=...)` optional border parameter without mutating
   `self.border`.
 - `qrcode/py.typed` PEP 561 marker and public type annotations.
@@ -168,8 +176,9 @@
   it.
 - `UserWarning` when accessing `.height` on `PilImage` or `StyledPilImage`
   (since `.height` returns pixels while `.width` returns QR modules).
-- `qrcode.run_example()` now falls back to `print_ascii()` when Pillow is not
-  installed.
+- The built-in PNG and SVG factories now support `show()` and inline notebook
+  previews without Pillow. `qrcode.run_example()` falls back to `print_ascii()`
+  on headless systems or when a viewer reports a launch failure.
 
 **Changed:**
 

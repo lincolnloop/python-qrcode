@@ -14,7 +14,7 @@ from qrcode.tests.consts import UNICODE_TEXT
 
 def read_png(data):
     """
-    Decode the 1-bit PNGs written by PngImage, checking every CRC.
+    Decode the 1-bit and 4-bit PNGs written by PngImage, checking every CRC.
     """
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     chunks, pos = {}, 8
@@ -30,9 +30,9 @@ def read_png(data):
     assert next(iter(chunks)) == b"IHDR"
     assert list(chunks)[-2:] == [b"IDAT", b"IEND"]
     width, height, depth, color_type, *_ = struct.unpack(">IIBBBBB", chunks[b"IHDR"])
-    assert depth == 1
+    assert depth in (1, 4)
     raw = zlib.decompress(chunks[b"IDAT"])
-    stride = (width + 7) // 8 + 1
+    stride = (width * depth + 7) // 8 + 1
     assert len(raw) == stride * height
     rows, filters = [], []
     above = bytes(stride - 1)
@@ -43,8 +43,11 @@ def read_png(data):
         if filter_type == 2:
             # "Up": each byte is the difference from the byte above it.
             line = bytes((a + b) % 256 for a, b in zip(line, above, strict=True))
-        bits = "".join(f"{byte:08b}" for byte in line)
-        rows.append([int(bit) for bit in bits[:width]])
+        if depth == 4:
+            rows.append([int(digit, 16) for digit in line.hex()[:width]])
+        else:
+            bits = "".join(f"{byte:08b}" for byte in line)
+            rows.append([int(bit) for bit in bits[:width]])
         above = line
         filters.append(filter_type)
     return color_type, chunks, rows, filters
@@ -298,3 +301,63 @@ def test_save_png_suffixes(tmp_path, name):
     img = qrcode.make("test", image_factory=PngImage)
     img.save(tmp_path / name)
     assert (tmp_path / name).read_bytes() == img.to_bytes()
+
+
+@pytest.mark.parametrize("box", [2, 3, 5, 7, 10, 13])
+@pytest.mark.parametrize("border", [0, 2])
+def test_antialias_depth_and_coverage(box, border):
+    qr = qrcode.QRCode(box_size=box, border=border, image_factory="png")
+    qr.add_data("edges")
+    options = {"body": "rounded", "eye": "leaf", "eye_center": "circle"}
+    image = qr.make_image(**options)
+    kind, chunks, rows, filters = read_png(image.to_bytes())
+    assert kind == 0
+    assert chunks[b"IHDR"][8] == 4
+    assert b"PLTE" not in chunks
+    assert zlib.decompress(chunks[b"IDAT"]) == image.scanlines()
+    assert any(0 < p < 15 for line in rows for p in line)
+    assert all(len(line) == image.pixel_size for line in rows)
+    if border:
+        assert all(p == 15 for line in rows[: border * box] for p in line)
+        assert 2 in filters
+    sharp = qr.make_image(antialias=False, **options)
+    assert sharp.to_bytes()[24] == 1
+    assert image.to_bytes() == qr.make_image(antialias=True, **options).to_bytes()
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"body": "square"}, {"eye_center": "square"}, {"body": "gapped-square"}],
+)
+def test_pixel_aligned_shapes_stay_one_bit(options):
+    qr = qrcode.QRCode(image_factory="png", box_size=10)
+    qr.add_data("sharp")
+    data = qr.make_image(**options).to_bytes()
+    assert data[24] == 1
+    assert data == qr.make_image(antialias=False, **options).to_bytes()
+
+
+def test_antialias_uses_premultiplied_colors():
+    qr = qrcode.QRCode(image_factory="png", box_size=7)
+    qr.add_data("alpha")
+    fill = (12, 34, 56, 180)
+    data = qr.make_image(
+        body="circle", fill_color=fill, back_color="transparent"
+    ).to_bytes()
+    kind, chunks, rows, _ = read_png(data)
+    assert kind == 3
+    assert chunks[b"PLTE"] == b"\xff\xff\xff" + bytes(fill[:3]) * 15
+    assert chunks[b"tRNS"] == bytes(range(0, 181, 12))
+    assert any(0 < pixel < 15 for row in rows for pixel in row)
+    data = qr.make_image(
+        eye="leaf", back_color=(255, 0, 0, 128), fill_color=(0, 0, 255, 64)
+    ).to_bytes()
+    _, chunks, _, _ = read_png(data)
+    # Index 10 is 2/3 foreground coverage, with half the background opacity.
+    assert chunks[b"PLTE"][30:33] == bytes((128, 0, 128))
+    assert chunks[b"tRNS"][10] == 85
+
+
+def test_antialias_requires_boolean():
+    with pytest.raises(TypeError, match="antialias"):
+        qrcode.make("test", image_factory="png", antialias="false")

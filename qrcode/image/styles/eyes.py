@@ -15,9 +15,9 @@ if TYPE_CHECKING:
 _FRAME_PROFILES = {
     "square": (0, 0),
     "rounded": (0.22, 0.5523),
-    "squircle": (0.5, 0.91),
-    "leaf": (0.4, 0.5523),
-    "bevel": (0.18, 0),
+    "squircle": (0.5, 1.0),
+    "leaf": (0.25, 0.5523),
+    "bevel": (0.12, 0),
 }
 _CENTER_PROFILES = {
     **_FRAME_PROFILES,

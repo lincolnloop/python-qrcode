@@ -4,9 +4,8 @@ Use `qrcode.make(data)` for PNG. For other formats, set `image_factory` to a sho
 
 | Output | Shortcut | When to use it |
 | --- | --- | --- |
-| [PNG](#png) | `"png"` | [Body shapes and eyes](styling.md) without Pillow |
-| PNG, JPEG, WebP, GIF | `"pil"` | Edit images with Pillow |
-| [Styled images](styling.md) | `"styled-pil"` | Add shapes, gradients or logos with Pillow |
+| [PNG](#png) | `"png"` | [Body shapes, eyes and gradients](styling.md) without Pillow |
+| PNG, JPEG, WebP, GIF | `"pil"` | Edit with Pillow or [add shapes, gradients and logos](styling.md) |
 | [SVG](#svg) | `"svg-path"` | Compact vector graphics |
 | SVG rectangles | `"svg"` | Edit individual modules |
 | Inline SVG | `"svg-fragment"` | Embed in HTML without an XML declaration |
@@ -15,9 +14,26 @@ Use `"svg-path-fill"` or `"svg-fill"` for a white background.
 
 `save()` picks the format from the file name. With Pillow, `img.save("code.jpg")` writes a JPEG; a name with no suffix, or one Pillow doesn't know, gets PNG. A factory which writes one format refuses a name for another, so `PngImage` raises `ValueError` for `"code.pdf"` rather than writing a PNG under that name. Pass `format=` to choose the format yourself: `img.save("code.jpg", format="PNG")`.
 
+## Previews
+
+Call `show()` from a desktop session to open a PNG in the system viewer or an SVG in the browser.
+
+```python
+import qrcode
+
+img = qrcode.make("Hello", image_factory="svg-path-fill", eye="leaf")
+img.show()
+```
+
+In Jupyter, put `img` on the last line of a cell to display the image inline. This also works on a remote notebook server.
+
+The built-in PNG and SVG factories use temporary files for desktop previews. Use `save()` for a lasting copy. If there’s no graphical display or the viewer fails to launch, `show()` raises `qrcode.exceptions.ViewerError`. The `"pil"` factory uses Pillow’s own viewer.
+
 ## PNG
 
-The default factory is `PngImage` unless Pillow is installed, in which case it’s `PilImage`. Both accept hex colors and RGB or RGBA tuples.
+The default factory is `PngImage` unless Pillow is installed, in which case it’s `PilImage`. Both smooth custom shapes and accept hex colors and RGB or RGBA tuples.
+
+For solid colors, the built-in `"png"` writer keeps plain squares at 1 bit per pixel. For curves and fractional gaps, it samples a 4 × 4 grid per pixel and stores 16 shades in a 4-bit PNG. This also works with transparent backgrounds. Set `antialias=False` for smaller, two-color files or processes such as engraving. [Gradients](styling.md#color-masks) use RGB or RGBA with 8 bits per channel.
 
 ```python
 import qrcode
@@ -56,7 +72,7 @@ img.pixel_size     # 290 (pixels, including border — matches img.size[0] for P
 
 ## SVG
 
-`SvgPathImage` is recommended for most SVG output: it traces the outlines of dark regions in a single `<path fill-rule="evenodd">`, producing files ~16× smaller than `SvgImage` with no hairline gaps when zoomed.
+Use `"svg-path"` for compact SVG output. All SVG factories support the same [body shapes and eyes](styling.md#module-shapes) and [gradients](styling.md#color-masks) as PNG and Pillow. SVG gradients stay vector-based when resized.
 
 ```python
 import qrcode
@@ -64,6 +80,31 @@ import qrcode
 img = qrcode.make("Some data", image_factory="svg-path")
 img.save("code.svg")
 ```
+
+With full-size square modules and square eyes, `SvgPathImage` merges adjacent dark modules into outlines in a single `<path fill-rule="evenodd">`. This avoids hairline gaps when zooming. Horizontal and vertical bars use one continuous outline per run.
+
+### Custom gaps
+
+For a custom gap, pass a drawer to `body`. The `size_ratio` defaults to `Decimal(1)` for a full-size module. This example draws circles at 90% of the module width.
+
+```python
+from decimal import Decimal
+
+import qrcode
+from qrcode.image.styles.moduledrawers.svg import SvgPathCircleDrawer
+
+img = qrcode.make(
+    "Some data",
+    image_factory="svg-path-fill",
+    body=SvgPathCircleDrawer(size_ratio=Decimal("0.9")),
+)
+img.save("dots.svg")
+```
+
+| Factory | Square drawer | Circle drawer |
+| --- | --- | --- |
+| `"svg-path"`, `"svg-path-fill"` | `SvgPathSquareDrawer` | `SvgPathCircleDrawer` |
+| `"svg"`, `"svg-fill"`, `"svg-fragment"` | `SvgSquareDrawer` | `SvgCircleDrawer` |
 
 ### Sizing
 
