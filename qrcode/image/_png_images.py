@@ -5,15 +5,20 @@ import struct
 import zlib
 from functools import lru_cache
 
-from qrcode.image.styles.embedded import logo_box
+from qrcode.image.styles.embedded import MAX_ARTWORK_BYTES, logo_box
 
-_MAX_BYTES = 16 * 1024 * 1024
-_MAX_PIXELS = 4_000_000
+# Reading a pixel here takes far longer than it does in Pillow, and artwork
+# is drawn smaller than this.
+_MAX_PIXELS = 1024 * 1024
+_MAX_SIDE = 16384
 
 
 def _check_size(w, h):
-    if not w or not h or w * h > _MAX_PIXELS or max(w, h) > 16384:
-        raise ValueError("Invalid or oversized PNG artwork")
+    if not w or not h or w * h > _MAX_PIXELS or max(w, h) > _MAX_SIDE:
+        raise ValueError(
+            f"Invalid PNG artwork size (was {w} x {h}, expected at most "
+            f"{_MAX_PIXELS:,} pixels and {_MAX_SIDE:,} a side). Use a smaller image."
+        )
 
 
 def _pillow_rows(image):
@@ -30,7 +35,7 @@ def _source(image, path):
         image = path
     if image is None:
         with open(path, "rb") as f:  # noqa: PTH123
-            data = f.read(_MAX_BYTES + 1)
+            data = f.read(MAX_ARTWORK_BYTES + 1)
     elif isinstance(image, (bytes, bytearray, memoryview)):
         data = bytes(image)
     elif hasattr(image, "read"):
@@ -38,14 +43,14 @@ def _source(image, path):
             pos = image.tell()
             try:
                 image.seek(0)
-                data = image.read(_MAX_BYTES + 1)
+                data = image.read(MAX_ARTWORK_BYTES + 1)
             finally:
                 image.seek(pos)
         else:
-            data = image.read(_MAX_BYTES + 1)
+            data = image.read(MAX_ARTWORK_BYTES + 1)
     else:
         raise TypeError("Expected PNG bytes, a binary stream or a Pillow image")
-    if not isinstance(data, bytes) or len(data) > _MAX_BYTES:
+    if not isinstance(data, bytes) or len(data) > MAX_ARTWORK_BYTES:
         raise ValueError("Expected binary PNG data up to 16 MiB")
     return data
 

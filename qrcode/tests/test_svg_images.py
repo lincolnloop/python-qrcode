@@ -141,6 +141,56 @@ def test_svg_invalid_image(data):
         )
 
 
+MOST_BYTES = 16 * 1024 * 1024
+JPEG = b"\xff\xd8\xff"
+
+
+class Stream:
+    """A stream which records how much it was asked for."""
+
+    def __init__(self, data):
+        self.data = data
+        self.sizes = []
+
+    def read(self, size=-1):
+        self.sizes.append(size)
+        return self.data if size < 0 else self.data[:size]
+
+
+def test_svg_largest_image():
+    data = JPEG + bytes(MOST_BYTES - len(JPEG))
+    img = qrcode.make(
+        "QR", image_factory="svg", error_correction="H", embedded_image=data
+    )
+    assert embedded(img.get_image()[-1], "jpeg") == data
+
+
+@pytest.mark.parametrize("source", ["bytes", "seekable", "stream", "path"])
+@pytest.mark.parametrize("use", ["logo", "mask"])
+def test_svg_image_too_large(source, use, tmp_path):
+    data = JPEG + bytes(MOST_BYTES - len(JPEG) + 1)
+    if source == "seekable":
+        image = io.BytesIO(data)
+    elif source == "stream":
+        image = Stream(data)
+    elif source == "path":
+        image = tmp_path / "large.jpg"
+        image.write_bytes(data)
+    else:
+        image = data
+    by_path = source == "path"
+    if use == "logo":
+        options = {"embedded_image_path" if by_path else "embedded_image": image}
+    else:
+        mask = {"color_mask_path" if by_path else "color_mask_image": image}
+        options = {"color_mask": ImageColorMask(**mask)}
+    with pytest.raises(ValueError, match="more than 16 MiB"):
+        qrcode.make("QR", image_factory="svg", error_correction="H", **options)
+    if source == "stream":
+        # No more is read than it takes to know that it is too large.
+        assert image.sizes == [MOST_BYTES + 1]
+
+
 def test_svg_jpeg_and_pillow_source():
     image = pytest.importorskip("PIL.Image")
     source = image.new("RGB", (15, 10), "red")

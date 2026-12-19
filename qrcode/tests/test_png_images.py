@@ -292,8 +292,25 @@ def test_pillow_image(mode):
 
 def test_pillow_image_size_limit():
     Image = pytest.importorskip("PIL.Image")
-    with pytest.raises(ValueError, match="oversized"):
+    with pytest.raises(ValueError, match="Invalid PNG artwork size"):
         decode(Image.new("L", (16385, 1)), None)
+    with pytest.raises(ValueError, match="Invalid PNG artwork size"):
+        decode(Image.new("L", (1025, 1024)), None)
+
+
+def test_largest_artwork():
+    rows = decode(artwork(1024, 1024, (b"\0" + bytes(4 * 1024)) * 1024), None)
+    assert len(rows) == 1024
+    assert rows[-1] == bytes(4 * 1024)
+
+
+@pytest.mark.parametrize("size", [(1025, 1024), (1024, 1025), (16385, 1), (0, 1)])
+def test_artwork_size_limit(size):
+    # The size is turned down from the header, before any pixels are read.
+    with pytest.raises(ValueError, match="Invalid PNG artwork size") as excinfo:
+        decode(artwork(*size, b""), None)
+    assert f"was {size[0]} x {size[1]}" in str(excinfo.value)
+    assert "1,048,576 pixels" in str(excinfo.value)
 
 
 def test_unsupported_source():

@@ -156,9 +156,9 @@ Choose a factory based on the artwork you have. Pass a file path with `color_mas
 | SVG factories | PNG, JPEG or self-contained SVG | Encoded bytes, a binary stream or a Pillow image |
 | [`"pil"`](#pillow-features) | Formats Pillow can open | Pillow image |
 
-The built-in PNG reader supports grayscale, indexed, RGB and alpha images, including interlaced PNGs. It rounds 16-bit channels to 8 bits after checking transparency. Each source file can be up to 16 MiB and 4,000,000 pixels, with neither side longer than 16,384 pixels. For faster rendering, use artwork close to the size it will appear in the code.
+The built-in PNG reader supports grayscale, indexed, RGB and alpha images, including interlaced PNGs. It rounds 16-bit channels to 8 bits after checking transparency. Each source image can be up to 16 MiB and 1,048,576 pixels (1024 × 1024), with neither side longer than 16,384 pixels; anything larger raises `ValueError`. That goes for a Pillow image too, so resize a larger one first. For faster rendering, use artwork close to the size it will appear in the code.
 
-SVG embeds the original file as a data URI. Include all resources in the artwork because the writer doesn't fetch linked files.
+SVG embeds the original file as a data URI, so it has no limit on pixels, only the 16 MiB one. Include all resources in the artwork because the writer doesn't fetch linked files.
 
 ## Embedded logos
 

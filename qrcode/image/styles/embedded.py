@@ -2,6 +2,9 @@
 
 from qrcode.constants import ERROR_CORRECT_H
 
+# The most bytes of a logo or image mask which the PNG and SVG factories read.
+MAX_ARTWORK_BYTES = 16 * 1024 * 1024
+
 
 def validate_ratio(ratio):
     if not 0 < ratio <= 1:

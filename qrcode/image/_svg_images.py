@@ -6,6 +6,7 @@ import uuid
 from xml.parsers import expat
 
 from qrcode.compat.etree import ET
+from qrcode.image.styles.embedded import MAX_ARTWORK_BYTES
 
 
 def _is_svg(data):
@@ -31,7 +32,7 @@ def image_uri(image, path):
         image = path
     if image is None:
         with open(path, "rb") as source:  # noqa: PTH123 (support bytes paths)
-            data = source.read()
+            data = source.read(MAX_ARTWORK_BYTES + 1)
     elif isinstance(image, (bytes, bytearray, memoryview)):
         data = bytes(image)
     elif hasattr(image, "read"):
@@ -39,11 +40,11 @@ def image_uri(image, path):
             position = image.tell()
             try:
                 image.seek(0)
-                data = image.read()
+                data = image.read(MAX_ARTWORK_BYTES + 1)
             finally:
                 image.seek(position)
         else:
-            data = image.read()
+            data = image.read(MAX_ARTWORK_BYTES + 1)
     elif hasattr(image, "save"):
         # Pillow objects can supply the PNG encoding themselves.
         buffer = io.BytesIO()
@@ -57,6 +58,10 @@ def image_uri(image, path):
         )
     if not isinstance(data, bytes):
         raise TypeError("Expected a binary image stream")
+    if len(data) > MAX_ARTWORK_BYTES:
+        raise ValueError(
+            "Image too large to embed (more than 16 MiB). Use a smaller image."
+        )
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         mime = "image/png"
     elif data.startswith(b"\xff\xd8\xff"):
