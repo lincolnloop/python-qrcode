@@ -66,6 +66,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
     kind = "PNG"
     needs_context = False
     needs_processing = False
+    max_pixels = qrcode.image.base.MAX_IMAGE_PIXELS
     color_mask: QRColorMask
     default_drawer_class = SquareModuleDrawer
     drawer_aliases: qrcode.image.base.DrawerAliases = {
@@ -103,6 +104,14 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         embedded_image_path = kwargs.get("embedded_image_path")
         self.embedded_image = kwargs.get("embedded_image")
         self.embedded_image_ratio = kwargs.get("embedded_image_ratio", 0.25)
+        # A larger logo than the code would take the memory of a larger image.
+        # Written this way round to turn down a NaN too.
+        if not 0 < self.embedded_image_ratio <= 1:
+            msg = (
+                f"Invalid embedded_image_ratio (was {self.embedded_image_ratio!r}, "
+                "expected more than 0 and at most 1)"
+            )
+            raise ValueError(msg)
         self.embedded_image_resample = kwargs.get(
             "embedded_image_resample", Image.Resampling.LANCZOS
         )

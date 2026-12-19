@@ -364,6 +364,15 @@ def fewest_data_bits(data: bytes) -> int:
     return -(-sixths // 6)
 
 
+def chunk_data_bits(chunk: "QRData") -> int:
+    """
+    The bits which the data of this chunk takes, leaving out its mode and
+    length, worked out from how long it is rather than by writing it. This is
+    0 for a mode which isn't one of the three written here.
+    """
+    return -(-len(chunk) * _SIXTH_BITS.get(chunk.mode, 0) // 6)
+
+
 def to_bytestring(data):
     """
     Convert data to a (utf-8 encoded) byte-string if it isn't a byte-string

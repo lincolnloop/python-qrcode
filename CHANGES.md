@@ -125,6 +125,18 @@
   `BitBuffer.get()`, and the `transform` argument of
   `BaseImage.check_kind()`.
 
+- PNG and Pillow images have a largest size, so that a `box_size` or `border`
+  from untrusted input can't use up the memory. An image of more pixels than
+  the factory's `max_pixels` raises `ValueError`. The default is 89,478,485
+  (about 9,459 pixels square), the most that Pillow opens without a
+  decompression bomb warning. For a larger image, set `max_pixels` on a
+  subclass of the factory (`None` for no limit), or use an SVG factory, which
+  has no limit.
+
+- `embedded_image_ratio` must be more than 0 and at most 1, and raises
+  `ValueError` otherwise. A larger ratio used to scale the logo past the
+  edges of the code, taking the memory of a much larger image.
+
 **Deprecated:**
 
 - Use `body` and `eye` in place of `module_drawer` and `eye_drawer`.
@@ -231,6 +243,10 @@
 - An `error_correction` that isn't one of the `ERROR_CORRECT_*` constants now
   raises `ValueError`. `-1` used to hang `make()`, and other numbers gave an
   `IndexError`.
+- Data which is too large for any QR code is turned down without splitting
+  or encoding it first, which took time and memory in proportion to its size.
+  The `DataOverflowError` then gives the least bits the data could take
+  ("at least 80000 bits") rather than the exact number.
 
 ## 8.3.1 (17 December 2026)
 

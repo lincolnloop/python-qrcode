@@ -94,6 +94,10 @@ def _format_or_kind(format, kind):
 
 DrawerAliases = dict[str, tuple[type[QRModuleDrawer], dict[str, Any]]]
 
+# The default most pixels of a raster image: the most that Pillow opens
+# without a decompression bomb warning (its Image.MAX_IMAGE_PIXELS).
+MAX_IMAGE_PIXELS = 89_478_485
+
 # The qrcode package, less its tests, which are callers like any other.
 # Not resolved, so that they match the code's filenames even through a link.
 _PACKAGE_DIR = str(Path(__file__).absolute().parent.parent) + os.sep
@@ -131,6 +135,10 @@ class BaseImage(abc.ABC):
     # other subclasses can take their own.
     accepted_options: frozenset[str] | None = None
     _checks_options = False
+    # The most pixels the image may have, so that a box_size or border from
+    # untrusted input can't use up the memory. The factories which make a
+    # raster image set it, and None is no limit.
+    max_pixels: int | None = None
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -146,6 +154,13 @@ class BaseImage(abc.ABC):
         self.width: int = width
         self.box_size: int = box_size
         self.pixel_size: int = (self.width + self.border * 2) * self.box_size
+        if self.max_pixels is not None and self.pixel_size**2 > self.max_pixels:
+            raise ValueError(
+                f"Image too large: {self.pixel_size} x {self.pixel_size} pixels "
+                f"is more than {type(self).__name__}.max_pixels "
+                f"({self.max_pixels}). Use a smaller box_size or border, or "
+                "set max_pixels to allow it."
+            )
         self.modules = kwargs.pop("qrcode_modules")
         self._check_options(kwargs)
         self._img = self.new_image(**kwargs)

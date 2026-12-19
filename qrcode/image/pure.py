@@ -13,6 +13,7 @@ import zlib
 from collections.abc import Iterator
 
 from qrcode.image.base import (
+    MAX_IMAGE_PIXELS,
     BaseImage,
     _format_or_kind,
     _style_option,
@@ -106,6 +107,7 @@ class PngImage(BaseImage):
     kind = "PNG"
     allowed_kinds = ("PNG",)
     needs_drawrect = False
+    max_pixels = MAX_IMAGE_PIXELS
     accepted_options = frozenset(
         {
             "color_mask",

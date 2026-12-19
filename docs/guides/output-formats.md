@@ -70,6 +70,17 @@ img.modules_count  # 21 (modules, without border)
 img.pixel_size     # 290 (pixels, including border — matches img.size[0] for Pillow)
 ```
 
+PNG and Pillow images of more than `max_pixels` pixels (89,478,485 by default, about 9,459 pixels square) raise `ValueError`, so that a `box_size` or `border` from untrusted input can't use up the memory. For a larger image, set the limit on a subclass, or use SVG, which has none:
+
+```python
+from qrcode.image.pure import PngImage
+
+class LargePngImage(PngImage):
+    max_pixels = 400_000_000  # or None for no limit
+
+img = qrcode.make("Some data", box_size=500, image_factory=LargePngImage)
+```
+
 ## SVG
 
 Use `"svg-path"` for compact SVG output. All SVG factories support the same [body shapes and eyes](styling.md#module-shapes) and [gradients](styling.md#color-masks) as PNG and Pillow. SVG gradients stay vector-based when resized.
