@@ -405,7 +405,8 @@ class QRCode(Generic[GenericImage]):
             codes.reverse()
 
         def get_module(x, y) -> int:
-            if invert and self.border and max(x, y) >= modcount + self.border:
+            # The unused lower half of the final character is outside the QR code.
+            if invert and max(x, y) >= modcount + self.border:
                 return 1
             if min(x, y) < 0 or max(x, y) >= modcount:
                 return 0
