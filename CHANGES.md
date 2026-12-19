@@ -247,6 +247,9 @@
   or encoding it first, which took time and memory in proportion to its size.
   The `DataOverflowError` then gives the least bits the data could take
   ("at least 80000 bits") rather than the exact number.
+- SVG factories raise `ValueError` for a `tag`, an argument name or an
+  `attrib` key which isn't an XML name. Without lxml such a name was written
+  as it was given, so markup in one became markup in the image.
 
 ## 8.3.1 (17 December 2026)
 

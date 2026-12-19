@@ -26,6 +26,17 @@ In a terminal, `qr` prints Unicode blocks. Redirect output or use `--output` to 
 | `--version` | — | Print installed `qrcode` version and exit. |
 | `-h`, `--help` | — | Show help message and exit. |
 
+## Data and options from elsewhere
+
+Put `--` before data which a script passes on, or pipe the data in. Data which starts with a dash is otherwise read as an option, such as `--output`:
+
+```bash
+qr --output=code.png -- "$data"
+printf '%s' "$data" | qr --output=code.png
+```
+
+`--factory` imports the module of a full path, so only give it a path which you trust. `python -m qrcode` also finds modules in the current directory, as `python -m` always does, so use `qr` in a directory whose files you don't trust.
+
 ## Recipes
 
 === "PNG"

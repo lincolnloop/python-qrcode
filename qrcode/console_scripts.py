@@ -4,6 +4,9 @@ qr - Convert stdin (or the first argument) to a QR Code.
 
 When stdout is a tty the QR Code is printed to the terminal and when stdout is
 a pipe to a file an image is written. The default image format is PNG.
+
+Put -- before data which may start with a dash, so that it isn't read as an
+option: qr -- "$data"
 """
 
 from __future__ import annotations
@@ -57,7 +60,8 @@ def main(args=None):
         "--factory",
         help="Full python path to the image factory class to "
         "create the image with. You can use the following shortcuts to the "
-        f"built-in image factory classes: {commas(default_factories)}.",
+        f"built-in image factory classes: {commas(default_factories)}. "
+        "A full path is imported, so only give one which you trust.",
     )
     parser.add_option(
         "--factory-drawer",

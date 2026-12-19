@@ -200,3 +200,55 @@ def test_subclass_which_declares_options_is_checked():
     make_image(Strict, title_text="hello")
     with pytest.raises(TypeError, match="Strict got unexpected arguments: titel"):
         make_image(Strict, titel_text_x=1, titel=2)
+
+
+@pytest.mark.parametrize("image_factory", SVG_FACTORIES)
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"tag": "svg><script>alert(1)</script><svg"},
+        {"tag": "{urn:x}svg><script>"},
+        {'onload="alert(1)" x': "1"},
+        {"attrib": {'x="1"><script>alert(1)</script><g y': "1"}},
+        {"attrib": {"{urn:x}a><script>": "1"}},
+        {"attrib": {"": "1"}},
+    ],
+    ids=["tag", "qualified tag", "argument", "attrib", "qualified attrib", "empty"],
+)
+def test_svg_rejects_markup_in_names(image_factory, kwargs):
+    # xml.etree writes a name as it is given, so markup in a name would be
+    # markup in the image.
+    with pytest.raises(ValueError, match=r"Invalid (tag|attribute) name"):
+        make_image(image_factory, **kwargs)
+
+
+@pytest.mark.parametrize("image_factory", SVG_FACTORIES)
+def test_svg_accepts_qualified_and_punctuated_names(image_factory):
+    img = make_image(
+        image_factory,
+        tag=ET.QName("http://www.w3.org/2000/svg", "g"),
+        attrib={
+            "data-id.x": "7",
+            "{http://www.w3.org/1999/xlink}title": "code",
+        },
+    )
+    root = ET.fromstring(img.to_bytes())
+
+    assert root.tag == "{http://www.w3.org/2000/svg}g"
+    assert root.get("data-id.x") == "7"
+    assert root.get("{http://www.w3.org/1999/xlink}title") == "code"
+
+
+@pytest.mark.skipif(
+    ET.__name__ != "xml.etree.ElementTree",
+    reason="lxml takes a prefix only from a qualified name",
+)
+@pytest.mark.parametrize("image_factory", SVG_FACTORIES)
+def test_svg_accepts_prefixed_names(image_factory):
+    img = make_image(
+        image_factory,
+        attrib={"xmlns:xlink": "http://www.w3.org/1999/xlink", "xlink:title": "code"},
+    )
+    root = ET.fromstring(img.to_bytes())
+
+    assert root.get("{http://www.w3.org/1999/xlink}title") == "code"

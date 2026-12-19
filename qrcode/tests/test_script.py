@@ -394,3 +394,15 @@ def test_output_suffix_the_factory_cannot_write(tmp_path, capsys):
         main(["testtext", "--factory=png", f"--output={out}"])
     assert "PngImage only writes PNG" in capsys.readouterr().err
     assert not out.exists()
+
+
+def test_double_dash_ends_the_options(tmp_path):
+    # For a script which passes on data it didn't write: qr -- "$data"
+    out = tmp_path / "code.svg"
+    other = tmp_path / "other.svg"
+    data = f"--output={other}"
+    main([f"--output={out}", "--", data])
+
+    assert not other.exists()
+    expected = qrcode.make(data, image_factory="svg-path").to_bytes()
+    assert out.read_bytes() == expected

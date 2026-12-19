@@ -3,7 +3,7 @@
 .SH NAME
 qr \- script to create QR codes at the command line
 .SH SYNOPSIS
-qr [\-\-help] [\-\-version] [\-\-factory=FACTORY] [\-\-factory\-drawer=DRAWER] [\-\-optimize=OPTIMIZE] [\-\-error\-correction=LEVEL] [\-\-box\-size=SIZE] [\-\-border=BOXES] [\-\-mask\-pattern=PATTERN] [\-\-fill\-color=COLOR] [\-\-back\-color=COLOR] [\-\-ascii] [\-\-output=PATH] [data]
+qr [\-\-help] [\-\-version] [\-\-factory=FACTORY] [\-\-factory\-drawer=DRAWER] [\-\-optimize=OPTIMIZE] [\-\-error\-correction=LEVEL] [\-\-box\-size=SIZE] [\-\-border=BOXES] [\-\-mask\-pattern=PATTERN] [\-\-fill\-color=COLOR] [\-\-back\-color=COLOR] [\-\-ascii] [\-\-output=PATH] [\-\-] [data]
 .SH DESCRIPTION
 This script uses the python qrcode module. It can take data from stdin or from the commandline and generate a QR code.
 Normally it will output the QR code as ascii art to the terminal. If the output is piped to a file, it will output the image (default type of PNG).
@@ -30,6 +30,7 @@ default if pillow is not installed), svg,
 svg-fill, svg-fragment, svg-path, svg-path-fill. When
 \-\-factory and \-\-ascii are omitted and \-\-output ends
 with .svg, svg-path is selected automatically.
+A full path is imported, so only give one which you trust.
 .RE
 
 .PP
@@ -111,7 +112,9 @@ suffix selects the svg-path factory when \-\-factory and
 .PP
 \fB\ data\fR
 .RS 4
-The data from which the QR code will be generated.
+The data from which the QR code will be generated. Put \-\-
+before data which may start with a dash, so that it is not
+read as an option.
 .RE
 
 .SH SEE ALSO

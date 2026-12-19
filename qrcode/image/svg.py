@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import decimal
 import math
+import re
 import uuid
 from decimal import Decimal
 from typing import TYPE_CHECKING, Literal, overload
@@ -14,6 +15,31 @@ from qrcode.image.styles.moduledrawers import svg as svg_drawers
 
 if TYPE_CHECKING:
     from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
+
+
+# A name as XML defines one: https://www.w3.org/TR/xml/#NT-Name
+_NAME_START = (
+    ":A-Z_a-z\xc0-\xd6\xd8-\xf6\xf8-\u02ff\u0370-\u037d\u037f-\u1fff"
+    "\u200c\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf"
+    "\ufdf0-\ufffd\U00010000-\U000effff"
+)
+_XML_NAME = re.compile(
+    f"[{_NAME_START}][{_NAME_START}.0-9\xb7\u0300-\u036f\u203f\u2040-]*"
+)
+
+
+def _check_xml_name(name, kind: str) -> None:
+    """
+    Raise ``ValueError`` for a tag or attribute name which isn't an XML name.
+
+    lxml does this itself, but ``xml.etree`` writes a name as it is given, so
+    markup in a name would be markup in the image.
+    """
+    text = name.text if isinstance(name, ET.QName) else name
+    # A qualified name is "{namespace}name", and the namespace gets escaped.
+    local = text.rpartition("}")[2] if str(text).startswith("{") else text
+    if not isinstance(local, str) or not _XML_NAME.fullmatch(local):
+        raise ValueError(f"Invalid {kind} name {text!r}")
 
 
 def _format_svg_color(color) -> tuple[str | None, str | None]:
@@ -233,6 +259,10 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         dimension = self.units(self.pixel_size, text=False)
         viewBox = kwargs.get("viewBox", f"0 0 {dimension} {dimension}")
         kwargs["viewBox"] = viewBox
+        _check_xml_name(tag, "tag")
+        attrib = kwargs.get("attrib")
+        for name in (*(attrib if isinstance(attrib, dict) else ()), *kwargs):
+            _check_xml_name(name, "attribute")
         svg = ET.Element(
             tag,
             version=version,
