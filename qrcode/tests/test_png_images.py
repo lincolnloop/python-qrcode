@@ -269,3 +269,48 @@ def test_16bit_transparency_uses_exact_samples(mode, channels):
     near = key[:-1] + b"\x35"
     src = artwork(raw=b"\0" + key + near, mode=mode, depth=16, transparent=key)
     assert decode(src, None) == [bytes([18, 18, 18, 0, 18, 18, 18, 255])]
+
+
+@pytest.mark.parametrize("mode", ["RGB", "RGBA", "P", "CMYK"])
+def test_pillow_image(mode):
+    Image = pytest.importorskip("PIL.Image")
+    with Image.open(LOGO) as source:
+        img = source.resize((53, 37)).convert(mode)
+    expected = img.convert("RGBA").tobytes()
+    assert b"".join(decode(img, None)) == expected
+    buf = io.BytesIO()
+    img.convert("RGBA").save(buf, format="PNG")
+    assert (
+        make(
+            embedded_image=img, color_mask=ImageColorMask(color_mask_image=img)
+        ).to_bytes()
+        == make(
+            embedded_image=buf, color_mask=ImageColorMask(color_mask_image=buf)
+        ).to_bytes()
+    )
+
+
+def test_pillow_image_size_limit():
+    Image = pytest.importorskip("PIL.Image")
+    with pytest.raises(ValueError, match="oversized"):
+        decode(Image.new("L", (16385, 1)), None)
+
+
+def test_unsupported_source():
+    with pytest.raises(TypeError, match="Pillow image"):
+        make(embedded_image=object())
+
+
+@pytest.mark.parametrize("step", [1, 3, 4, 8])
+def test_average_filter(step):
+    from qrcode.image._png_images import _unfilter
+
+    prev = bytes((i * 89 + 7) % 256 for i in range(96))
+    data = bytes((i * 53 + 201) % 256 for i in range(96))
+    expected = bytearray()
+    for i, v in enumerate(data):
+        left = expected[i - step] if i >= step else 0
+        expected.append((v + (left + prev[i]) // 2) % 256)
+    assert _unfilter(data, prev, step, 3) == expected
+    # The first row of an image averages with a zero row above.
+    assert _unfilter(b"\x10\x20", bytes(2), 1, 3) == b"\x10\x28"

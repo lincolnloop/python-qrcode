@@ -170,8 +170,8 @@
 - PNG and all SVG factories accept `color_mask` for solid fills and horizontal,
   vertical, radial and square gradients without Pillow.
 - The built-in PNG writer accepts PNG artwork for logos and `ImageColorMask`
-  without Pillow, including interlaced and 16-bit sources. Images with artwork
-  use 8-bit RGB or RGBA output.
+  without Pillow, including interlaced and 16-bit sources. It also takes a
+  Pillow image. Images with artwork use 8-bit RGB or RGBA output.
 - All SVG factories embed PNG, JPEG and SVG artwork as a centered logo or
   `ImageColorMask` without Pillow. Use a self-contained file for SVG artwork.
 

@@ -152,7 +152,7 @@ Choose a factory based on the artwork you have. Pass a file path with `color_mas
 
 | Factory | Artwork files | In memory |
 | --- | --- | --- |
-| `"png"` | PNG | Encoded PNG bytes or a binary stream |
+| `"png"` | PNG | Encoded PNG bytes, a binary stream or a Pillow image |
 | SVG factories | PNG, JPEG or self-contained SVG | Encoded bytes, a binary stream or a Pillow image |
 | [`"pil"`](#pillow-features) | Formats Pillow can open | Pillow image |
 

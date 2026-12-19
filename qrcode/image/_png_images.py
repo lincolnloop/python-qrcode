@@ -11,6 +11,20 @@ _MAX_BYTES = 16 * 1024 * 1024
 _MAX_PIXELS = 4_000_000
 
 
+def _check_size(w, h):
+    if not w or not h or w * h > _MAX_PIXELS or max(w, h) > 16384:
+        raise ValueError("Invalid or oversized PNG artwork")
+
+
+def _pillow_rows(image):
+    """RGBA rows of a Pillow image, which has its pixels decoded already."""
+    w, h = image.size
+    _check_size(w, h)
+    data = image.convert("RGBA").tobytes()
+    stride = 4 * w
+    return [data[y : y + stride] for y in range(0, len(data), stride)]
+
+
 def _source(image, path):
     if image is None and hasattr(path, "read"):
         image = path
@@ -30,7 +44,7 @@ def _source(image, path):
         else:
             data = image.read(_MAX_BYTES + 1)
     else:
-        raise TypeError("Expected PNG bytes or a binary stream")
+        raise TypeError("Expected PNG bytes, a binary stream or a Pillow image")
     if not isinstance(data, bytes) or len(data) > _MAX_BYTES:
         raise ValueError("Expected binary PNG data up to 16 MiB")
     return data
@@ -155,6 +169,8 @@ def _rgba16(row, channels, transparent):
 
 
 def decode(image, path):
+    if image is not None and hasattr(image, "getbands"):
+        return _pillow_rows(image)
     chunks = _chunks(_source(image, path))
     tag, header = next(chunks)
     if tag != b"IHDR" or len(header) != 13:
@@ -162,8 +178,7 @@ def decode(image, path):
     w, h, depth, mode, compression, filtering, interlace = struct.unpack(
         ">IIBBBBB", header
     )
-    if not w or not h or w * h > _MAX_PIXELS or max(w, h) > 16384:
-        raise ValueError("Invalid or oversized PNG artwork")
+    _check_size(w, h)
     depths = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8), 4: (8, 16), 6: (8, 16)}
     channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(mode)
     if (
