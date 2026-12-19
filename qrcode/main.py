@@ -346,6 +346,7 @@ class QRCode(Generic[GenericImage]):
         """
         min_lost_point = 0
         pattern = 0
+        selected_modules = self.modules
 
         for i in range(8):
             self.makeImpl(False, i)
@@ -356,6 +357,12 @@ class QRCode(Generic[GenericImage]):
                 min_lost_point = lost_point
                 pattern = i
 
+            # makeImpl builds a fresh matrix each time. Keep the requested
+            # mask, or the best one so far, instead of leaving mask 7 cached.
+            if i == (pattern if self.mask_pattern is None else self.mask_pattern):
+                selected_modules = self.modules
+
+        self.modules = selected_modules
         return pattern
 
     def print_tty(self, out=None):
