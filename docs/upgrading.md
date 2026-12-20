@@ -1,4 +1,16 @@
+<div class="atelier-page-head" markdown>
+
+<div class="atelier-art atelier-page-head__art" aria-hidden="true">
+--8<-- "upgrading.svg"
+</div>
+
+<div class="atelier-page-head__copy" markdown>
+
 # Migration Guide
+
+</div>
+
+</div>
 
 ## Upgrading to 9.0
 

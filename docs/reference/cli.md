@@ -1,6 +1,19 @@
+<div class="atelier-page-head" markdown>
+
+<div class="atelier-art atelier-page-head__art" aria-hidden="true">
+--8<-- "cli.svg"
+</div>
+
+<div class="atelier-page-head__copy" markdown>
+
 # Command Line
 
 Installing `qrcode` adds the `qr` command. Pass data directly or pipe it into `qr`.
+{ .qr-intro }
+
+</div>
+
+</div>
 
 ```bash
 qr [OPTIONS] [data]

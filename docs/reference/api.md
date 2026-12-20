@@ -1,4 +1,16 @@
+<div class="atelier-page-head" markdown>
+
+<div class="atelier-art atelier-page-head__art" aria-hidden="true">
+--8<-- "api.svg"
+</div>
+
+<div class="atelier-page-head__copy" markdown>
+
 # Python API Reference
+
+</div>
+
+</div>
 
 ## `qrcode.make`
 

@@ -1,0 +1,23 @@
+<svg viewBox="0 0 68 48" fill="none">
+  <g transform="rotate(7 46 24)">
+    <rect x="33" y="7" width="24" height="28" rx="4.5" class="art-coral-soft art-stroke-coral" stroke-width="1.4"/>
+    <rect x="38" y="13" width="14" height="3.2" rx="1.6" class="art-coral" opacity="0.85"/>
+    <rect x="38" y="19" width="10" height="3.2" rx="1.6" class="art-coral" opacity="0.55"/>
+    <circle cx="48" cy="27.5" r="3" class="art-coral"/>
+  </g>
+  <g transform="rotate(-5 22 26)">
+    <rect x="5" y="9" width="24" height="28" rx="4.5" class="art-paper art-stroke-muted" stroke-width="1.4"/>
+    <circle cx="13" cy="18" r="2.2" class="art-accent"/>
+    <circle cx="19" cy="18" r="2.2" class="art-accent"/>
+    <circle cx="13" cy="24" r="2.2" class="art-accent" opacity="0.45"/>
+    <rect x="17" y="22" width="6.5" height="6.5" rx="2.5" class="art-mint"/>
+  </g>
+  <rect x="19" y="5" width="28" height="34" rx="5" class="art-surface art-stroke" stroke-width="1.5"/>
+  <rect x="24" y="10" width="8.5" height="8.5" rx="1.8" class="art-stroke" stroke-width="1.7"/>
+  <rect x="27" y="13" width="2.5" height="2.5" rx="0.5" class="art-ink"/>
+  <rect x="35.5" y="10" width="6.5" height="6.5" rx="3.25" class="art-accent"/>
+  <rect x="24" y="21.5" width="7" height="7" rx="1.6" class="art-soft art-stroke-accent" stroke-width="1.4"/>
+  <rect x="34" y="21" width="4" height="4" rx="1" class="art-coral"/>
+  <rect x="39" y="26" width="3.5" height="3.5" rx="1" class="art-mint"/>
+  <rect x="24" y="32.5" width="12" height="2" rx="1" class="art-ink" opacity="0.3"/>
+</svg>

@@ -1,6 +1,19 @@
+<div class="atelier-page-head" markdown>
+
+<div class="atelier-art atelier-page-head__art" aria-hidden="true">
+--8<-- "formats.svg"
+</div>
+
+<div class="atelier-page-head__copy" markdown>
+
 # Output Formats
 
 Use `qrcode.make(data)` for PNG. For other formats, set `image_factory` to a shortcut or a [factory class](../reference/api.md#built-in-factories). The same option works with `QRCode()` and `qr.make_image()`.
+{ .qr-intro }
+
+</div>
+
+</div>
 
 | Output | Shortcut | When to use it |
 | --- | --- | --- |

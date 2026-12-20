@@ -1,6 +1,19 @@
+<div class="atelier-page-head" markdown>
+
+<div class="atelier-art atelier-page-head__art" aria-hidden="true">
+--8<-- "styling.svg"
+</div>
+
+<div class="atelier-page-head__copy" markdown>
+
 # Styling & Logos
 
 PNG, Pillow and [SVG](output-formats.md#svg) share the same `body`, `eye` and `eye_center` shapes. The standard install includes [gradients](#color-masks), [image masks](#image-masks) and [logos](#embedded-logos) for both PNG and SVG.
+{ .qr-intro }
+
+</div>
+
+</div>
 
 !!! warning "Test your design"
     Keep the contrast high and scan the finished code at its intended size and angle. Square eyes are the safest choice, especially when the code may be rotated. Use `error_correction="H"` for logos.
@@ -104,8 +117,8 @@ img = qrcode.make(
     image_factory="svg-path",
     body="rounded",
     color_mask=HorizontalGradiantColorMask(
-        left_color=(29, 53, 87),
-        right_color=(10, 123, 119),
+        left_color=(21, 52, 81),
+        right_color=(217, 72, 43),
     ),
 )
 img.save("gradient.svg")
