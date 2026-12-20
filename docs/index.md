@@ -28,11 +28,11 @@ Generate QR codes in pure Python. No dependencies required.
 
 [![](assets/images/colored-qr.png)Colors](#custom-colors)
 
-[![](assets/images/rounded.png)Rounded](guides/styling.md#module-shapes)
+[![](assets/images/styled.png)Shapes](guides/styling.md#module-shapes)
 
-[![](assets/images/styled-gradient.png)Gradient](guides/styling.md#color-masks)
+[![](assets/images/styled-gradient.png)Gradients](guides/styling.md#color-masks)
 
-[![](assets/images/styled-logo.png)Logo](guides/styling.md#embedded-logos)
+[![](assets/images/styled-logo.png)Logos](guides/styling.md#embedded-logos)
 
 </div>
 
