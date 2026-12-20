@@ -167,6 +167,14 @@
 
 **Added:**
 
+- Micro QR Code (versions M1 to M4): `qrcode.MicroQRCode` is made in the same
+  way as a `QRCode`, with `version` from 1 to 4, `error_correction` of `None`
+  (the lowest level of the version used), L, M or Q, mask patterns 0 to 3 and
+  a border of 2. `qrcode.make_micro()` is the shortcut, and `qr --micro` makes
+  one from the command line. Module shapes (`body`) and `eye_center` style
+  one as they do a QR Code, but not `eye`: scanners find a Micro QR Code by
+  the outline of its one finder pattern. Kanji mode isn't supported.
+
 - PNG and all SVG factories accept `color_mask` for solid fills and horizontal,
   vertical, radial and square gradients without Pillow.
 - The built-in PNG writer accepts PNG artwork for logos and `ImageColorMask`

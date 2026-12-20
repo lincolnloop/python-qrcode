@@ -6,15 +6,19 @@ from qrcode.constants import (
     ERROR_CORRECT_Q,
 )
 from qrcode.main import QRCode, make
+from qrcode.micro import MicroQRCode
+from qrcode.micro import make as make_micro
 
 __all__ = [
     "ERROR_CORRECT_H",
     "ERROR_CORRECT_L",
     "ERROR_CORRECT_M",
     "ERROR_CORRECT_Q",
+    "MicroQRCode",
     "QRCode",
     "image",
     "make",
+    "make_micro",
     "run_example",
 ]
 

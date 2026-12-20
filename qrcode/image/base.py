@@ -168,6 +168,11 @@ class BaseImage(abc.ABC):
                 "set max_pixels to allow it."
             )
         self.modules = kwargs.pop("qrcode_modules")
+        # The top left module of each finder pattern, as (row, column). A QR
+        # Code has three, and a Micro QR Code (which passes its own) has one.
+        self.eye_positions: tuple[tuple[int, int], ...] = kwargs.pop(
+            "qrcode_eyes", ((0, 0), (0, width - 7), (width - 7, 0))
+        )
         self._check_options(kwargs)
         self._img = self.new_image(**kwargs)
         self.init_new_image()
@@ -332,11 +337,10 @@ class BaseImage(abc.ABC):
         """
         Find whether the referenced module is in an eye.
         """
-        return (
-            (row < 7 and col < 7)
-            or (row < 7 and self.width - col < 8)
-            or (self.width - row < 8 and col < 7)
-        )
+        for top, left in self.eye_positions:
+            if 0 <= row - top < 7 and 0 <= col - left < 7:
+                return True
+        return False
 
 
 class BaseImageWithDrawer(BaseImage):

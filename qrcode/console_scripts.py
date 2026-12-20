@@ -71,6 +71,14 @@ def main(args=None):
         "rejected with --factory=text.",
     )
     parser.add_option(
+        "--micro",
+        action="store_true",
+        help="Make a Micro QR Code (versions M1 to M4), which holds much less "
+        "data: 35 digits or 15 bytes at most. The error correction level "
+        "defaults to the lowest of the smallest version which fits (and has "
+        "no H), the border to 2 and the mask patterns are 0-3.",
+    )
+    parser.add_option(
         "--optimize",
         type=int,
         help="Use 0 to encode the data as a single chunk rather than "
@@ -82,9 +90,9 @@ def main(args=None):
         "--error-correction",
         type="choice",
         choices=sorted(error_correction.keys()),
-        default="M",
         help="The error correction level to use. Choices are L (7%), "
-        "M (15%, default), Q (25%), and H (30%).",
+        "M (15%, default), Q (25%), and H (30%). With --micro, the default "
+        "is the lowest level of the version used, and there is no H.",
     )
     parser.add_option(
         "--box-size",
@@ -96,15 +104,15 @@ def main(args=None):
     parser.add_option(
         "--border",
         type=int,
-        default=4,
         help="The border thickness in boxes (default: 4, the minimum in the "
-        "specification).",
+        "specification, or 2 with --micro).",
     )
     parser.add_option(
         "--mask-pattern",
         type=int,
-        help="The mask pattern (0-7) to use. By default the pattern that "
-        "scores best under the standard penalty rules is chosen automatically.",
+        help="The mask pattern (0-7, or 0-3 with --micro) to use. By default "
+        "the pattern that scores best under the standard rules is chosen "
+        "automatically.",
     )
     parser.add_option(
         "--fill-color",
@@ -149,13 +157,22 @@ def main(args=None):
     implicit_text = not opts.factory and image_factory is qrcode.image.TextImage
 
     try:
-        qr = qrcode.QRCode(
-            box_size=opts.box_size,
-            border=opts.border,
-            error_correction=error_correction[opts.error_correction],
-            mask_pattern=opts.mask_pattern,
-            image_factory=image_factory,
-        )
+        if opts.micro:
+            qr = qrcode.MicroQRCode(
+                box_size=opts.box_size,
+                border=2 if opts.border is None else opts.border,
+                error_correction=opts.error_correction,
+                mask_pattern=opts.mask_pattern,
+                image_factory=image_factory,
+            )
+        else:
+            qr = qrcode.QRCode(
+                box_size=opts.box_size,
+                border=4 if opts.border is None else opts.border,
+                error_correction=error_correction[opts.error_correction or "M"],
+                mask_pattern=opts.mask_pattern,
+                image_factory=image_factory,
+            )
     except (TypeError, ValueError) as e:
         raise_error(str(e))
 

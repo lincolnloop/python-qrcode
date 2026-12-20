@@ -1,4 +1,4 @@
-"""Shared outlines for the three 7x7 finder patterns, in module units."""
+"""Shared outlines for the 7x7 finder patterns, in module units."""
 
 from __future__ import annotations
 
@@ -83,11 +83,12 @@ class EyeDrawer(QRModuleDrawer):
 
     def drawrect(self, box, is_active):
         x, y = box[0]
-        start = self.img.border * self.img.box_size
-        end = start + (self.img.width - 7) * self.img.box_size
-        if x in (start, end) and y in (start, end):
+        img = self.img
+        row = y // img.box_size - img.border
+        col = x // img.box_size - img.border
+        if (row, col) in img.eye_positions:
             contours = [
-                list(_corners(style, inset, x != y))
+                list(_corners(style, inset, row != col))
                 for inset, style in enumerate((self.frame, self.frame, self.center))
             ]
             # Reverse the hole so nonzero winding fills only the frame and centre.

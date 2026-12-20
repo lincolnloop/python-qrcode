@@ -315,6 +315,16 @@ def optimal_data_chunks(data, minimum=None, version=1):
         yield QRData(data, mode=MODE_NUMBER, check_data=False)
         return
     header = {mode: (4 + length_in_bits(mode, version)) * 6 for mode in _SIXTH_BITS}
+    yield from _optimal_chunks(data, header)
+
+
+def _optimal_chunks(data, header):
+    """
+    The QRData chunks which encode the data in the fewest bits, given the bits
+    which the mode and length of a chunk take in each mode (in sixths of a
+    bit). Only the modes in ``header`` are used, so each byte of the data must
+    suit at least one of them.
+    """
     # For each mode, the fewest sixths of a bit that encode the data so far
     # with its last chunk in that mode, and for each byte, the mode of the
     # byte before it on that cheapest path.
@@ -325,6 +335,8 @@ def optimal_data_chunks(data, minimum=None, version=1):
         new_chunk = _whole_bits(cost[previous])
         next_cost, step = {}, {}
         for mode in _modes_for(byte):
+            if mode not in header:
+                continue
             if mode in cost and cost[mode] <= new_chunk + header[mode]:
                 next_cost[mode], step[mode] = cost[mode], mode
             else:

@@ -84,6 +84,41 @@ for name in ("first", "second"):
 | `print_ascii(out=None, tty=False, invert=False)` | Write `get_ascii()` to `out` (defaults to `sys.stdout`). Raises `OSError` if `tty=True` and `out` is not a TTY. |
 | `print_tty(out=None)` | Render using ANSI background escape sequences. Requires a TTY. |
 
+## `qrcode.MicroQRCode`
+
+```python
+qrcode.MicroQRCode(
+    version: int | None = None,
+    error_correction: int | str | None = None,
+    box_size: int = 10,
+    border: int = 2,
+    image_factory: type[BaseImage] | str | None = None,
+    mask_pattern: int | None = None,
+)
+```
+
+A [Micro QR Code](../guides/facts.md#smaller-relatives), made with the same methods as a `QRCode`. `qrcode.make_micro(data, **options)` is the shortcut, as `qrcode.make()` is for a QR Code.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `version` | `None` | `1` to `4`, for M1 (11×11 modules) to M4 (17×17). `None` uses the smallest which fits the data. |
+| `error_correction` | `None` | `None` for the lowest level of the version used, or `"L"`, `"M"` or `"Q"`, which rules out the versions without that level. There is no `"H"`. |
+| `border` | `2` | Quiet zone width in modules (spec minimum is `2`). |
+| `mask_pattern` | `None` | Pin a mask pattern (`0`–`3`). `None` picks the best-scoring one. |
+
+`symbol_name` is the version and level of the symbol, such as `"M1"` or `"M3-L"`.
+
+| Symbol | Digits | Alphanumeric | Bytes | Error correction |
+| --- | --- | --- | --- | --- |
+| M1 | 5 | – | – | Detects errors only |
+| M2 | 10 | 6 | – | L, M |
+| M3 | 23 | 14 | 9 | L, M |
+| M4 | 35 | 21 | 15 | L, M, Q |
+
+The capacities are at the lowest level. More data than the symbol holds raises `DataOverflowError`.
+
+`body`, colors and `eye_center` style a Micro QR Code as they do a QR Code. `eye` raises `ValueError`, because scanners find a Micro QR Code by the outline of its one finder pattern. An embedded logo warns whatever the level: in a symbol this small it covers part of the only copy of the format information.
+
 ## `qrcode.run_example`
 
 ```python

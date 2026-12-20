@@ -452,11 +452,14 @@ class PngImage(BaseImage):
                 for bits in self.eyes.bit_rows(box)
             )
         mirrored = eyes[::-1]
+        # A Micro QR Code has only the top-left eye.
+        right = bool(eyes) and (0, self.width - 7) in self.eye_positions
+        below = (self.width - 7, 0) in self.eye_positions
         for y, row in enumerate(self.modules):
             top = y < 7
-            bottom = y >= self.width - 7
+            bottom = below and y >= self.width - 7
             start = 7 if eyes and (top or bottom) else 0
-            stop = self.width - 7 if eyes and top else self.width
+            stop = self.width - 7 if right and top else self.width
             parts = []
             i = (y if top else y - self.width + 7) * box
             if start:
@@ -476,7 +479,7 @@ class PngImage(BaseImage):
                     if corners not in tiles:
                         tiles[corners] = self._body_tile(shape, corners, light, dark)
                     parts.append(tiles[corners])
-            if eyes and top:
+            if right and top:
                 parts.append(mirrored[i : i + box])
             previous = None
             for pieces in zip(*parts, strict=True):

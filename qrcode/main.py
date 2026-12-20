@@ -397,6 +397,10 @@ class QRCode(Generic[GenericImage]):
     _mask_pattern: int | None = None
     # The version asked for by the caller, rather than one fitted to the data.
     _requested_version: int | None = None
+    # The checks of a version and of a mask pattern, which raise an error for
+    # one this kind of code doesn't have.
+    _check_version = staticmethod(util.check_version)
+    _check_mask_pattern = staticmethod(_check_mask_pattern)
 
     @overload
     def __init__(
@@ -466,7 +470,7 @@ class QRCode(Generic[GenericImage]):
     def version(self, value) -> None:
         if value is not None:
             value = int(value)
-            util.check_version(value)
+            self._check_version(value)
         self._requested_version = value
         self._set_version(value)
 
@@ -494,7 +498,7 @@ class QRCode(Generic[GenericImage]):
 
     @mask_pattern.setter
     def mask_pattern(self, pattern: int | None) -> None:
-        _check_mask_pattern(pattern)
+        self._check_mask_pattern(pattern)
         if pattern != self._mask_pattern:
             self.data_cache = None
         self._mask_pattern = pattern
