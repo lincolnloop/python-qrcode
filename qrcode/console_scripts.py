@@ -261,7 +261,9 @@ def make_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="The output file, or '-' for stdout (the default). A '.svg' "
         "suffix selects the 'svg-path' factory and a '.txt' suffix the 'text' "
-        "factory when --factory and --text are not given; with Pillow, other "
+        "factory when --factory and --text are not given; a PNG ('.png', or "
+        "stdout) is written by the built-in 'png' factory, or by Pillow for "
+        "a colour or logo which only Pillow reads; with Pillow, other "
         "suffixes pick that format. A suffix the selected factory can't write "
         "is an error.",
     )
@@ -421,7 +423,17 @@ def _run(opts, raise_error) -> None:
                 f"use {commas(sorted(shapes))}"
             )
     try:
-        img = qr.make_image(**kwargs)
+        try:
+            img = qr.make_image(**kwargs)
+        except (TypeError, ValueError):
+            # The built-in PNG writer reads fewer colours and only PNG logos,
+            # so leave anything else it was picked for to Pillow.
+            if opts.factory or image_factory is not qrcode.image.PngImage:
+                raise
+            if not _has_pil():
+                raise
+            image_factory = qrcode.image.resolve_factory("pil")
+            img = qr.make_image(image_factory=image_factory, **kwargs)
     except (TypeError, ValueError) as e:
         raise_error(str(e))
     except OSError as e:
@@ -601,7 +613,9 @@ def _suffix_error(opts, factory_name: str) -> str:
 def _infer_factory(output: str | None, text: bool) -> type[BaseImage] | None:
     """
     The factory for when --factory isn't given: text for --text, a terminal
-    or a '.txt' file, 'svg-path' for a '.svg' file, else the default.
+    or a '.txt' file, 'svg-path' for a '.svg' file, 'png' for a '.png' file or
+    stdout (which is quicker than Pillow, and makes the same picture), else
+    the default.
     """
     if text or (not output and _stdout_is_tty()):
         return qrcode.image.TextImage
@@ -610,6 +624,8 @@ def _infer_factory(output: str | None, text: bool) -> type[BaseImage] | None:
         return qrcode.image.SvgPathImage
     if suffix == ".txt":
         return qrcode.image.TextImage
+    if suffix == ".png" or not output:
+        return qrcode.image.PngImage
     return None
 
 

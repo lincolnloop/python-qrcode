@@ -586,9 +586,15 @@ def test_txt_suffix_the_factory_cannot_write(tmp_path, capsys):
 
 def test_default_factory_is_named_in_errors(capsys):
     with pytest.raises(SystemExit):
-        main(["testtext", "--body=nope", "--output=code.png"])
+        main(["testtext", "--body=nope", "--output=code.jpg"])
     name = "pil" if importlib.util.find_spec("PIL") else "png"
     assert f"Unknown --body=nope for --factory={name}" in capsys.readouterr().err
+
+
+def test_png_factory_is_named_for_a_png(capsys):
+    with pytest.raises(SystemExit):
+        main(["testtext", "--body=nope", "--output=code.png"])
+    assert "Unknown --body=nope for --factory=png" in capsys.readouterr().err
 
 
 def test_inferred_factory_is_named_in_errors(capsys, tmp_path):
@@ -753,11 +759,63 @@ def test_invert_is_only_for_text(capsys):
     assert "--factory=png doesn't take --invert" in capsys.readouterr().err
 
 
-def test_options_for_the_default_factory(tmp_path):
+def test_a_png_is_written_without_pillow(tmp_path):
+    # The built-in writer is quicker, and makes the same picture as Pillow.
     out = tmp_path / "code.png"
     main(["testtext", "--fill-color=#1d3557", f"--output={out}"])
-    expected = qrcode.make("testtext", fill_color="#1d3557").to_bytes()
+    expected = qrcode.make(
+        "testtext", fill_color="#1d3557", image_factory=pure.PngImage
+    ).to_bytes()
     assert out.read_bytes() == expected
+
+
+def test_stdout_is_a_png_written_without_pillow(capfdbinary):
+    with mock.patch("qrcode.console_scripts._stdout_is_tty", return_value=False):
+        main(["testtext"])
+    expected = qrcode.make("testtext", image_factory=pure.PngImage).to_bytes()
+    assert capfdbinary.readouterr().out == expected
+
+
+def test_pillow_writes_a_png_the_built_in_writer_cannot(tmp_path):
+    # A colour with an alpha in hex is one which only Pillow reads.
+    pytest.importorskip("PIL", reason="Requires PIL")
+    out = tmp_path / "code.png"
+    main(["testtext", "--fill-color=#1d355780", f"--output={out}"])
+    expected = qrcode.make("testtext", fill_color="#1d355780").to_bytes()
+    assert out.read_bytes() == expected
+
+
+def test_pillow_reads_a_logo_which_is_not_a_png(tmp_path):
+    Image = pytest.importorskip("PIL.Image", reason="Requires PIL")
+    logo = tmp_path / "logo.jpg"
+    Image.new("RGB", (20, 20), "red").save(logo)
+    out = tmp_path / "code.png"
+    main(["testtext", f"--logo={logo}", f"--output={out}"])
+    expected = qrcode.make(
+        "testtext", embedded_image_path=str(logo), error_correction="H"
+    ).to_bytes()
+    assert out.read_bytes() == expected
+
+
+def test_a_colour_only_pillow_reads_is_an_error_without_it(capsys, tmp_path):
+    if importlib.util.find_spec("PIL"):
+        pytest.skip("Pillow reads the colour")
+    with pytest.raises(SystemExit):
+        main(["testtext", "--fill-color=#1d355780", f"--output={tmp_path / 'a.png'}"])
+    assert "Invalid color '#1d355780'" in capsys.readouterr().err
+
+
+def test_an_explicit_png_factory_does_not_fall_back(capsys, tmp_path):
+    with pytest.raises(SystemExit):
+        main(
+            [
+                "testtext",
+                "--factory=png",
+                "--fill-color=#1d355780",
+                f"--output={tmp_path / 'a.png'}",
+            ]
+        )
+    assert "Invalid color '#1d355780'" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -811,3 +869,10 @@ def test_logo_ratio_errors(capsys, args, message):
     with pytest.raises(SystemExit):
         main(["testtext", *args])
     assert message in capsys.readouterr().err
+
+
+def test_options_for_the_default_factory(tmp_path):
+    pytest.importorskip("PIL", reason="Requires PIL")
+    out = tmp_path / "code.jpg"
+    main(["testtext", "--fill-color=#1d3557", f"--output={out}"])
+    assert out.read_bytes()[:3] == b"\xff\xd8\xff"

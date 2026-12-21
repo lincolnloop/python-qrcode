@@ -17,6 +17,13 @@
 - `make()` no longer places the data again for the mask its trials picked,
   which takes a few percent off.
 
+- The `qr` script writes a PNG (a `.png` file, or to stdout) with the built-in
+  `png` factory even when Pillow is installed, unless `--factory` is given.
+  It makes the same picture, and the script is around a third quicker for a
+  small code (it doesn't load Pillow) and up to twice as quick for a large
+  one in colour. Pillow still writes a PNG with a colour or a logo which only
+  it reads, such as a `#rrggbbaa` colour or a JPEG logo, and other formats.
+
 - `just bench` times making codes and drawing them with each image factory.
 
 
