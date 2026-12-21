@@ -1006,6 +1006,21 @@ def test_best_mask_pattern_first_of_equal_scores():
         assert qr.best_mask_pattern() == 1
 
 
+@pytest.mark.parametrize("mask_pattern", [None, 0])
+def test_best_mask_pattern_preserves_matrix(mask_pattern):
+    """Trying each mask leaves the matrix of the mask the code uses (#455)."""
+    qr = qrcode.MicroQRCode(mask_pattern=mask_pattern)
+    qr.add_data("01234567")
+    best = qr.best_mask_pattern()
+    assert best != len(micro.MASK_PATTERNS) - 1
+
+    expected = qrcode.MicroQRCode(
+        mask_pattern=best if mask_pattern is None else mask_pattern
+    )
+    expected.add_data("01234567")
+    assert qr.get_matrix() == expected.get_matrix()
+
+
 def test_digits_are_not_split():
     qr = qrcode.MicroQRCode()
     with mock.patch.object(util, "_optimal_chunks", side_effect=AssertionError):

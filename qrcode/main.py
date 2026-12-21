@@ -720,6 +720,7 @@ class QRCode(Generic[GenericImage]):
         """
         lowest = None
         pattern = 0
+        kept = self.modules
 
         for i in range(patterns):
             self.makeImpl(False, i)
@@ -727,7 +728,12 @@ class QRCode(Generic[GenericImage]):
             if lowest is None or lowest > lost:
                 lowest = lost
                 pattern = i
+            # Each trial makes a new matrix and caches the data, so keep the
+            # matrix of the mask the code uses rather than the last one tried.
+            if i == (pattern if self.mask_pattern is None else self.mask_pattern):
+                kept = self.modules
 
+        self.modules = kept
         return pattern
 
     def print_tty(self, out=None):

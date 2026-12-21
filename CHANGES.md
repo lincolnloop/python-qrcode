@@ -312,6 +312,9 @@
 - SVG factories raise `ValueError` for a `tag`, an argument name or an
   `attrib` key which isn't an XML name. Without lxml such a name was written
   as it was given, so markup in one became markup in the image.
+- Calling `best_mask_pattern()` left the matrix of the last mask it tried, so
+  the next `get_matrix()` or image used that mask rather than the one chosen
+  or set. This affected Micro QR Codes too. (mlu007 in [#455])
 
 ## 8.3.1 (17 December 2026)
 
@@ -672,3 +675,4 @@
 [#449]: https://github.com/lincolnloop/python-qrcode/pull/449
 [#450]: https://github.com/lincolnloop/python-qrcode/pull/450
 [#451]: https://github.com/lincolnloop/python-qrcode/pull/451
+[#455]: https://github.com/lincolnloop/python-qrcode/pull/455

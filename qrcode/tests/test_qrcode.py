@@ -173,6 +173,22 @@ def test_mask_pattern_of_the_iso_example():
     assert qr.best_mask_pattern() == 2
 
 
+@pytest.mark.parametrize("mask_pattern", [None, 0])
+@pytest.mark.parametrize("make_first", [False, True])
+def test_best_mask_pattern_preserves_matrix(mask_pattern, make_first):
+    """Trying each mask leaves the matrix of the mask the code uses (#455)."""
+    qr = qrcode.QRCode(mask_pattern=mask_pattern)
+    qr.add_data("01234567")
+    if make_first:
+        qr.make()
+
+    assert qr.best_mask_pattern() == 2
+
+    expected = qrcode.QRCode(mask_pattern=2 if mask_pattern is None else mask_pattern)
+    expected.add_data("01234567")
+    assert qr.get_matrix() == expected.get_matrix()
+
+
 def test_mask_pattern_setter():
     qr = qrcode.QRCode()
 
