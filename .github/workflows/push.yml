@@ -1,6 +1,10 @@
 name: Testsuite Run
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  # The release workflow runs the tests before it publishes.
+  workflow_call:
 
 permissions:
   contents: read

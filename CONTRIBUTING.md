@@ -60,4 +60,4 @@ Releases are managed with `zest.releaser` (included in the `dev` dependency grou
 uv run fullrelease
 ```
 
-Follow the interactive prompts. The prerelease hook automatically updates the version and date in `doc/qr.1`. Run `just man` after changing the `qr` options; it keeps the version and date.
+Follow the interactive prompts, pressing Enter at the question about checking out the tag: zest.releaser is set not to upload. Pushing the `v*` tag runs `.github/workflows/release.yml`, which tests, builds and publishes to PyPI by trusted publishing, after approval in the `pypi` environment. The prerelease hook automatically updates the version and date in `doc/qr.1`. Run `just man` after changing the `qr` options; it keeps the version and date.

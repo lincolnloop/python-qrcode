@@ -1,0 +1,70 @@
+name: Release
+
+# Publish to PyPI when a version tag, such as v9.0rc1, is pushed. The tag is
+# made (and signed) by zest.releaser, which is set not to upload itself.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    uses: ./.github/workflows/push.yml
+
+  build:
+    name: Build
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          # Build what is published from the tag alone, not from a cache.
+          enable-cache: false
+
+      - name: Check that the tag is the package's version
+        run: |
+          version="$(uv version --short)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME is not the version in pyproject.toml ($version)"
+            exit 1
+          fi
+
+      - name: Build the sdist and wheel
+        run: uv build
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    # Set up on GitHub, with required reviewers, and named in the project's
+    # trusted publisher on PyPI.
+    environment:
+      name: pypi
+      url: https://pypi.org/project/qrcode/
+    permissions:
+      # For trusted publishing: PyPI takes a short-lived token from GitHub
+      # rather than one stored here.
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1

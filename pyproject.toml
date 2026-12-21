@@ -81,11 +81,16 @@ include = [{ path = "qrcode/tests", format = "sdist" }]
 # ]
 
 [tool.zest-releaser]
-less-zeros = "yes"
+less-zeroes = true
 version-levels = 2
 tag-format = "v{version}"
 tag-message = "Version {version}"
-tag-signing = "yes"
+tag-signing = true
+# Booleans, not "yes" or "no": zest.releaser takes them as TOML gives them.
+# The release workflow publishes to PyPI when the tag is pushed, so don't
+# offer to build and upload here (just press Enter).
+release = false
+upload-pypi = false
 date-format = "%%-d %%B %%Y"
 # Quoted, as zest.releaser looks for this exact key.
 "prereleaser.middle" = [
