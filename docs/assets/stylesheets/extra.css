@@ -2483,3 +2483,22 @@ body {
     transition: none;
   }
 }
+
+/* The pre-release banner (the announce block in overrides/main.html). */
+.md-banner {
+  background-color: var(--atelier-coral-soft);
+  color: var(--atelier-ink);
+  border-bottom: 1px solid var(--atelier-border);
+}
+.md-banner .md-banner__inner {
+  font-size: 0.7rem;
+  margin-block: 0.5rem;
+}
+.md-banner a {
+  color: var(--atelier-accent);
+  text-decoration: underline;
+}
+.md-banner code {
+  background-color: var(--atelier-surface);
+  color: var(--atelier-ink);
+}

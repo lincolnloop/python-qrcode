@@ -8,3 +8,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..500&family=Fraunces:ital,opsz,SOFT,wght@0,9..144,50,400..700;1,9..144,50,400..600&display=swap">
 {% endblock %}
+
+{# Until 9.0 is released: the docs are deployed from main, ahead of PyPI. #}
+{% block announce %}
+  These docs are for <strong>qrcode 9.0</strong>, which is not released yet:
+  install the release candidate with <code>pip install --pre qrcode</code>.
+  For the current release, see
+  <a href="https://pypi.org/project/qrcode/8.3.1/">qrcode 8.3.1 on PyPI</a>.
+{% endblock %}
