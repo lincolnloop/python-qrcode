@@ -380,9 +380,25 @@ def chunk_data_bits(chunk: "QRData") -> int:
     """
     The bits which the data of this chunk takes, leaving out its mode and
     length, worked out from how long it is rather than by writing it. This is
-    0 for a mode which isn't one of the three written here.
+    0 for a mode which isn't one of the four written here.
     """
+    if chunk.mode == MODE_KANJI:
+        return len(chunk) * 13
     return -(-len(chunk) * _SIXTH_BITS.get(chunk.mode, 0) // 6)
+
+
+def _kanji_code(high: int, low: int) -> int | None:
+    """
+    Return the 13-bit Kanji mode value of a Shift JIS byte pair, or None if it
+    is outside the Shift JIS ranges of ISO/IEC 18004 (6.3.5, 6.4.6).
+    """
+    if low < 0x40 or low == 0x7F:
+        return None
+    if 0x81 <= high <= 0x9F and low <= 0xFC:
+        return (high - 0x81) * 0xC0 + (low - 0x40)
+    if (0xE0 <= high <= 0xEA and low <= 0xFC) or (high == 0xEB and low <= 0xBF):
+        return (high - 0xC1) * 0xC0 + (low - 0x40)
+    return None
 
 
 def to_bytestring(data):
@@ -410,14 +426,37 @@ class QRData:
     """
     Data held in a QR compatible format.
 
-    Doesn't currently handle KANJI.
+    Supports numeric, alphanumeric, 8-bit byte and Shift JIS Kanji
+    (``MODE_KANJI``) modes. ``MODE_KANJI`` is not chosen automatically; pass
+    ``mode=MODE_KANJI`` with a ``str`` (encoded as Shift JIS) or Shift JIS
+    ``bytes``.
     """
 
     def __init__(self, data, mode=None, check_data=True):
         """
         If ``mode`` isn't provided, the most compact QR data type possible is
-        chosen.
+        chosen (from numeric, alphanumeric and 8-bit byte).
         """
+        if mode == MODE_KANJI:
+            if check_data:
+                if not isinstance(data, bytes):
+                    try:
+                        data = str(data).encode("shift_jis")
+                    except UnicodeEncodeError as e:
+                        raise ValueError(
+                            f"Provided data can not be represented in mode {mode}"
+                        ) from e
+                if len(data) % 2 or any(
+                    _kanji_code(data[i], data[i + 1]) is None
+                    for i in range(0, len(data), 2)
+                ):
+                    raise ValueError(
+                        f"Provided data can not be represented in mode {mode}"
+                    )
+            self.mode = mode
+            self.data = data
+            return
+
         if check_data:
             data = to_bytestring(data)
 
@@ -433,6 +472,8 @@ class QRData:
         self.data = data
 
     def __len__(self):
+        if self.mode == MODE_KANJI:
+            return len(self.data) // 2
         return len(self.data)
 
     def write(self, buffer):
@@ -469,6 +510,22 @@ class QRData:
                         f"table; cannot encode in MODE_ALPHA_NUM"
                     )
                 buffer.put(a, 6)
+        elif self.mode == MODE_KANJI:
+            # Each Shift JIS byte pair compacts to thirteen bits.
+            if len(data) % 2:
+                raise ValueError(
+                    "Kanji data must have an even number of Shift JIS bytes"
+                )
+            groups = []
+            for i in range(0, len(data), 2):
+                code = _kanji_code(data[i], data[i + 1])
+                if code is None:
+                    raise ValueError(
+                        f"Bytes {data[i : i + 2]!r} are not in the Shift JIS Kanji "
+                        "ranges; cannot encode in MODE_KANJI"
+                    )
+                groups.append(f"{code:013b}")
+            buffer.put(int("".join(groups) or "0", 2), len(groups) * 13)
         else:
             buffer.put(int.from_bytes(data, "big"), len(data) * 8)
 
