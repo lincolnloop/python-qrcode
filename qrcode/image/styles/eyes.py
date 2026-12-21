@@ -5,6 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
+from qrcode.image.styles.body import SOFT_RADIUS
 from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
 
 if TYPE_CHECKING:
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
 _FRAME_PROFILES = {
     "square": (0, 0),
     "rounded": (0.22, 0.5523),
+    "soft": (0, 0.5523),
     "squircle": (0.5, 1.0),
     "leaf": (0.25, 0.5523),
     "bevel": (0.12, 0),
@@ -25,13 +27,16 @@ _CENTER_PROFILES = {
     "cushion": (0.5, 0.73),
     "extra-rounded": (0.38, 0.5523),
 }
+# Corner radii in modules, the same for every contour, rather than a fraction
+# of the side. Soft eyes match the corners of soft body modules.
+_FIXED_RADII = {"soft": SOFT_RADIUS / 2}
 
 
 def _corners(style: str, inset: int, flip: bool):
     """Yield each corner's start, two controls and end, clockwise."""
     low, high = inset, 7 - inset
     fraction, handle = _CENTER_PROFILES[style]
-    radius = (high - low) * fraction
+    radius = _FIXED_RADII.get(style, (high - low) * fraction)
     for x, y, dx, dy in (
         (low, low, 0, 1),
         (high, low, -1, 0),

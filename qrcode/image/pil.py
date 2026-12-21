@@ -13,6 +13,7 @@ from qrcode.image.base import (
     _format_or_kind,
     path_suffix,
 )
+from qrcode.image.styles.body import SOFT_RADIUS
 from qrcode.image.styles.colormasks import QRColorMask, SolidFillColorMask
 from qrcode.image.styles.embedded import logo_box, logo_warnings, validate_ratio
 from qrcode.image.styles.moduledrawers.pil import (
@@ -83,6 +84,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         "circle": (CircleModuleDrawer, {}),
         "gapped-circle": (GappedCircleModuleDrawer, {}),
         "rounded": (RoundedModuleDrawer, {}),
+        "soft": (RoundedModuleDrawer, {"radius_ratio": SOFT_RADIUS}),
         "vertical-bars": (VerticalBarsDrawer, {}),
         "horizontal-bars": (HorizontalBarsDrawer, {}),
     }

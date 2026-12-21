@@ -4,6 +4,8 @@ from math import sqrt
 from typing import NamedTuple
 
 GAP_RATIO = 0.8
+# Corner radius of the "soft" body, as a fraction of half a module.
+SOFT_RADIUS = 0.5
 
 
 class BodyShape(NamedTuple):
@@ -53,6 +55,7 @@ BODY_SHAPES = {
     "circle": BodyShape(),
     "gapped-circle": BodyShape(GAP_RATIO, GAP_RATIO),
     "rounded": BodyShape(join_x=True, join_y=True),
+    "soft": BodyShape(radius=SOFT_RADIUS, join_x=True, join_y=True),
     "horizontal-bars": BodyShape(height=GAP_RATIO, join_x=True),
     "vertical-bars": BodyShape(width=GAP_RATIO, join_y=True),
 }

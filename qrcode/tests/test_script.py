@@ -375,7 +375,7 @@ def test_cli_drawer_help_is_sorted():
     assert "styled-pil" not in help_text
     assert "svg, svg-fill, svg-fragment, svg-path and svg-path-fill" in help_text
     assert help_text.endswith(
-        "circle, gapped-circle, gapped-square, horizontal-bars, rounded, square or vertical-bars"
+        "circle, gapped-circle, gapped-square, horizontal-bars, rounded, soft, square or vertical-bars"
     )
 
 

@@ -6,7 +6,7 @@ import pytest
 
 import qrcode
 
-STYLES = ("rounded", "squircle", "leaf", "bevel")
+STYLES = ("rounded", "soft", "squircle", "leaf", "bevel")
 
 
 @pytest.mark.parametrize("style", STYLES)
@@ -150,7 +150,9 @@ def test_png_eyes(style, box, border, palette, antialias):
     width = 7 * box
     last = len(rows) - edge - width
     first = [row[edge : edge + width] for row in rows[edge : edge + width]]
-    assert first != [row[edge : edge + width] for row in expected[edge : edge + width]]
+    square = [row[edge : edge + width] for row in expected[edge : edge + width]]
+    # Soft corners are under a pixel at these sizes without antialiasing.
+    assert (first == square) == (style == "soft" and not antialias)
     for i, line in enumerate(first):
         assert line[width // 2] == expected[edge + i][edge + width // 2]
         assert first[width // 2][i] == expected[edge + width // 2][edge + i]

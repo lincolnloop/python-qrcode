@@ -200,23 +200,33 @@ class SvgConnectedDrawer(QRModuleDrawer):
     def _path(self, corners):
         # Start at the top midpoint. Each quadrant is an arc or two lines.
         box = self.img.box_size
-        rx, ry = self.shape.width * box / 2, self.shape.height * box / 2
+        hx, hy = self.shape.width * box / 2, self.shape.height * box / 2
+        rx, ry = hx * self.shape.radius, hy * self.shape.radius
         nw, ne, se, sw = corners
         arc = f"a{rx:g},{ry:g} 0 0 1 "
         parts = []
-        for curved, x, y, horizontal in (
-            (ne, rx, ry, True),
-            (se, -rx, ry, False),
-            (sw, -rx, -ry, True),
-            (nw, rx, -ry, False),
+        for curved, sx, sy, horizontal in (
+            (ne, 1, 1, True),
+            (se, -1, 1, False),
+            (sw, -1, -1, True),
+            (nw, 1, -1, False),
         ):
+            x, y = sx * hx, sy * hy
             if curved:
-                parts.append(f"{arc}{x:g},{y:g}")
+                # Straight runs either side of the arc vanish at full radius.
+                lead, tail = (
+                    (f"h{x - sx * rx:g}", f"v{y - sy * ry:g}")
+                    if horizontal
+                    else (f"v{y - sy * ry:g}", f"h{x - sx * rx:g}")
+                )
+                if self.shape.radius == 1:
+                    lead = tail = ""
+                parts.append(f"{lead}{arc}{sx * rx:g},{sy * ry:g}{tail}")
             elif horizontal:
                 parts.append(f"h{x:g}v{y:g}")
             else:
                 parts.append(f"v{y:g}h{x:g}")
-        return box / 2, box / 2 - ry, "".join(parts) + "z"
+        return box / 2, box / 2 - hy, "".join(parts) + "z"
 
 
 def body_aliases(square, circle):
@@ -228,6 +238,6 @@ def body_aliases(square, circle):
         "gapped-square": (square, {"size_ratio": gap}),
         **{
             name: (SvgConnectedDrawer, {"style": name})
-            for name in ("rounded", "horizontal-bars", "vertical-bars")
+            for name in ("rounded", "soft", "horizontal-bars", "vertical-bars")
         },
     }

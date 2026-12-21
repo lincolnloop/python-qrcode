@@ -401,6 +401,7 @@ def test_pil_for_styling_kwargs():
         ("circle", moduledrawers.pil.CircleModuleDrawer),
         ("gapped-circle", moduledrawers.pil.GappedCircleModuleDrawer),
         ("rounded", moduledrawers.pil.RoundedModuleDrawer),
+        ("soft", moduledrawers.pil.RoundedModuleDrawer),
         ("vertical-bars", moduledrawers.pil.VerticalBarsDrawer),
         ("horizontal-bars", moduledrawers.pil.HorizontalBarsDrawer),
     ],

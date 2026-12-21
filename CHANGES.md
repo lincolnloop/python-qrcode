@@ -167,6 +167,11 @@
 
 **Added:**
 
+- `body="soft"` draws modules as squares with slightly rounded exposed corners
+  (`RoundedModuleDrawer(radius_ratio=0.5)` with Pillow), and `eye="soft"` gives
+  the eyes matching corners. It works on PNG, Pillow and SVG images and as
+  `qr --factory-drawer=soft`.
+
 - Micro QR Code (versions M1 to M4): `qrcode.MicroQRCode` is made in the same
   way as a `QRCode`, with `version` from 1 to 4, `error_correction` of `None`
   (the lowest level of the version used), L, M or Q, mask patterns 0 to 3 and
@@ -216,7 +221,7 @@
   size.
 
 - Style whole finder patterns on PNG, Pillow and SVG images with
-  `eye` and `eye_center`. Choose square, rounded, squircle, leaf or bevel.
+  `eye` and `eye_center`. Choose square, rounded, soft, squircle, leaf or bevel.
   The center matches the frame by default and also supports circle, cushion
   and extra-rounded.
 

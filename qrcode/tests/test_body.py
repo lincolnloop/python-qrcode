@@ -15,6 +15,7 @@ BODIES = (
     "circle",
     "gapped-circle",
     "rounded",
+    "soft",
     "horizontal-bars",
     "vertical-bars",
 )

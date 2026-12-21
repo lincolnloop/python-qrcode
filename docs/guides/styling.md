@@ -20,7 +20,7 @@ PNG, Pillow and [SVG](output-formats.md#svg) share the same `body`, `eye` and `e
 
 ## Module shapes
 
-Each small square in a QR code is a *module*. Set `body` to change its shape: `"square"` (default), `"gapped-square"`, `"circle"`, `"gapped-circle"`, `"rounded"`, `"vertical-bars"`, or `"horizontal-bars"`.
+Each small square in a QR code is a *module*. Set `body` to change its shape: `"square"` (default), `"gapped-square"`, `"circle"`, `"gapped-circle"`, `"rounded"`, `"soft"` (squares with slightly rounded corners), `"vertical-bars"`, or `"horizontal-bars"`.
 
 ```python
 import qrcode
@@ -59,12 +59,13 @@ For SVG, set `image_factory="svg-path"` and save as `.svg`. For PNG, the default
     | `"circle"` | `CircleModuleDrawer` | *(none)* |
     | `"gapped-circle"` | `GappedCircleModuleDrawer` | `size_ratio=0.8` |
     | `"rounded"` | `RoundedModuleDrawer` | `radius_ratio=1` (`0` = sharp corners, `1` = full round) |
+    | `"soft"` | `RoundedModuleDrawer` | `radius_ratio=0.5` |
     | `"vertical-bars"` | `VerticalBarsDrawer` | `horizontal_shrink=0.8` |
     | `"horizontal-bars"` | `HorizontalBarsDrawer` | `vertical_shrink=0.8` |
 
 ## Custom eyes
 
-The three corner markers are called *eyes*. They stay square when you change `body`. Set `eye` once to style both the frame and center. Use `eye_center` only when you want a different center.
+The three corner markers are called *eyes*. They stay square when you change `body`. Set `eye` once to style both the frame and center. Besides the shapes below, `eye="soft"` gives square eyes with slightly rounded corners, to match `body="soft"`. Use `eye_center` only when you want a different center.
 
 <div class="qr-grid qr-eyes" markdown>
 
