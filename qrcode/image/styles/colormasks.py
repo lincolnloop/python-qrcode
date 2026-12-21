@@ -270,6 +270,8 @@ _PAINT_METHODS = (
 
 def _is_plain(mask, cls) -> bool:
     """Whether mask is a cls, or a subclass that paints exactly as cls does."""
+    if type(mask) is cls:
+        return True
     return isinstance(mask, cls) and all(
         getattr(type(mask), name) is getattr(cls, name) for name in _PAINT_METHODS
     )

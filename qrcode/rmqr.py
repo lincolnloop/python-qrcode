@@ -343,6 +343,22 @@ def _placement(name: str) -> DataPlacement:
     return _placement_of(modules, _walk(len(modules[0]), len(modules)))
 
 
+@cache
+def _candidates(strategy: str, height: int | None, start: str | None, level: int):
+    """Order the eligible sizes once for each combination of fit options."""
+    least = VERSIONS[start] if start is not None else None
+    versions = (
+        v
+        for v in VERSIONS.values()
+        if (height is None or v.height == height)
+        and (least is None or (v.height >= least.height and v.width >= least.width))
+    )
+    return tuple(
+        (v.name, _symbol_name(v.name, level), data_count(v, level) * 8)
+        for v in sorted(versions, key=STRATEGIES[strategy])
+    )
+
+
 class RMQRCode(VersionChunksQRCode[GenericImage]):
     """
     An rMQR Code (Rectangular Micro QR Code), made in the same way as a
@@ -478,6 +494,11 @@ class RMQRCode(VersionChunksQRCode[GenericImage]):
     def _create_data(self, version: str) -> list[int]:
         return create_data(VERSIONS[version], self.error_correction, self.data_list)
 
+    def _fit_start(self):
+        # A wider fit can be shorter. Only a caller-specified version
+        # constrains both dimensions.
+        return self._requested_version
+
     def best_fit(self, start: str | None = None) -> str:  # type: ignore[override]
         """
         Find the version which fits the data and is the smallest by the
@@ -486,30 +507,12 @@ class RMQRCode(VersionChunksQRCode[GenericImage]):
         :param start: The name of a version which the fit is to be at least
             as high and as wide as.
         """
-        versions = list(VERSIONS.values())
-        if self.height is not None:
-            versions = [v for v in versions if v.height == self.height]
         if start is not None:
-            least = VERSIONS[_check_version(start)]
-            if self.height not in (None, least.height):
-                raise ValueError(
-                    f"rMQR version {least.name} doesn't have the height "
-                    f"asked for ({self.height})"
-                )
-            versions = [
-                v
-                for v in versions
-                if v.height >= least.height and v.width >= least.width
-            ]
-        versions.sort(key=STRATEGIES[self.strategy])
-        candidates = [
-            (
-                v.name,
-                _symbol_name(v.name, self.error_correction),
-                data_count(v, self.error_correction) * 8,
-            )
-            for v in versions
-        ]
+            start = _check_version(start)
+            _check_height_of_version(start, self.height)
+        candidates = _candidates(
+            self.strategy, self.height, start, self.error_correction
+        )
         # The last of them holds the most: R17x139 if it is not left out by the
         # height, and otherwise the widest of that height.
         return self._best_of(

@@ -925,3 +925,54 @@ def test_best_mask_pattern_first_of_equal_penalties():
         qrcode.util, "lost_point", side_effect=lambda _: next(penalties)
     ):
         assert qr.best_mask_pattern() == 4
+
+
+@pytest.mark.parametrize(
+    "factory", [qrcode.QRCode, qrcode.MicroQRCode, qrcode.RMQRCode]
+)
+@pytest.mark.parametrize("fit", [True, False, None])
+def test_changed_data_list_invalidates_codewords(factory, fit):
+    qr = factory()
+    qr.add_data("123")
+    qr.make()
+    if fit is None:
+        qr.data_list[:] = [QRData("456")]
+    else:
+        qr.data_list = [QRData("456")]
+        qr.make(fit=fit)
+    fresh = factory()
+    fresh.add_data("456")
+    assert qr.get_matrix() == fresh.get_matrix()
+
+
+@pytest.mark.parametrize(
+    "factory", [qrcode.QRCode, qrcode.MicroQRCode, qrcode.RMQRCode]
+)
+def test_best_fit_measures_custom_chunk(factory):
+    class ExtraBits(QRData):
+        def write(self, buffer):
+            super().write(buffer)
+            buffer.put(0, 200)
+
+    qr = factory()
+    qr.add_data(ExtraBits("1"))
+    if factory is qrcode.MicroQRCode:
+        with pytest.raises(DataOverflowError):
+            qr.best_fit()
+    else:
+        qr.make()
+        assert qr.version != (1 if factory is qrcode.QRCode else "R11x27")
+
+
+@pytest.mark.parametrize(
+    "factory", [qrcode.QRCode, qrcode.MicroQRCode, qrcode.RMQRCode]
+)
+def test_best_fit_only_measures_builtin_chunks(factory):
+    qr = factory()
+    qr.add_data("123")
+    qr.add_data("AB")
+    qr.add_data("a")
+    qr.add_data(QRData("点", mode=qrcode.util.MODE_KANJI))
+    with mock.patch.object(QRData, "write", side_effect=AssertionError):
+        qr.best_fit()
+    qr.make(fit=False)

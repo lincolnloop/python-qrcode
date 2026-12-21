@@ -214,3 +214,13 @@ def test_create_data_rejects_an_invalid_mode():
 
     with pytest.raises(TypeError, match=r"Invalid mode \(3\)"):
         util.create_data(1, 0, [data])
+
+
+@pytest.mark.parametrize(
+    ("data", "mode"),
+    [(b"ABC $%*+-./:", util.MODE_ALPHA_NUM), (b"abc\x00\xff", util.MODE_8BIT_BYTE)],
+)
+def test_homogeneous_data_skips_mode_search(monkeypatch, data, mode):
+    monkeypatch.setattr(util, "_modes_for", lambda byte: pytest.fail("mode search"))
+    chunks = list(util.optimal_data_chunks(data))
+    assert [(chunk.mode, chunk.data) for chunk in chunks] == [(mode, data)]

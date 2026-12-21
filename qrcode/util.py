@@ -329,6 +329,18 @@ def _optimal_chunks(data, header):
     bit). Only the modes in ``header`` are used, so each byte of the data must
     suit at least one of them.
     """
+    # A homogeneous run has no cheaper mode to switch to. Numeric runs
+    # have already been handled by the caller.
+    if not data:
+        return
+    other = len(data.translate(None, ALPHA_NUM))
+    if other == len(data) and MODE_8BIT_BYTE in header:
+        yield QRData(data, mode=MODE_8BIT_BYTE, check_data=False)
+        return
+    if not other and MODE_ALPHA_NUM in header and _DIGITS.isdisjoint(data):
+        yield QRData(data, mode=MODE_ALPHA_NUM, check_data=False)
+        return
+
     # For each mode, the fewest sixths of a bit that encode the data so far
     # with its last chunk in that mode, and for each byte, the mode of the
     # byte before it on that cheapest path.
@@ -391,6 +403,21 @@ def chunk_data_bits(chunk: "QRData") -> int:
     return -(-len(chunk) * _SIXTH_BITS.get(chunk.mode, 0) // 6)
 
 
+def _data_bits(chunks, mode_sizes, indicator_bits, write, version) -> int:
+    """Measure ordinary chunks directly, leaving custom encodings and
+    validation errors to the same writer used to compile the symbol.
+    """
+    bits = 0
+    for chunk in chunks:
+        size = mode_sizes.get(chunk.mode)
+        if type(chunk) is not QRData or size is None or len(chunk) >> size:
+            buffer = BitBuffer()
+            write(buffer, chunks, version)
+            return len(buffer)
+        bits += indicator_bits + size + chunk_data_bits(chunk)
+    return bits
+
+
 def fewest_bits(items, mode_sizes, indicator_bits: int) -> int:
     """
     A number of bits that the data can't be encoded in fewer than, with these
@@ -403,6 +430,9 @@ def fewest_bits(items, mode_sizes, indicator_bits: int) -> int:
     to_split = []
     for item in items:
         if isinstance(item, QRData):
+            # Custom writers can emit fewer bits than their declared mode.
+            if type(item) is not QRData:
+                continue
             bits += (
                 indicator_bits + mode_sizes.get(item.mode, 0) + chunk_data_bits(item)
             )

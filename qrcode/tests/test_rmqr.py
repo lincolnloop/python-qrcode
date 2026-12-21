@@ -1564,3 +1564,13 @@ def test_best_fit_overflow_reason_is_of_the_largest():
         DataOverflowError, match=r"of height 9 .*in version R9x139-M \(\d+ bits\)"
     ):
         qr.best_fit()
+
+
+@pytest.mark.parametrize("strategy", ["area", "width"])
+def test_fit_can_get_shorter_when_data_is_added(strategy):
+    qr = qrcode.RMQRCode(strategy=strategy)
+    qr.add_data("a" * 10)
+    assert qr.version == "R13x27"
+    qr.add_data("a")
+    qr.make()
+    assert qr.version == "R11x43"

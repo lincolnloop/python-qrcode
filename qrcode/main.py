@@ -380,82 +380,6 @@ def _place_data(
 _MOST_BITS = max(limits[40] for limits in util.BIT_LIMIT_TABLE)
 
 
-class _AddedData:
-    """
-    The data added to a QRCode, and the chunks it was last split into.
-
-    Data to optimize is kept whole, so that it can be split again for the
-    versions which ``best_fit()`` tries: chunk lengths take more bits from
-    versions 10 and 27, which changes the best way to split it. The chunks
-    are kept too, to tell when the QRCode's ``data_list`` has been changed
-    directly, and so should be started again from.
-    """
-
-    def __init__(self) -> None:
-        # QRData to keep as they are, and bytes to split.
-        self._items: list[util.QRData | bytes] = []
-        # A copy of the last split, and the list which data_list was given.
-        self._chunks: list[util.QRData] = []
-        self._data_list: list[util.QRData] = []
-        # The length sizes of the versions which the chunks were split for.
-        self._mode_sizes: dict[int, int] | None = None
-
-    def sync(self, data_list: list[util.QRData]) -> None:
-        """
-        Start again from ``data_list`` if it is not the last split.
-        """
-        if data_list != self._chunks:
-            self._items = list(data_list)
-            self._mode_sizes = None
-        self._data_list = data_list
-
-    def add(self, item: util.QRData | bytes) -> None:
-        self._items.append(item)
-        self._mode_sizes = None
-
-    def chunks_for(self, version: int) -> list[util.QRData]:
-        """
-        The chunks for this version: ``data_list`` if it was split for
-        versions with the same length sizes, otherwise a new split (which is
-        not kept).
-        """
-        if util.mode_sizes_for_version(version) is self._mode_sizes:
-            return self._data_list
-        # The best split takes seconds for each megabyte, which is wasted on
-        # more data than any QR Code holds: best_fit() turns it down unsplit.
-        too_much = self.fewest_bits(40) > _MOST_BITS
-        chunks = []
-        for item in self._items:
-            if isinstance(item, util.QRData):
-                chunks.append(item)
-            elif too_much:
-                chunks.append(
-                    util.QRData(item, mode=util.MODE_8BIT_BYTE, check_data=False)
-                )
-            else:
-                chunks.extend(util.optimal_data_chunks(item, version=version))
-        return chunks
-
-    def keep(self, chunks: list[util.QRData], version: int) -> list[util.QRData]:
-        """
-        Keep these chunks as the split for this version, and return them for
-        ``data_list``. A list which is already ``data_list`` stays the same
-        list, for anyone holding on to it.
-        """
-        self._chunks = list(chunks)
-        self._data_list = chunks
-        self._mode_sizes = util.mode_sizes_for_version(version)
-        return chunks
-
-    def fewest_bits(self, version: int) -> int:
-        """
-        A number of bits that the data can't be encoded in fewer than in this
-        version, which takes far less time to work out than splitting the data
-        to optimize and writing it all.
-        """
-        return util.fewest_bits(self._items, util.mode_sizes_for_version(version), 4)
-
-
 class ActiveWithNeighbors(NamedTuple):
     NW: bool
     N: bool
@@ -477,6 +401,7 @@ GenericImageLocal = TypeVar("GenericImageLocal", bound=BaseImage)
 
 class QRCode(Generic[GenericImage]):
     modules: ModulesType
+    _any_version: Any = 1
     _version: int | None = None
     _mask_pattern: int | None = None
     # The version asked for by the caller, rather than one fitted to the data.
@@ -603,7 +528,10 @@ class QRCode(Generic[GenericImage]):
         self.modules_count = 0
         self.data_cache = None
         self.data_list = []
-        self._added_data = _AddedData()
+        # Keep unsplit input so each version can choose its cheapest modes.
+        self._items: list[util.QRData | bytes] = []
+        self._chunks: list[util.QRData] = []
+        self._splits: dict[tuple[int, ...], list[util.QRData]] = {}
         self._version = self._requested_version
 
     def add_data(self, data: Any, optimize: bool | int = True) -> None:
@@ -616,18 +544,71 @@ class QRCode(Generic[GenericImage]):
             was the shortest run of characters to split into a chunk; any
             other number now just turns optimizing on.)
         """
-        self._added_data.sync(self.data_list)
-        if isinstance(data, util.QRData):
-            self._added_data.add(data)
-        elif optimize:
-            self._added_data.add(util.to_bytestring(data))
-        else:
-            self._added_data.add(util.QRData(data))
-        version = self._requested_version or 1
-        self.data_list = self._added_data.keep(
-            self._added_data.chunks_for(version), version
-        )
+        self._sync_items()
+        if not isinstance(data, util.QRData):
+            data = util.to_bytestring(data) if optimize else util.QRData(data)
+        self._items.append(data)
+        self._splits.clear()
         self.data_cache = None
+        self._keep_chunks(
+            self._chunks_for(self._requested_version or self._any_version)
+        )
+
+    def _sync_items(self) -> None:
+        """Treat direct edits to data_list as a new set of fixed chunks."""
+        if self.data_list != self._chunks:
+            self._items = list(self.data_list)
+            self._chunks = list(self.data_list)
+            self._splits.clear()
+            self.data_cache = None
+
+    def _count_sizes(self, version) -> tuple[dict[int, int], int]:
+        """Character count widths by mode, and the mode indicator width."""
+        return util.mode_sizes_for_version(version), 4
+
+    @staticmethod
+    def _split_key(mode_sizes: dict[int, int], indicator_bits: int) -> tuple[int, ...]:
+        return (indicator_bits, *mode_sizes.values())
+
+    def _chunks_for(self, version) -> list[util.QRData]:
+        """Versions with identical headers can reuse the same split."""
+        key = self._split_key(*self._count_sizes(version))
+        if key not in self._splits:
+            self._splits[key] = self._split_items(version)
+        return self._splits[key]
+
+    def _split_items(self, version) -> list[util.QRData]:
+        # Avoid optimizing oversized inputs that can't fit even version 40.
+        too_much = (
+            util.fewest_bits(self._items, util.mode_sizes_for_version(40), 4)
+            > _MOST_BITS
+        )
+        chunks = []
+        for item in self._items:
+            if isinstance(item, util.QRData):
+                chunks.append(item)
+            elif too_much:
+                chunks.append(
+                    util.QRData(item, mode=util.MODE_8BIT_BYTE, check_data=False)
+                )
+            else:
+                chunks.extend(util.optimal_data_chunks(item, version=version))
+        return chunks
+
+    def _keep_chunks(self, chunks: list[util.QRData]) -> None:
+        # Keep a private snapshot and preserve the public list when reused.
+        self._chunks = chunks
+        if self.data_list != chunks:
+            self.data_list = list(chunks)
+
+    def _ensure_made(self) -> None:
+        if self.data_cache is not None:
+            self._sync_items()
+        if self.data_cache is None:
+            self.make()
+
+    def _fit_start(self):
+        return self._version
 
     def make(self, fit: bool = True) -> None:
         """
@@ -637,7 +618,9 @@ class QRCode(Generic[GenericImage]):
             best fit for the data to avoid data overflow errors.
         """
         if fit or self._version is None:
-            self.best_fit(start=self._version)
+            self.best_fit(start=self._fit_start())
+        else:
+            self._sync_items()
         if self.mask_pattern is None:
             self.makeImpl(False, self.best_mask_pattern())
         else:
@@ -687,7 +670,7 @@ class QRCode(Generic[GenericImage]):
 
         # Use a copy of the limit table, for thread safety.
         limits = util.BIT_LIMIT_TABLE[self.error_correction][:]
-        self._added_data.sync(self.data_list)
+        self._sync_items()
         # Chunk lengths take more bits from versions 10 and 27, which changes
         # both the size of the data and the best way to split it, so try each
         # range of versions in turn.
@@ -695,20 +678,26 @@ class QRCode(Generic[GenericImage]):
             if last < start:
                 continue
             first = max(band_start, start)
-            fewest_bits = self._added_data.fewest_bits(first)
+            fewest_bits = util.fewest_bits(
+                self._items, util.mode_sizes_for_version(first), 4
+            )
             if fewest_bits > limits[last]:
                 # Too much data for these versions however it is split, so
                 # it isn't split or written, which takes time for a lot.
                 needed = f"at least {fewest_bits}"
                 continue
             # The split from add_data() is used if it suits these versions.
-            data_list = self._added_data.chunks_for(first)
-            buffer = util.BitBuffer()
-            util.write_data_list(buffer, data_list, first)
-            needed_bits = len(buffer)
+            data_list = self._chunks_for(first)
+            needed_bits = util._data_bits(
+                data_list,
+                util.mode_sizes_for_version(first),
+                4,
+                util.write_data_list,
+                first,
+            )
             version = bisect_left(limits, needed_bits, first, last + 1)
             if version <= last:
-                self.data_list = self._added_data.keep(data_list, first)
+                self._keep_chunks(data_list)
                 self._set_version(version)
                 return version
             needed = str(needed_bits)
@@ -753,8 +742,7 @@ class QRCode(Generic[GenericImage]):
         if not out.isatty():
             raise OSError("Not a tty")
 
-        if self.data_cache is None:
-            self.make()
+        self._ensure_made()
 
         modcount = self.modules_count
         out.write("\x1b[1;47m" + (" " * (modcount * 2 + 4)) + "\x1b[0m\n")
@@ -839,8 +827,7 @@ class QRCode(Generic[GenericImage]):
         """
         self._check_image_options(kwargs)
         _check_box_size(self.box_size)
-        if self.data_cache is None:
-            self.make()
+        self._ensure_made()
 
         if image_factory is not None:
             image_factory = resolve_factory(image_factory)
@@ -923,8 +910,7 @@ class QRCode(Generic[GenericImage]):
             _check_border(border)
             border = int(border)
 
-        if self.data_cache is None:
-            self.make()
+        self._ensure_made()
 
         if not border:
             return cast("list[list[bool]]", self.modules)
