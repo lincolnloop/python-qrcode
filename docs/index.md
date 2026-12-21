@@ -26,13 +26,13 @@ Generate QR codes in pure Python. No dependencies required.
 
 [![](assets/images/basic-qr.png)Default](#quickstart)
 
-[![](assets/images/colored-qr.png)Colors](#custom-colors)
+[![](assets/images/styled-gradient.png)Colors](guides/styling.md#color-masks)
 
 [![](assets/images/styled.png)Shapes](guides/styling.md#module-shapes)
 
-[![](assets/images/styled-gradient.png)Gradients](guides/styling.md#color-masks)
-
 [![](assets/images/styled-logo.png)Logos](guides/styling.md#embedded-logos)
+
+[![](assets/images/small-codes.png)Micro & rMQR](guides/small-codes.md)
 
 </div>
 
@@ -139,6 +139,18 @@ Save a PNG or SVG, embed a data URI, or print to the terminal.
 ### [Styling & logos](guides/styling.md)
 
 Add shapes, gradients, image masks, and logos to PNG or SVG codes.
+
+</div>
+
+<div class="atelier-bento__card" markdown>
+
+<div class="atelier-art atelier-bento__art" aria-hidden="true">
+--8<-- "small-codes.svg"
+</div>
+
+### [Micro QR & rMQR](guides/small-codes.md)
+
+Fit small labels with a Micro QR square or a strip of rMQR.
 
 </div>
 

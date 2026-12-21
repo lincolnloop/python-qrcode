@@ -97,7 +97,7 @@ qrcode.MicroQRCode(
 )
 ```
 
-A [Micro QR Code](../guides/facts.md#smaller-relatives), made with the same methods as a `QRCode`. `qrcode.make_micro(data, **options)` is the shortcut, as `qrcode.make()` is for a QR Code.
+A [Micro QR Code](../guides/small-codes.md), made with the same methods as a `QRCode`. `qrcode.make_micro(data, **options)` is the shortcut, as `qrcode.make()` is for a QR Code.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -134,7 +134,7 @@ qrcode.RMQRCode(
 )
 ```
 
-An [rMQR Code](../guides/facts.md#smaller-relatives) (Rectangular Micro QR Code), made with the same methods as a `QRCode`. `qrcode.make_rmqr(data, **options)` is the shortcut, as `qrcode.make()` is for a QR Code.
+An [rMQR Code](../guides/small-codes.md) (Rectangular Micro QR Code), made with the same methods as a `QRCode`. `qrcode.make_rmqr(data, **options)` is the shortcut, as `qrcode.make()` is for a QR Code.
 
 | Parameter | Default | Description |
 | --- | --- | --- |

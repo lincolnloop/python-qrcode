@@ -168,26 +168,4 @@ Contrast matters more than color. Dark modules on a light background are safest.
 
 ## Smaller relatives
 
-Micro QR is a cut-down format for tiny labels. It has one finder pattern instead of three and needs a quiet zone of only 2 modules. Its four sizes, M1 to M4, run from 11×11 to 17×17 modules. M4 holds at most 35 digits or 15 bytes, and there's no level H. python-qrcode makes it with `MicroQRCode`:
-
-```python
-import qrcode
-
-qr = qrcode.MicroQRCode()
-qr.add_data("01234567")
-img = qr.make_image()
-```
-
-From the command line, pass `--micro`.
-
-rMQR (Rectangular Micro QR) is a strip for narrow spaces, such as the edge of a ticket or a label on a cable. It has one finder pattern, a smaller one in the opposite corner, and the same quiet zone of 2 modules. Its 32 sizes run from 7 to 17 modules high and 27 to 139 wide, each named by its rows and columns: R7x43 is 7 rows of 43. The largest, R17x139, holds at most 361 digits or 150 bytes. There are only two error correction levels, M and H. python-qrcode makes it with `RMQRCode`, which picks the size with the smallest area unless you give it a `version` or a `height`:
-
-```python
-import qrcode
-
-qr = qrcode.RMQRCode(height=7)
-qr.add_data("01234567")
-img = qr.make_image()
-```
-
-From the command line, pass `--rmqr`.
+Micro QR and rMQR (Rectangular Micro QR) are cut-down formats for labels with little room. Micro QR is a square of 11 to 17 modules with one finder pattern, and holds at most 35 digits or 15 bytes. rMQR is a strip from 7 to 17 modules high and 27 to 139 wide, with one finder pattern and a smaller one in the far corner, and holds at most 361 digits or 150 bytes. Both need a quiet zone of only 2 modules. python-qrcode makes both: see [Micro QR & rMQR](small-codes.md).
