@@ -445,7 +445,7 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
     def _draw_all_modules(self) -> bool:
         # A square for each dark module, as the square drawer adds them, but
         # with the text of each row and column worked out once.
-        drawers = (self.module_drawer, self.eye_drawer)
+        drawers = (self.module_drawer, self.eye_drawer, self.alignment_drawer)
         if (
             type(self).drawrect_context
             is not qrcode.image.base.BaseImageWithDrawer.drawrect_context
@@ -464,15 +464,19 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
             (starts(d, width), starts(d, len(self.modules)), d.unit_size, d.tag)
             for d in drawers
         ]
-        # Either drawer draws the same square if they are the same size.
-        same = drawers[0].size_ratio == drawers[1].size_ratio
+        # The drawers draw the same square if they are the same size.
+        same = len({d.size_ratio for d in drawers}) == 1
         add = ET.SubElement
         root = self._img
         for row, modules in enumerate(self.modules):
             for col in compress(range(width), modules):
-                xs, ys, size, tag = tables[
-                    0 if same or not self.is_eye(row, col) else 1
-                ]
+                if same:
+                    kind = 0
+                elif self.is_eye(row, col):
+                    kind = 1
+                else:
+                    kind = 2 if self.is_alignment(row, col) else 0
+                xs, ys, size, tag = tables[kind]
                 add(
                     root,
                     tag,
@@ -640,7 +644,11 @@ class SvgPathImage(SvgImage):
         # Whole squares can be merged, which process() does from the matrix.
         self._merge_modules = all(
             type(drawer) is svg_drawers.SvgPathSquareDrawer and drawer.size_ratio == 1
-            for drawer in (self.module_drawer, self.eye_drawer)
+            for drawer in (
+                self.module_drawer,
+                self.eye_drawer,
+                self.alignment_drawer,
+            )
         )
         return super().new_image(**kwargs)
 

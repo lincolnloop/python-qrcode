@@ -58,6 +58,7 @@ IMAGE_OPTIONS = {
     "body": "--body",
     "eye": "--eye",
     "eye_center": "--eye-center",
+    "alignment": "--alignment",
     "embedded_image_path": "--logo",
     "embedded_image_ratio": "--logo-ratio",
 }
@@ -206,6 +207,15 @@ def make_parser() -> argparse.ArgumentParser:
         choices=list(_CENTER_PROFILES),
         metavar="STYLE",
         help=f"The style of the centers of the eyes: {commas(_CENTER_PROFILES)}. "
+        "Ignored for implicit text output.",
+    )
+    image.add_argument(
+        "--alignment",
+        choices=[*_FRAME_PROFILES, "body"],
+        metavar="STYLE",
+        help="The style of the small alignment patterns, which codes of version "
+        f"2 and up have: {commas(_FRAME_PROFILES)}, or body to draw them with "
+        "the data modules. They follow --eye unless given. Not for --rmqr. "
         "Ignored for implicit text output.",
     )
     image.add_argument(
@@ -499,6 +509,8 @@ def _symbol_option_errors(opts) -> Iterable[str]:
                 "the outline of its finder pattern. Use --eye-center to style "
                 "the center"
             )
+    if opts.rmqr and opts.alignment not in (None, "body"):
+        yield "--alignment can't be used with --rmqr yet"
     if opts.logo_ratio is not None and opts.logo is None:
         yield "--logo-ratio is for --logo"
     if opts.rmqr:
@@ -589,7 +601,9 @@ def _takes_option(factory: type[BaseImage] | None, name: str) -> bool:
     if factory is None:
         return True
     # These take the eye styles themselves, before checking the other options.
-    if name in ("eye", "eye_center") and issubclass(factory, BaseImageWithDrawer):
+    if name in ("eye", "eye_center", "alignment") and issubclass(
+        factory, BaseImageWithDrawer
+    ):
         return True
     if not factory._checks_options:
         return True

@@ -218,13 +218,15 @@ PNG, Pillow and SVG accept [solid and gradient color masks](../guides/styling.md
 
 For PNG, Pillow and SVG images, [custom eyes](../guides/styling.md#custom-eyes) accept `"square"`, `"rounded"`, `"squircle"`, `"leaf"` and `"bevel"` for the frame and center. `eye` sets both. `eye_center` overrides the center alone and requires a named `eye` style (or `eye=None`, not a drawer instance). `"circle"`, `"cushion"` and `"extra-rounded"` are available only through `eye_center` for these markers. Use `body="circle"` for dotted data modules on supported factories.
 
+[Alignment patterns](../guides/styling.md#alignment-patterns) follow `eye` and `eye_center`. `alignment` styles them separately with `"square"`, `"rounded"`, `"soft"`, `"squircle"`, `"leaf"` or `"bevel"`, or `"body"` to draw them with the data modules. An rMQR Code raises `ValueError` for a style other than `"body"`.
+
 `PilImage` delegates unknown attribute lookups (such as `.size`, `.mode`, `.convert()`, and `.resize()`) to its underlying `PIL.Image.Image`. Accessing `.height` emits a `UserWarning` because `.height` returns pixels from Pillow while `.width` returns QR modules; use `img.pixel_size`, `img.size`, or `img.get_image().height` instead.
 
 | Class | Shortcut | Module | Accepted `make_image()` kwargs |
 | --- | --- | --- | --- |
-| `PngImage` *(alias `PyPNGImage`)* | `"png"` | `qrcode.image.pure` | `color_mask`, `body`, `eye`, `eye_center`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, [`antialias`](../guides/output-formats.md#png) (default `True`), `compress_level` (0–9, default 6) |
-| `PilImage` | `"pil"` | `qrcode.image.pil` | `body`, `eye`, `eye_center`, `color_mask`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `embedded_image_resample` |
-| `SvgFragmentImage` | `"svg-fragment"` | `qrcode.image.svg` | `color_mask`, `body`, `eye`, `eye_center`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `attrib`, plus any non-underscore string root SVG attribute with a valid XML name (e.g., `width`, `height`, `viewBox`) |
+| `PngImage` *(alias `PyPNGImage`)* | `"png"` | `qrcode.image.pure` | `color_mask`, `body`, `eye`, `eye_center`, `alignment`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, [`antialias`](../guides/output-formats.md#png) (default `True`), `compress_level` (0–9, default 6) |
+| `PilImage` | `"pil"` | `qrcode.image.pil` | `body`, `eye`, `eye_center`, `alignment`, `color_mask`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `embedded_image_resample` |
+| `SvgFragmentImage` | `"svg-fragment"` | `qrcode.image.svg` | `color_mask`, `body`, `eye`, `eye_center`, `alignment`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `attrib`, plus any non-underscore string root SVG attribute with a valid XML name (e.g., `width`, `height`, `viewBox`) |
 | `SvgImage` / `SvgFillImage` | `"svg"` / `"svg-fill"` | `qrcode.image.svg` | Same as `SvgFragmentImage` |
 | `SvgPathImage` / `SvgPathFillImage` | `"svg-path"` / `"svg-path-fill"` | `qrcode.image.svg` | Same as `SvgFragmentImage` |
 | `TextImage` | `"text"` | `qrcode.image.text` | [`invert`, `tty`](../guides/output-formats.md#terminal-raw-matrix) |

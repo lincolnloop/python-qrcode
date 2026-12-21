@@ -32,9 +32,9 @@ _CENTER_PROFILES = {
 _FIXED_RADII = {"soft": SOFT_RADIUS / 2}
 
 
-def _corners(style: str, inset: int, flip: bool):
+def _corners(style: str, inset: int, flip: bool, size: int = 7):
     """Yield each corner's start, two controls and end, clockwise."""
-    low, high = inset, 7 - inset
+    low, high = inset, size - inset
     fraction, handle = _CENTER_PROFILES[style]
     radius = _FIXED_RADII.get(style, (high - low) * fraction)
     for x, y, dx, dy in (
@@ -55,7 +55,10 @@ def _corners(style: str, inset: int, flip: bool):
 
 
 class EyeDrawer(QRModuleDrawer):
-    """Draw an entire finder at its top-left module, skipping the other 48."""
+    """
+    Draw an entire finder or alignment pattern at its top-left module, skipping
+    the rest of its modules.
+    """
 
     img: BaseImageWithDrawer
 
@@ -80,20 +83,25 @@ class EyeDrawer(QRModuleDrawer):
         self.frame = frame
         self.center = center
 
-    def bit_rows(self, box: int) -> tuple[int, ...]:
+    def bit_rows(self, box: int, size: int = 7) -> tuple[int, ...]:
         # Bound retained memory. A bitmap grows quadratically with box size.
         if box > 64:
-            return _eye_rows.__wrapped__(self.frame, self.center, box)
-        return _eye_rows(self.frame, self.center, box)
+            return _eye_rows.__wrapped__(self.frame, self.center, box, size)
+        return _eye_rows(self.frame, self.center, box, size)
 
     def drawrect(self, box, is_active):
         x, y = box[0]
         img = self.img
         row = y // img.box_size - img.border
         col = x // img.box_size - img.border
-        if (row, col) in img.eye_positions:
+        eye = (row, col) in img.eye_positions
+        if eye or (row, col) in img.alignment_positions:
+            # A finder is turned to face its corner of the code. Alignment
+            # patterns are all turned like the top-left one.
+            flip = eye and row != col
+            size = 7 if eye else 5
             contours = [
-                list(_corners(style, inset, row != col))
+                list(_corners(style, inset, flip, size))
                 for inset, style in enumerate((self.frame, self.frame, self.center))
             ]
             # Reverse the hole so nonzero winding fills only the frame and centre.
@@ -101,12 +109,12 @@ class EyeDrawer(QRModuleDrawer):
             self.img.draw_eye(x, y, contours)
 
 
-def _insets(style: str, inset: int, box: int):
+def _insets(style: str, inset: int, box: int, size: int):
     """Rasterize one corner. At each pixel centre, find the curve's x intercept."""
-    corner = next(_corners(style, inset, style == "leaf"))
+    corner = next(_corners(style, inset, style == "leaf", size))
     (x0, y0), (_, y1), (x2, _), (x3, y3) = corner
     # Only the top half needs solving. The other half is its reflection.
-    height = (7 - 2 * inset) * box
+    height = (size - 2 * inset) * box
     for row in range((height + 1) // 2):
         y = (row + 0.5) / box + inset
         if y >= y0:
@@ -126,14 +134,17 @@ def _insets(style: str, inset: int, box: int):
 
 
 @lru_cache(maxsize=16)
-def _eye_rows(frame: str, center: str, box: int) -> tuple[int, ...]:
-    """Each bit represents a dark pixel. Mirror this eye for the other two."""
-    width = 7 * box
+def _eye_rows(frame: str, center: str, box: int, size: int) -> tuple[int, ...]:
+    """
+    Each bit represents a dark pixel, in a finder (size 7) or an alignment
+    pattern (size 5). Mirror a finder for the other two.
+    """
+    width = size * box
     rows = [0] * width
     for inset, style in enumerate((frame, frame, center)):
         edge = inset * box
-        for i, cut in enumerate(_insets(style, inset, box), edge):
-            # XOR the nested 7, 5 and 3 module spans to cut out the light ring.
+        for i, cut in enumerate(_insets(style, inset, box, size), edge):
+            # XOR the three nested module spans to cut out the light ring.
             # A leaf has sharp top-left and bottom-right corners.
             left = edge if style == "leaf" else cut
             rows[i] ^= (1 << (width - left)) - (1 << cut)

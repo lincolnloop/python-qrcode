@@ -539,6 +539,11 @@ class RMQRCode(VersionChunksQRCode[GenericImage]):
                     "it is only placed on a square code, and would cover "
                     "most of the rows of a symbol this low."
                 )
+        if options.get("alignment") not in (None, "body"):
+            raise ValueError(
+                f"{self._title} can't have an alignment style yet: its "
+                "alignment patterns are drawn with the body shape."
+            )
         color_mask = options.get("color_mask")
         if color_mask is not None and not isinstance(color_mask, SolidFillColorMask):
             raise ValueError(

@@ -2,6 +2,17 @@
 
 ## 9.0rc2 (unreleased)
 
+**Backwards incompatible changes:**
+
+- Alignment patterns, the small squares which codes of version 2 and up have,
+  are now styled like the eyes rather than drawn with the `body` shape, so with
+  the default eyes they stay solid squares. Pass `alignment="body"` (or
+  `qr --alignment=body`) for the old look. `alignment` also takes the eye frame
+  shapes (`"square"`, `"rounded"`, `"soft"`, `"squircle"`, `"leaf"` and
+  `"bevel"`). A custom factory with its own `draw_eye()` is now called for
+  these 5×5 patterns too.
+
+**Other changes:**
 
 - Plain `PilImage` output is drawn in one go rather than a square for each
   module: three to eight times faster in black and white, and up to two and

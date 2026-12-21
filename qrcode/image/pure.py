@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from qrcode.image.base import (
     MAX_IMAGE_PIXELS,
     BaseImage,
+    _check_alignment,
     _format_or_kind,
     _style_option,
 )
@@ -123,12 +124,17 @@ class PngImage(BaseImage):
             "module_drawer",
             "eye",
             "eye_center",
+            "alignment",
             "eye_drawer",
         }
     )
     compress_level = 6
 
     eyes: EyeDrawer | None = None
+    # The shape of whole alignment patterns, unless they are square, or drawn
+    # with the body shape.
+    alignment: EyeDrawer | None = None
+    alignment_body = False
 
     def _repr_png_(self) -> bytes:
         """PNG data for notebook displays."""
@@ -149,6 +155,7 @@ class PngImage(BaseImage):
         eye=None,
         eye_center=None,
         eye_drawer=None,
+        alignment=None,
     ):
         body = _style_option("body", body, "module_drawer", module_drawer)
         if body is not None and (not isinstance(body, str) or body not in BODY_SHAPES):
@@ -162,6 +169,15 @@ class PngImage(BaseImage):
             eyes = EyeDrawer(eye, eye_center)
             if eyes.frame != "square" or eyes.center != "square":
                 self.eyes = eyes
+        _check_alignment(alignment)
+        if alignment is None:
+            self.alignment = self.eyes
+        elif alignment == "body":
+            self.alignment_body = True
+        elif alignment != "square":
+            self.alignment = EyeDrawer(alignment)
+        if not self.alignment_positions:
+            self.alignment = None
         if not isinstance(antialias, bool):
             raise TypeError("antialias must be a boolean")
         # A 10% gap on each side needs no smoothing at multiples of ten.
@@ -169,7 +185,9 @@ class PngImage(BaseImage):
             body != "gapped-square" or self.box_size % 10 != 0
         )
         self.antialias = (
-            antialias and self.box_size > 1 and (smooth_body or self.eyes is not None)
+            antialias
+            and self.box_size > 1
+            and (smooth_body or self.eyes is not None or self.alignment is not None)
         )
         if compress_level is not None:
             if type(compress_level) is not int or compress_level not in range(10):
@@ -318,7 +336,7 @@ class PngImage(BaseImage):
                     yield same_as_above + repeats
 
         yield from border_rows()
-        if box > 1 and (self.body or self.eyes):
+        if self._styled:
             for line in self._styled_lines(on, off):
                 yield same_as_above if line is None else scanline(quiet + line + end)
         else:
@@ -332,7 +350,7 @@ class PngImage(BaseImage):
         """Yield binary or 4-bit coverage for each row inside the quiet zone."""
         box = self.box_size
         off = b"0" * box
-        if box > 1 and (self.body or self.eyes):
+        if self._styled:
             on = (b"f" if self.antialias else b"1") * box
             levels = (
                 bytes.maketrans(_HEX, bytes(range(16)))
@@ -432,6 +450,23 @@ class PngImage(BaseImage):
         )
         return tuple(_smooth_rows(rows, box, self.greyscale))
 
+    @property
+    def _styled(self) -> bool:
+        """Whether any module is drawn as other than a square."""
+        return self.box_size > 1 and bool(self.body or self.eyes or self.alignment)
+
+    def _pattern_rows(self, drawer: EyeDrawer, size: int, on, off):
+        """The pixel rows of a whole finder or alignment pattern."""
+        box = self.box_size
+        if self.antialias:
+            rows = drawer.bit_rows(4 * box, size)
+            return tuple(_smooth_rows(rows, size * box, self.greyscale))
+        table = bytes.maketrans(b"01", off[:1] + on[:1])
+        return tuple(
+            f"{bits:0{size * box}b}".encode().translate(table)
+            for bits in drawer.bit_rows(box, size)
+        )
+
     def _styled_lines(self, on, off):
         """Cache module tiles by corner pattern, streaming one module row at a time."""
         box = self.box_size
@@ -440,17 +475,19 @@ class PngImage(BaseImage):
         tiles = {}
         shape = self.body
         # Reverse the top-left eye vertically for both opposite corners.
-        eyes = ()
-        if self.eyes and self.antialias:
-            eyes = tuple(
-                _smooth_rows(self.eyes.bit_rows(4 * box), 7 * box, self.greyscale)
-            )
-        elif self.eyes:
-            table = bytes.maketrans(b"01", light + dark)
-            eyes = tuple(
-                f"{bits:0{7 * box}b}".encode().translate(table)
-                for bits in self.eyes.bit_rows(box)
-            )
+        eyes = self._pattern_rows(self.eyes, 7, on, off) if self.eyes else ()
+        # A whole alignment pattern, cut into a tile for each of its modules.
+        alignment = {}
+        if self.alignment:
+            rows = self._pattern_rows(self.alignment, 5, on, off)
+            alignment = {
+                (dy, dx): tuple(
+                    line[dx * box : (dx + 1) * box]
+                    for line in rows[dy * box : (dy + 1) * box]
+                )
+                for dy in range(5)
+                for dx in range(5)
+            }
         mirrored = eyes[::-1]
         # A Micro QR Code has only the top-left eye.
         right = bool(eyes) and (0, self.width - 7) in self.eye_positions
@@ -465,9 +502,17 @@ class PngImage(BaseImage):
             if start:
                 parts.append((eyes if top else mirrored)[i : i + box])
             for x in range(start, stop):
-                if not row[x]:
+                place = self._alignment_modules.get((y, x))
+                if place and alignment:
+                    # Its light modules too, which a curve may run into.
+                    parts.append(alignment[place])
+                elif not row[x]:
                     parts.append(blank)
-                elif not shape or self.is_eye(y, x):
+                elif (
+                    not shape
+                    or self.is_eye(y, x)
+                    or (place and not self.alignment_body)
+                ):
                     parts.append(solid)
                 else:
                     corners = shape.corners(

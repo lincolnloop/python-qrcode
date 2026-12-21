@@ -182,6 +182,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
             not self.needs_context
             and type(self.module_drawer) is SquareModuleDrawer
             and type(self.eye_drawer) is SquareModuleDrawer
+            and type(self.alignment_drawer) is SquareModuleDrawer
             and kwargs.get("color_mask") is None
             and self.embedded_image is None
         ):
@@ -288,9 +289,11 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         super().init_new_image()
 
     def draw_eye(self, x, y, contours):
-        # Rasterize only the finder at higher resolution. Leave the colour
+        # Rasterize only the pattern at higher resolution. Leave the colour
         # mask to process it together with the rest of the image.
-        size = 7 * self.box_size
+        # 7 modules for a finder, 5 for an alignment pattern.
+        width = round(max(px for corner in contours[0] for px, _ in corner))
+        size = width * self.box_size
         scale = 4 * self.box_size
         mask = Image.new("L", (size * 4, size * 4))
         draw = ImageDraw.Draw(mask)
@@ -300,7 +303,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
             value = u**3 * a + 3 * u**2 * t * b + 3 * u * t**2 * c + t**3 * d
             # Pillow includes both endpoints. Mirror at the centre so the
             # left and right edges have identical coverage.
-            return round(value * scale) - (value > 3.5)
+            return round(value * scale) - (value > width / 2)
 
         for corners, fill in zip(contours, (255, 0, 255), strict=True):
             points = []

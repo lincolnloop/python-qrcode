@@ -105,6 +105,18 @@ Set only `eye_center` to keep the frame square. For a square center inside a rou
 
 Use `eye_center="cushion"` (a softly pillowed square), `eye_center="extra-rounded"` (heavily rounded corners), or [`eye_center="circle"`](gallery.md#circular-center) to soften the center. Keep the default square frame or set `eye="rounded"` to soften its corners. These shapes are limited to the center because heavily rounded frames can be harder to scan at an angle.
 
+## Alignment patterns
+
+Codes of version 2 and up also have smaller squares, the *alignment patterns*, which help a scanner correct for tilt and curve: one near the bottom right corner, and more as the code grows. They're styled like the eyes, so they stay square when you change `body`, and `eye` and `eye_center` change them too. A leaf is turned like the top left eye, with its points towards the top left and bottom right.
+
+Set `alignment` to style them separately, with `"square"`, `"rounded"`, `"soft"`, `"squircle"`, `"leaf"` or `"bevel"`. Use `alignment="body"` to draw them with the data modules:
+
+```python
+img = qrcode.make("https://github.com/lincolnloop/python-qrcode", body="circle", alignment="body")
+```
+
+rMQR codes don't support this yet: their alignment patterns are drawn with the `body` shape.
+
 ## Color masks
 
 Use `fill_color` and `back_color` for [plain colors](../index.md#custom-colors). For gradients, replace both with `color_mask` — combining a `color_mask` with `fill_color` or `back_color` raises `ValueError`. The gradient spans the whole QR code, including its eyes.

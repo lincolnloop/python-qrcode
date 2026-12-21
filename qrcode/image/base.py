@@ -6,11 +6,13 @@ import io
 import os
 import sys
 import warnings
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from qrcode.image.styles.eyes import EyeDrawer
+from qrcode.image.styles.eyes import _FRAME_PROFILES, EyeDrawer
 from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
+from qrcode.util import pattern_position
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -126,6 +128,33 @@ def _external_stacklevel() -> int:
     return level
 
 
+def _alignment_positions(width: int, height: int) -> tuple[tuple[int, int], ...]:
+    version, extra = divmod(width - 17, 4)
+    if width != height or extra or not 2 <= version <= 40:
+        return ()
+    centres = pattern_position(version)
+    first, last = centres[0], centres[-1]
+    finders = {(first, first), (first, last), (last, first)}
+    return tuple(
+        (row - 2, col - 2)
+        for row in centres
+        for col in centres
+        if (row, col) not in finders
+    )
+
+
+def _check_alignment(alignment) -> None:
+    """
+    Alignment patterns take the frame shapes of the eyes, or "body".
+    """
+    names = (*_FRAME_PROFILES, "body")
+    if alignment is not None and (
+        not isinstance(alignment, str) or alignment not in names
+    ):
+        msg = f"Invalid alignment {alignment!r}. Choose from {', '.join(names)}"
+        raise ValueError(msg)
+
+
 class BaseImage(abc.ABC):
     """
     Base QRCode image output class.
@@ -186,6 +215,10 @@ class BaseImage(abc.ABC):
         self.eye_positions: tuple[tuple[int, int], ...] = kwargs.pop(
             "qrcode_eyes", ((0, 0), (0, width - 7), (width - 7, 0))
         )
+        # The top left module of each 5x5 alignment pattern. Only a QR Code of
+        # version 2 and up has them among the square codes, and rMQR Code
+        # patterns, which are smaller, are drawn as part of the body.
+        self.alignment_positions = _alignment_positions(width, self.modules_height)
         self._check_options(kwargs)
         self._img = self.new_image(**kwargs)
         self.init_new_image()
@@ -363,6 +396,24 @@ class BaseImage(abc.ABC):
                 return True
         return False
 
+    @cached_property
+    def _alignment_modules(self) -> dict[tuple[int, int], tuple[int, int]]:
+        """
+        Each module of an alignment pattern, with its place in the pattern.
+        """
+        return {
+            (top + row, left + col): (row, col)
+            for top, left in self.alignment_positions
+            for row in range(5)
+            for col in range(5)
+        }
+
+    def is_alignment(self, row: int, col: int) -> bool:
+        """
+        Find whether the referenced module is in an alignment pattern.
+        """
+        return (row, col) in self._alignment_modules
+
 
 class BaseImageWithDrawer(BaseImage):
     default_drawer_class: type[QRModuleDrawer]
@@ -378,6 +429,7 @@ class BaseImageWithDrawer(BaseImage):
 
     module_drawer: QRModuleDrawer
     eye_drawer: QRModuleDrawer
+    alignment_drawer: QRModuleDrawer
 
     def __init__(
         self,
@@ -385,6 +437,7 @@ class BaseImageWithDrawer(BaseImage):
         body: QRModuleDrawer | str | None = None,
         eye: QRModuleDrawer | str | None = None,
         eye_center: str | None = None,
+        alignment: str | None = None,
         **kwargs,
     ):
         body = _style_option(
@@ -422,6 +475,15 @@ class BaseImageWithDrawer(BaseImage):
         else:
             self.eye_drawer = eye or self.get_default_eye_drawer()
             self._check_eye_drawer(self.eye_drawer)
+        _check_alignment(alignment)
+        if alignment is None:
+            self.alignment_drawer = self.eye_drawer
+        elif alignment == "body":
+            self.alignment_drawer = self.module_drawer
+        elif alignment == "square":
+            self.alignment_drawer = self.get_default_eye_drawer()
+        else:
+            self.alignment_drawer = EyeDrawer(alignment)
         super().__init__(*args, **kwargs)
 
     @staticmethod
@@ -451,12 +513,18 @@ class BaseImageWithDrawer(BaseImage):
     def init_new_image(self):
         self.module_drawer.initialize(img=self)
         self.eye_drawer.initialize(img=self)
+        self.alignment_drawer.initialize(img=self)
 
         return super().init_new_image()
 
     def drawrect_context(self, row: int, col: int, qr: QRCode):
         box = self.pixel_box(row, col)
-        drawer = self.eye_drawer if self.is_eye(row, col) else self.module_drawer
+        if self.is_eye(row, col):
+            drawer = self.eye_drawer
+        elif self.is_alignment(row, col):
+            drawer = self.alignment_drawer
+        else:
+            drawer = self.module_drawer
         is_active: bool | ActiveWithNeighbors = (
             qr.active_with_neighbors(row, col)
             if drawer.needs_neighbors

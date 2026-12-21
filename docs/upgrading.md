@@ -41,6 +41,8 @@ The old styling keywords still work with a deprecation warning. Use `eye` for th
 
 Circular frames and dotted eyes are unsupported, including through `eye_drawer` or a circle drawer instance. Remove the eye option for a square frame, or use [`eye_center="circle"`](guides/gallery.md#circular-center) for a round center. `body="circle"` still draws dots in the data area.
 
+[Alignment patterns](guides/styling.md#alignment-patterns) are now drawn like the eyes, so a code with a styled body keeps them as solid squares. Pass `alignment="body"` for the 8.x look.
+
 All [body shapes](guides/styling.md#module-shapes) work on PNG, Pillow and SVG. Pillow now centers gapped circles and uses the same default diameter as SVG (80% of a module, previously 90%). For the previous diameter, pass `GappedCircleModuleDrawer(size_ratio=0.9)`.
 
 ## Breaking changes
