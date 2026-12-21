@@ -104,9 +104,12 @@ def make_parser() -> argparse.ArgumentParser:
         help="The data to encode. Read from stdin when not given, less one "
         "trailing newline (as echo adds).",
     )
-    parser.add_argument(
-        "--version", action="version", version=metadata.version("qrcode")
-    )
+
+    try:
+        version = metadata.version("qrcode")
+    except metadata.PackageNotFoundError:
+        version = "development"
+    parser.add_argument("--version", action="version", version=version)
 
     symbol = parser.add_argument_group("symbol options")
     kind = symbol.add_mutually_exclusive_group()
