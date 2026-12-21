@@ -96,7 +96,7 @@ check:
 
 # Regenerate the qr(1) man page from the qr script's options
 man:
-	uv run --quiet python doc/make_manpage.py > doc/qr.1
+	uv run --quiet python doc/make_manpage.py
 
 # Serve documentation locally with live reload
 docs:

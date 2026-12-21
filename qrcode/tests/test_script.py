@@ -611,10 +611,10 @@ def test_manpage_is_current():
     spec = importlib.util.spec_from_file_location("make_manpage", script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    page = module.manpage(make_parser())
-    assert (DOC / "qr.1").read_text(encoding="utf-8") == page, (
-        "doc/qr.1 is out of date: run just man"
-    )
+    current = (DOC / "qr.1").read_text(encoding="utf-8")
+    # The release hook sets the date and version in the .TH line.
+    page = module.manpage(make_parser(), module.title_of(current))
+    assert current == page, "doc/qr.1 is out of date: run just man"
     assert "\\-\\-rows" in page
     assert "factory\\-drawer" not in page
 

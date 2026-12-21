@@ -60,4 +60,4 @@ Releases are managed with `zest.releaser` (included in the `dev` dependency grou
 uv run fullrelease
 ```
 
-Follow the interactive prompts. The prerelease hook automatically updates the version and date in `doc/qr.1`.
+Follow the interactive prompts. The prerelease hook automatically updates the version and date in `doc/qr.1`. Run `just man` after changing the `qr` options; it keeps the version and date.

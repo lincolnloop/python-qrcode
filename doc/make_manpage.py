@@ -1,19 +1,25 @@
 """
 Write the qr(1) man page from the qr script's argparse parser.
 
-    python doc/make_manpage.py > doc/qr.1
+    python doc/make_manpage.py
 
-(or ``just man``). A test checks that doc/qr.1 matches what this writes, so
-regenerate it after changing an option.
+(or ``just man``) rewrites doc/qr.1. A test checks that it matches what this
+writes, so regenerate it after changing an option. The .TH line, which has the
+date and the version, is kept from the page: the release hook in
+qrcode/release.py sets them.
 """
 
 from __future__ import annotations
 
 import argparse
 import re
-import sys
+from pathlib import Path
 
 from qrcode.console_scripts import make_parser
+
+PAGE = Path(__file__).parent / "qr.1"
+# Before a release has set them.
+TITLE = '.TH QR 1 "" "" "Python QR tool"'
 
 SEE_ALSO = "https://github.com/lincolnloop/python-qrcode/"
 
@@ -39,14 +45,21 @@ def option_label(action: argparse.Action) -> str:
     return f"{names}=\\fI{roff(metavar)}\\fR"
 
 
-def manpage(parser: argparse.ArgumentParser) -> str:
+def title_of(page: str) -> str:
+    """The .TH line of a page, with its date and version."""
+    return next(
+        (line for line in page.splitlines() if line.startswith(".TH ")), TITLE
+    )
+
+
+def manpage(parser: argparse.ArgumentParser, title: str = TITLE) -> str:
     # Python 3.14 colors the usage when it thinks the output is a terminal.
     parser.color = False
     formatter = parser._get_formatter()
     description = paragraphs(parser.description or "")
     lines = [
         ".\\\" Made by doc/make_manpage.py from the qr script's options.",
-        f'.TH {parser.prog.upper()} 1 "" "qrcode" "User Commands"',
+        title,
         ".SH NAME",
         f"{parser.prog} \\- {roff(description[0].rstrip('.'))}",
         ".SH SYNOPSIS",
@@ -78,4 +91,5 @@ def manpage(parser: argparse.ArgumentParser) -> str:
 
 
 if __name__ == "__main__":
-    sys.stdout.write(manpage(make_parser()))
+    title = title_of(PAGE.read_text(encoding="utf-8")) if PAGE.exists() else TITLE
+    PAGE.write_text(manpage(make_parser(), title), encoding="utf-8")
