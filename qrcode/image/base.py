@@ -223,6 +223,14 @@ class BaseImage(abc.ABC):
         ``needs_context`` unset, so it does nothing unless overridden.
         """
 
+    def _draw_all_modules(self) -> bool:
+        """
+        Draw every module at once, as ``drawrect()`` (or, with
+        ``needs_context``, ``drawrect_context()``) for each would, and return
+        ``True``; or return ``False`` to have them drawn one by one.
+        """
+        return False
+
     def drawrect_context(self, row: int, col: int, qr: QRCode):
         """
         Draw a single rectangle of the QR code given the surrounding context

@@ -11,6 +11,7 @@ import qrcode.util
 from qrcode.exceptions import DataOverflowError
 from qrcode.image.base import BaseImage
 from qrcode.image.pure import PyPNGImage
+from qrcode.micro import MicroQRCode
 from qrcode.tests.consts import UNICODE_TEXT
 from qrcode.util import MODE_8BIT_BYTE, MODE_ALPHA_NUM, MODE_NUMBER, QRData
 
@@ -185,6 +186,41 @@ def test_best_mask_pattern_preserves_matrix(mask_pattern, make_first):
     assert qr.best_mask_pattern() == 2
 
     expected = qrcode.QRCode(mask_pattern=2 if mask_pattern is None else mask_pattern)
+    expected.add_data("01234567")
+    assert qr.get_matrix() == expected.get_matrix()
+
+
+@pytest.mark.parametrize("factory", [qrcode.QRCode, MicroQRCode])
+def test_make_reuses_the_trial_of_the_best_mask(factory, monkeypatch):
+    """make() keeps the matrix its mask trials made rather than making it again."""
+    calls = []
+    real = factory.makeImpl
+    monkeypatch.setattr(
+        factory, "makeImpl", lambda self, *args: calls.append(args) or real(self, *args)
+    )
+    qr = factory()
+    qr.add_data("01234567")
+    qr.make()
+
+    patterns = 8 if factory is qrcode.QRCode else 4
+    assert calls == [(False, i) for i in range(patterns)]
+    expected = factory(mask_pattern=qr.best_mask_pattern())
+    expected.add_data("01234567")
+    assert qr.get_matrix() == expected.get_matrix()
+
+
+def test_make_remakes_a_mask_which_was_not_the_last_trial():
+    """An override of best_mask_pattern() choosing another mask gets that one."""
+
+    class OtherMask(qrcode.QRCode):
+        def best_mask_pattern(self):
+            return (super().best_mask_pattern() + 1) % 8
+
+    qr = OtherMask()
+    qr.add_data("01234567")
+    qr.make()
+
+    expected = qrcode.QRCode(mask_pattern=3)
     expected.add_data("01234567")
     assert qr.get_matrix() == expected.get_matrix()
 

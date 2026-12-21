@@ -6,6 +6,7 @@ import re
 import uuid
 import warnings
 from decimal import Decimal
+from itertools import compress
 from typing import TYPE_CHECKING, Literal, overload
 
 import qrcode.image.base
@@ -42,6 +43,78 @@ def _check_xml_name(name, kind: str) -> None:
     local = text.rpartition("}")[2] if str(text).startswith("{") else text
     if not isinstance(local, str) or not _XML_NAME.fullmatch(local):
         raise ValueError(f"Invalid {kind} name {text!r}")
+
+
+try:
+    from xml.etree.ElementTree import (
+        _escape_attrib,
+        _escape_cdata,
+        _get_writer,
+    )
+except ImportError:  # pragma: no cover (only if a Python renames them)
+    _get_writer = None
+
+
+class _NotPlainError(Exception):
+    pass
+
+
+def _plain_markup(root) -> str | None:
+    """
+    The markup of a tree as ``xml.etree`` writes it, or ``None`` if it has more
+    than plain elements: string tags and attributes without a namespace, and
+    string text. That is all an image has unless it was changed, so it can be
+    written without ``xml.etree`` working out the namespaces and writing each
+    piece through a text wrapper, which takes most of the time for a square
+    for each module. lxml writes quickly itself.
+    """
+    if ET.__name__ != "xml.etree.ElementTree" or _get_writer is None:
+        return None
+    parts: list[str] = []
+    add = parts.append
+    # Most attribute values (each row and column) appear many times.
+    escaped: dict[str, str] = {}
+
+    def attribute(value):
+        if type(value) is not str:
+            raise _NotPlainError
+        text = escaped.get(value)
+        if text is None:
+            text = escaped[value] = _escape_attrib(value)
+        return text
+
+    def element(elem):
+        tag = elem.tag
+        if type(tag) is not str or tag[:1] == "{":
+            raise _NotPlainError
+        add("<" + tag)
+        for name, value in elem.items():
+            if type(name) is not str or name[:1] == "{":
+                raise _NotPlainError
+            add(f' {name}="{attribute(value)}"')
+        text = elem.text
+        if text is not None and type(text) is not str:
+            raise _NotPlainError
+        if text or len(elem):
+            add(">")
+            if text:
+                add(_escape_cdata(text))
+            for child in elem:
+                element(child)
+            add(f"</{tag}>")
+        else:
+            add(" />")
+        tail = elem.tail
+        if tail is not None and type(tail) is not str:
+            raise _NotPlainError
+        if tail:
+            add(_escape_cdata(tail))
+
+    try:
+        element(root)
+    except _NotPlainError:
+        return None
+    return "".join(parts)
 
 
 def _format_svg_color(color) -> tuple[str | None, str | None]:
@@ -209,6 +282,14 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         units = Decimal(pixels)
         if not text:
             return units
+        # An image uses the same few values over and over, one for each row
+        # or column of modules, so keep the text of each.
+        cache = self.__dict__.setdefault("_units_text", {})
+        key = units
+        try:
+            return cache[key]
+        except KeyError:
+            pass
 
         # Round the decimal to 3 decimal places first, then try to reduce precision
         # further by attempting to round to 2 decimals, 1 decimal, and whole numbers.
@@ -222,7 +303,8 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         except decimal.Inexact:
             pass
 
-        return str(units)
+        cache[key] = text_units = str(units)
+        return text_units
 
     def save(self, stream, format=None, *, kind=None):
         format = _format_or_kind(format, kind)
@@ -233,7 +315,10 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
 
     def __str__(self) -> str:
         """The SVG markup as text, without an XML declaration."""
-        return ET.tostring(self._img, encoding="unicode")
+        markup = _plain_markup(self._img)
+        if markup is None:
+            return ET.tostring(self._img, encoding="unicode")
+        return markup
 
     def _repr_svg_(self) -> str:
         """Inline SVG for notebook displays, without the XML declaration."""
@@ -357,6 +442,44 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
             svg.append(ET.Element("rect", rect_attrib))
         return svg
 
+    def _draw_all_modules(self) -> bool:
+        # A square for each dark module, as the square drawer adds them, but
+        # with the text of each row and column worked out once.
+        drawers = (self.module_drawer, self.eye_drawer)
+        if (
+            type(self).drawrect_context
+            is not qrcode.image.base.BaseImageWithDrawer.drawrect_context
+            or any(type(d) is not svg_drawers.SvgSquareDrawer for d in drawers)
+        ):
+            return False
+        width = len(self.modules[0])
+
+        def starts(drawer, count):
+            return [
+                self.units((i + self.border) * self.box_size + drawer.box_delta)
+                for i in range(count)
+            ]
+
+        tables = [
+            (starts(d, width), starts(d, len(self.modules)), d.unit_size, d.tag)
+            for d in drawers
+        ]
+        # Either drawer draws the same square if they are the same size.
+        same = drawers[0].size_ratio == drawers[1].size_ratio
+        add = ET.SubElement
+        root = self._img
+        for row, modules in enumerate(self.modules):
+            for col in compress(range(width), modules):
+                xs, ys, size, tag = tables[
+                    0 if same or not self.is_eye(row, col) else 1
+                ]
+                add(
+                    root,
+                    tag,
+                    {"x": xs[col], "y": ys[row], "width": size, "height": size},
+                )
+        return True
+
     def draw_eye(self, x, y, contours):
         def point(pair):
             px, py = pair
@@ -375,7 +498,19 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         ET.SubElement(self._img, "path", d=path)
 
     def _write(self, stream):
-        ET.ElementTree(self._img).write(stream, xml_declaration=False)
+        self._write_tree(stream, "us-ascii", declaration=False)
+
+    def _write_tree(self, stream, encoding: str, declaration: bool) -> None:
+        markup = _plain_markup(self._img)
+        if markup is None:
+            ET.ElementTree(self._img).write(
+                stream, encoding=encoding, xml_declaration=declaration
+            )
+            return
+        with _get_writer(stream, encoding) as (write, declared_encoding):
+            if declaration:
+                write(f"<?xml version='1.0' encoding='{declared_encoding}'?>\n")
+            write(markup)
 
 
 class SvgImage(SvgFragmentImage):
@@ -386,7 +521,7 @@ class SvgImage(SvgFragmentImage):
     """
 
     def _write(self, stream):
-        ET.ElementTree(self._img).write(stream, encoding="UTF-8", xml_declaration=True)
+        self._write_tree(stream, "UTF-8", declaration=True)
 
 
 def _outline_path(modules, border: int) -> str:
@@ -405,49 +540,73 @@ def _outline_path(modules, border: int) -> str:
     outside.
     """
     width = len(modules[0])
-    blank = [False] * (width + 2)
-    rows = [blank, *([False, *map(bool, row), False] for row in modules), blank]
-    # The sides, as (x, y, is_vertical) of their left or top end. This order
-    # makes the first one left of any outline the top side of its top left
-    # corner.
-    sides = {}
-    for y in range(len(modules) + 1):
-        above, below = rows[y], rows[y + 1]
-        for x in range(width + 1):
-            if above[x + 1] != below[x + 1]:
-                sides[x, y, False] = True
-            if below[x] != below[x + 1]:
-                sides[x, y, True] = True
+    height = len(modules)
+    stride = width + 1
+    # Each row as a number with a byte for each module (one if it is dark),
+    # with a light module either side and a light row above and below.
+    size = width + 2
+    rows = [
+        0,
+        *(int.from_bytes(bytes([0, *map(bool, row), 0])) for row in modules),
+        0,
+    ]
+    # The sides, each as an integer: twice the number of its left or top end
+    # (counting the corners a row at a time), plus one if it is vertical. In
+    # this order the first one left of any outline is the top side of its
+    # top left corner.
+    found = bytearray(2 * stride)
+    keys = []
+    for y in range(height + 1):
+        below = rows[y + 1]
+        # A byte of one where a module differs from the one above it, or from
+        # the one before it, which is a side along its top or its left.
+        found[0::2] = (rows[y] ^ below).to_bytes(size)[1:]
+        found[1::2] = (below ^ (below >> 8)).to_bytes(size)[1:]
+        keys += compress(range(2 * stride * y, 2 * stride * (y + 1)), found)
+    sides = dict.fromkeys(keys, True)
+
+    # For each way along a side (right, down, left, up): the step to the next
+    # corner, the side that step takes from this corner (a step up or to the
+    # left takes the side which ends here), and the path command and sign of
+    # a line that way.
+    steps = (1, stride, -1, -stride)
+    taken = (0, 1, -2, -2 * stride + 1)
+    lines = ("h", "v", "h-", "v-")
+    right = (1, 2, 3, 0)
+    left = (3, 0, 1, 2)
 
     path = []
     # Start each outline relative to the start of the last, where "z" ends.
     last_x = last_y = -border
+    pop = sides.pop
     for start in tuple(sides):
         if start not in sides:
             continue
-        x, y, _ = start
+        corner = start >> 1
+        y, x = divmod(corner, stride)
         path.append(f"m{x - last_x} {y - last_y}")
         last_x, last_y = x, y
-        dx, dy = 1, 0
+        way = 0
         length = 0
         while True:
             # Straight on where possible, otherwise turn right or left.
-            for step_x, step_y in ((dx, dy), (-dy, dx), (dy, -dx)):
-                # A step up or to the left takes the side which ends here.
-                side = (x + min(step_x, 0), y + min(step_y, 0), step_x == 0)
-                if sides.pop(side, False):
-                    break
+            here = corner * 2
+            if pop(here + taken[way], False):
+                corner += steps[way]
+                length += 1
+                continue
+            if pop(here + taken[right[way]], False):
+                turn = right[way]
+            elif pop(here + taken[left[way]], False):
+                turn = left[way]
             else:
                 # Back at the start: "z" draws the last line.
                 path.append("z")
                 break
-            if (step_x, step_y) != (dx, dy):
-                path.append(f"{'h' if dx else 'v'}{length * (dx + dy)}")
-                dx, dy = step_x, step_y
-                length = 0
-            x += dx
-            y += dy
-            length += 1
+            path.append(f"{lines[way]}{length}")
+            way = turn
+            corner += steps[way]
+            length = 1
     # The first move is from the corner of the image, so it is absolute.
     return "".join(path).replace("m", "M", 1)
 
@@ -484,6 +643,14 @@ class SvgPathImage(SvgImage):
             for drawer in (self.module_drawer, self.eye_drawer)
         )
         return super().new_image(**kwargs)
+
+    def _draw_all_modules(self) -> bool:
+        # process() merges whole squares from the matrix, unless a subclass
+        # draws them itself.
+        return (
+            self._merge_modules
+            and type(self).drawrect_context is SvgPathImage.drawrect_context
+        )
 
     def drawrect_context(self, row, col, qr):
         if not self._merge_modules:

@@ -225,3 +225,71 @@ def test_svg_save_svg_suffixes(tmp_path, name):
     img = qrcode.make("test", image_factory=svg.SvgPathImage)
     img.save(tmp_path / name)
     assert (tmp_path / name).read_bytes() == img.to_bytes()
+
+
+def _etree_output(img):
+    """What xml.etree (or lxml) writes for the image's tree itself."""
+    text = svg.ET.tostring(img.get_image(), encoding="unicode")
+    stream = io.BytesIO()
+    svg.ET.ElementTree(img.get_image()).write(
+        stream, encoding="UTF-8", xml_declaration=True
+    )
+    return text, stream.getvalue()
+
+
+def _output(img):
+    stream = io.BytesIO()
+    img.save(stream)
+    return str(img), stream.getvalue()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        None,
+        lambda root: root.append(svg.ET.Comment("made by hand")),
+        lambda root: svg.ET.SubElement(root, "{http://example.com/x}extra"),
+        lambda root: root.set("data-label", 'quotes " & <tags>\n'),
+        lambda root: setattr(root[-1], "tail", "\n"),
+    ],
+    ids=["plain", "comment", "namespace", "escaped", "tail"],
+)
+def test_written_as_etree_writes_it(change):
+    qr = qrcode.QRCode()
+    qr.add_data("01234567")
+    img = qr.make_image(image_factory=svg.SvgImage, title="ünïcode")
+    if change:
+        change(img.get_image())
+
+    assert _output(img) == _etree_output(img)
+
+
+def test_a_fragment_is_written_without_a_declaration_in_ascii():
+    qr = qrcode.QRCode()
+    qr.add_data("01234567")
+    img = qr.make_image(image_factory=svg.SvgFragmentImage, title="ünïcode")
+    stream = io.BytesIO()
+    img.save(stream)
+
+    expected = io.BytesIO()
+    svg.ET.ElementTree(img.get_image()).write(expected, xml_declaration=False)
+    assert stream.getvalue() == expected.getvalue()
+    assert b"&#252;" in stream.getvalue()
+
+
+@pytest.mark.parametrize(
+    "drawers",
+    [{}, {"eye": svg.svg_drawers.SvgSquareDrawer(size_ratio=Decimal("0.5"))}],
+    ids=["same", "smaller-eyes"],
+)
+def test_squares_are_drawn_all_at_once_as_one_by_one(drawers):
+    class OneByOne(svg.SvgImage):
+        def drawrect_context(self, row, col, qr):
+            super().drawrect_context(row, col, qr)
+
+    qr = qrcode.QRCode()
+    qr.add_data("01234567")
+
+    img = qr.make_image(image_factory=svg.SvgImage, **drawers)
+    one_by_one = qr.make_image(image_factory=OneByOne, **drawers)
+    assert str(img) == str(one_by_one)

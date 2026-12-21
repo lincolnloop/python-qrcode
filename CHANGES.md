@@ -3,7 +3,21 @@
 ## 9.0rc2 (unreleased)
 
 
-- Nothing changed yet.
+- Plain `PilImage` output is drawn in one go rather than a square for each
+  module: three to eight times faster in black and white, and up to two and
+  a half times faster in colour for a large code. The pixels are the same.
+  A subclass which overrides `drawrect()` still has it called for each
+  module.
+
+- `SvgImage` is three to four times as fast, and `SvgPathImage` up to two and
+  a half times, with the same markup. Square modules are added in one go, and
+  without lxml an image which has only plain elements is written without
+  `xml.etree`'s slower general writer.
+
+- `make()` no longer places the data again for the mask its trials picked,
+  which takes a few percent off.
+
+- `just bench` times making codes and drawing them with each image factory.
 
 
 ## 9.0rc1 (21 December 2026)

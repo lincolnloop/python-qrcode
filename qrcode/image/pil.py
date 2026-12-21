@@ -32,6 +32,13 @@ if TYPE_CHECKING:
     from qrcode.main import QRCode
 
 
+# Each dark module (a byte of 1) opaque in a mask, and each light one clear.
+_DARK_MASK = bytes.maketrans(b"\x01", b"\xff")
+# The fewest pixels in a colour image for which _draw_all_modules() scales up
+# a pixel for each module rather than drawing them one by one.
+_RESCALE_PIXELS = 1 << 18
+
+
 def save_format(image, stream, format=None, kind=None) -> str:
     """
     The Pillow format for saving ``image`` to ``stream``: ``format`` (or the
@@ -231,6 +238,48 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
     def drawrect(self, row, col):
         box = self.pixel_box(row, col)
         self._idr.rectangle(box, fill=self.fill_color)
+
+    def _draw_all_modules(self) -> bool:
+        # A pixel for each module, scaled up, is the same as a square for each
+        # dark one, unless a subclass draws its own.
+        cls = type(self)
+        if self.needs_context or cls.drawrect is not PilImage.drawrect:
+            return False
+        untouched = (
+            cls.new_image is PilImage.new_image
+            and cls.init_new_image is PilImage.init_new_image
+        )
+        if self._img.mode != "1" and (
+            # Painting colour through a mask the size of the image is slower
+            # than drawing the squares, and a second image in colour only pays
+            # for itself in a large one.
+            not untouched or self.pixel_size * self.pixel_height < _RESCALE_PIXELS
+        ):
+            return False
+        width = len(self.modules[0])
+        height = len(self.modules)
+        dark = b"".join(map(bytes, self.modules)).translate(_DARK_MASK)
+        mask = Image.frombytes("L", (width, height), dark)
+        if untouched:
+            # Nothing else has drawn on the background yet, so colour a pixel
+            # for each module and scale the whole image up.
+            small = Image.new(
+                self._img.mode, self._modules_size, self._img.getpixel((0, 0))
+            )
+            small.paste(self.fill_color, (self.border, self.border), mask)
+            if self.box_size != 1:
+                small = small.resize(self._img.size, Image.Resampling.NEAREST)
+            self._img = small
+            self._idr = ImageDraw.Draw(small)
+            return True
+        if self.box_size != 1:
+            mask = mask.resize(
+                (width * self.box_size, height * self.box_size),
+                Image.Resampling.NEAREST,
+            )
+        offset = self.border * self.box_size
+        self._img.paste(self.fill_color, (offset, offset), mask)
+        return True
 
     def init_new_image(self):
         if not self.needs_context:

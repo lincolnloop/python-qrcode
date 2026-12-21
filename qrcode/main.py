@@ -404,6 +404,8 @@ class QRCode(Generic[GenericImage]):
     _any_version: Any = 1
     _version: int | None = None
     _mask_pattern: int | None = None
+    # The mask which the last trial of best_mask_pattern() picked, and its matrix.
+    _mask_trial: tuple[int, ModulesType] | None = None
     # The version asked for by the caller, rather than one fitted to the data.
     _requested_version: int | None = None
     # The checks of a version and of a mask pattern, which raise an error for
@@ -622,7 +624,11 @@ class QRCode(Generic[GenericImage]):
         else:
             self._sync_items()
         if self.mask_pattern is None:
-            self.makeImpl(False, self.best_mask_pattern())
+            pattern = self.best_mask_pattern()
+            # Its trials have usually made the matrix of this mask already.
+            made, self._mask_trial = self._mask_trial, None
+            if made is None or made[0] != pattern or made[1] is not self.modules:
+                self.makeImpl(False, pattern)
         else:
             self.makeImpl(False, self.mask_pattern)
 
@@ -734,6 +740,8 @@ class QRCode(Generic[GenericImage]):
                 kept = self.modules
 
         self.modules = kept
+        if self.mask_pattern is None:
+            self._mask_trial = (pattern, kept)
         return pattern
 
     def print_tty(self, out=None):
@@ -858,7 +866,7 @@ class QRCode(Generic[GenericImage]):
         for message in im.warnings_for(self):
             warnings.warn(message, stacklevel=_external_stacklevel())
 
-        if im.needs_drawrect:
+        if im.needs_drawrect and not im._draw_all_modules():
             for r in range(self.modules_height):
                 for c in range(self.modules_count):
                     if im.needs_context:

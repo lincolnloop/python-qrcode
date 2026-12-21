@@ -106,6 +106,10 @@ docs:
 docs-build:
 	uv run --group docs zensical build --clean --strict
 
+# Time making QR Codes and drawing them with each image factory
+bench:
+	uv run --quiet python -m benchmarks.speed
+
 # Compare pure PNG encoding time, output size and peak memory across compression levels
 bench-png:
 	uv run --quiet python -m benchmarks.pure_png

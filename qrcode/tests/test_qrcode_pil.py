@@ -512,3 +512,55 @@ def test_none_color_options_mean_the_default():
         "test", image_factory="pil", color_mask=mask, fill_color=None, back_color=None
     )
     assert img.to_bytes() == expected
+
+
+class OneByOne(PilImage):
+    """Plain squares drawn a module at a time, as subclasses may."""
+
+    def drawrect(self, row, col):
+        super().drawrect(row, col)
+
+
+@pytest.mark.parametrize(
+    ("factory", "colors"),
+    [
+        (qrcode.QRCode, {}),
+        (qrcode.QRCode, {"fill_color": (255, 0, 0, 128), "back_color": "white"}),
+        (qrcode.QRCode, {"back_color": "transparent"}),
+        (qrcode.MicroQRCode, {"fill_color": "navy"}),
+        (qrcode.RMQRCode, {}),
+    ],
+)
+# A large box makes an image big enough for colours to be scaled up too.
+@pytest.mark.parametrize(("box_size", "border"), [(1, 0), (3, 2), (40, 4)])
+@pytest.mark.parametrize("hooked", [False, True])
+def test_plain_squares_are_drawn_all_at_once(factory, colors, box_size, border, hooked):
+    """Painting every module at once matches drawing a square for each."""
+
+    class Hooked(PilImage):
+        # Which could draw on the image before the modules.
+        def new_image(self, **kwargs):
+            return super().new_image(**kwargs)
+
+    qr = factory(box_size=box_size, border=border)
+    qr.add_data("01234567")
+
+    img = qr.make_image(image_factory=Hooked if hooked else PilImage, **colors)
+    one_by_one = qr.make_image(image_factory=OneByOne, **colors).get_image()
+
+    assert img.mode == one_by_one.mode
+    assert img.get_image().tobytes() == one_by_one.tobytes()
+
+
+def test_subclass_drawrect_is_called_for_each_module():
+    class Counting(PilImage):
+        calls = 0
+
+        def drawrect(self, row, col):
+            Counting.calls += 1
+
+    qr = qrcode.QRCode(version=1)
+    qr.add_data("01234567")
+    qr.make_image(image_factory=Counting)
+
+    assert Counting.calls == sum(map(sum, qr.modules))

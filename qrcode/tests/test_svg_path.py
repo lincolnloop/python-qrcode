@@ -267,6 +267,24 @@ def test_a_square_for_each_module_is_the_same_picture():
     assert path_matrix(str(img), 29) == qr.get_matrix()
 
 
+def test_a_subclass_drawing_each_module_is_still_called():
+    # Merged squares skip drawing the modules one by one, but not for a
+    # subclass which draws them itself.
+    class Counting(svg.SvgPathImage):
+        calls = 0
+
+        def drawrect_context(self, row, col, qr):
+            Counting.calls += 1
+            super().drawrect_context(row, col, qr)
+
+    qr = qrcode.QRCode(version=1)
+    qr.add_data("drawers")
+    img = qr.make_image(image_factory=Counting)
+
+    assert Counting.calls == 21 * 21
+    assert path_matrix(str(img), 29) == qr.get_matrix()
+
+
 def test_script_svg_path(capfdbinary):
     main(["testtext", "--factory=svg-path"])
 
