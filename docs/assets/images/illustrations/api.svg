@@ -1,0 +1,13 @@
+<svg viewBox="0 0 68 48" fill="none">
+  <path d="M16 10 C12 10, 12 13, 12 17 V20 C12 22.5, 10 24, 8 24 C10 24, 12 25.5, 12 28 V31 C12 35, 12 38, 16 38" class="art-stroke-accent" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M52 10 C56 10, 56 13, 56 17 V20 C56 22.5, 58 24, 60 24 C58 24, 56 25.5, 56 28 V31 C56 35, 56 38, 52 38" class="art-stroke-accent" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="21" y="11" width="7" height="7" rx="1.8" class="art-ink"/>
+  <rect x="30.5" y="11" width="7" height="7" rx="1.8" class="art-paper art-stroke-muted" stroke-width="1.3"/>
+  <rect x="40" y="11" width="7" height="7" rx="1.8" class="art-accent"/>
+  <rect x="21" y="20.5" width="7" height="7" rx="1.8" class="art-paper art-stroke-muted" stroke-width="1.3"/>
+  <rect x="30.5" y="20.5" width="7" height="7" rx="1.8" class="art-coral"/>
+  <rect x="40" y="20.5" width="7" height="7" rx="1.8" class="art-ink"/>
+  <rect x="21" y="30" width="7" height="7" rx="1.8" class="art-mint"/>
+  <rect x="30.5" y="30" width="7" height="7" rx="1.8" class="art-ink"/>
+  <rect x="40" y="30" width="7" height="7" rx="1.8" class="art-paper art-stroke-muted" stroke-width="1.3"/>
+</svg>

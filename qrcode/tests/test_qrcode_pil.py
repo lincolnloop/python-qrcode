@@ -1,4 +1,6 @@
+import copy
 import io
+import warnings
 
 import pytest
 
@@ -9,7 +11,7 @@ from qrcode.tests.consts import BLACK, RED, UNICODE_TEXT, WHITE
 Image = pytest.importorskip("PIL.Image", reason="PIL is not installed")
 
 if Image:
-    from qrcode.image.styledpil import StyledPilImage
+    from qrcode.image.pil import PilImage
     from qrcode.image.styles import colormasks, moduledrawers
 
 
@@ -25,7 +27,7 @@ def test_render_pil():
 def test_render_pil_background(back_color):
     qr = qrcode.QRCode()
     qr.add_data(UNICODE_TEXT)
-    img = qr.make_image(back_color="TransParent")
+    img = qr.make_image(back_color=back_color)
     img.save(io.BytesIO())
 
 
@@ -46,45 +48,68 @@ def test_render_with_pattern():
 def test_render_styled_Image():
     qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_L)
     qr.add_data(UNICODE_TEXT)
-    img = qr.make_image(image_factory=StyledPilImage)
+    img = qr.make_image(image_factory=PilImage)
     img.save(io.BytesIO())
 
 
-def test_render_styled_with_embeded_image():
-    embeded_img = Image.new("RGB", (10, 10), color="red")
+def test_render_styled_with_embedded_image():
+    embedded_img = Image.new("RGB", (10, 10), color="red")
     qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_H)
     qr.add_data(UNICODE_TEXT)
-    img = qr.make_image(image_factory=StyledPilImage, embeded_image=embeded_img)
+    img = qr.make_image(image_factory=PilImage, embedded_image=embedded_img)
     img.save(io.BytesIO())
 
 
-def test_render_styled_with_embeded_image_path(tmp_path):
+@pytest.mark.parametrize(
+    ("size", "expected_box"),
+    [
+        ((3, 1), (100, 130, 190, 160)),
+        ((1, 3), (130, 100, 160, 190)),
+        ((1, 1), (100, 100, 190, 190)),
+        ((1000, 1), (100, 144, 190, 145)),
+    ],
+)
+def test_embedded_image_proportions(size, expected_box):
+    from PIL import ImageChops
+
+    qr = qrcode.QRCode(version=1, box_size=10, error_correction=qrcode.ERROR_CORRECT_H)
+    # With version 1 and the default border, the centered logo fits a 90px square.
+    qr.add_data("QR")
+    plain = qr.make_image(image_factory=PilImage).get_image().convert("RGB")
+    with_logo = qr.make_image(
+        image_factory=PilImage, embedded_image=Image.new("RGB", size, "red")
+    ).get_image()
+    assert ImageChops.difference(plain, with_logo).getbbox() == expected_box
+
+
+def test_render_styled_with_embedded_image_path(tmp_path):
     tmpfile = str(tmp_path / "test.png")
-    embeded_img = Image.new("RGB", (10, 10), color="red")
-    embeded_img.save(tmpfile)
+    embedded_img = Image.new("RGB", (10, 10), color="red")
+    embedded_img.save(tmpfile)
     qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_H)
     qr.add_data(UNICODE_TEXT)
-    img = qr.make_image(image_factory=StyledPilImage, embeded_image_path=tmpfile)
+    img = qr.make_image(image_factory=PilImage, embedded_image_path=tmpfile)
     img.save(io.BytesIO())
 
 
 @pytest.mark.parametrize(
     "drawer",
     [
-        moduledrawers.CircleModuleDrawer,
-        moduledrawers.GappedSquareModuleDrawer,
-        moduledrawers.HorizontalBarsDrawer,
-        moduledrawers.RoundedModuleDrawer,
-        moduledrawers.SquareModuleDrawer,
-        moduledrawers.VerticalBarsDrawer,
+        moduledrawers.pil.CircleModuleDrawer,
+        moduledrawers.pil.GappedCircleModuleDrawer,
+        moduledrawers.pil.GappedSquareModuleDrawer,
+        moduledrawers.pil.HorizontalBarsDrawer,
+        moduledrawers.pil.RoundedModuleDrawer,
+        moduledrawers.pil.SquareModuleDrawer,
+        moduledrawers.pil.VerticalBarsDrawer,
     ],
 )
 def test_render_styled_with_drawer(drawer):
     qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_L)
     qr.add_data(UNICODE_TEXT)
     img = qr.make_image(
-        image_factory=StyledPilImage,
-        module_drawer=drawer(),
+        image_factory=PilImage,
+        body=drawer(),
     )
     img.save(io.BytesIO())
 
@@ -115,43 +140,427 @@ def test_render_styled_with_drawer(drawer):
 def test_render_styled_with_mask(mask):
     qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_L)
     qr.add_data(UNICODE_TEXT)
-    img = qr.make_image(image_factory=StyledPilImage, color_mask=mask)
+    img = qr.make_image(image_factory=PilImage, color_mask=mask)
     img.save(io.BytesIO())
 
 
 def test_embedded_image_and_error_correction(tmp_path):
-    "If an embedded image is specified, error correction must be the highest so the QR code is readable"
+    "If an embedded image is specified, error correction should be the highest so the QR code is readable"
     tmpfile = str(tmp_path / "test.png")
     embedded_img = Image.new("RGB", (10, 10), color="red")
     embedded_img.save(tmpfile)
 
     qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_L)
     qr.add_data(UNICODE_TEXT)
-    with pytest.raises(ValueError):
-        qr.make_image(embeded_image_path=tmpfile)
-    with pytest.raises(ValueError):
-        qr.make_image(embeded_image=embedded_img)
+
+    message = (
+        "Low error correction level with an embedded image might lead to unreadable QR codes. "
+        "Use error correction level H for better results."
+    )
+
+    with pytest.warns(match=message) as warned:
+        qr.make_image(image_factory=PilImage, embedded_image_path=tmpfile)
+    assert warned[0].filename == __file__
+    with pytest.warns(match=message):
+        qr.make_image(image_factory=PilImage, embedded_image=embedded_img)
 
     qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_M)
     qr.add_data(UNICODE_TEXT)
-    with pytest.raises(ValueError):
-        qr.make_image(embeded_image_path=tmpfile)
-    with pytest.raises(ValueError):
-        qr.make_image(embeded_image=embedded_img)
+    with pytest.warns(match=message):
+        qr.make_image(image_factory=PilImage, embedded_image_path=tmpfile)
+    with pytest.warns(match=message):
+        qr.make_image(image_factory=PilImage, embedded_image=embedded_img)
 
     qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_Q)
     qr.add_data(UNICODE_TEXT)
-    with pytest.raises(ValueError):
-        qr.make_image(embeded_image_path=tmpfile)
-    with pytest.raises(ValueError):
-        qr.make_image(embeded_image=embedded_img)
+    with pytest.warns(match=message):
+        qr.make_image(image_factory=PilImage, embedded_image_path=tmpfile)
+    with pytest.warns(match=message):
+        qr.make_image(image_factory=PilImage, embedded_image=embedded_img)
 
     # The only accepted correction level when an embedded image is provided
     qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_H)
     qr.add_data(UNICODE_TEXT)
-    qr.make_image(embeded_image_path=tmpfile)
-    qr.make_image(embeded_image=embedded_img)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        qr.make_image(image_factory=PilImage, embedded_image_path=tmpfile)
+        qr.make_image(image_factory=PilImage, embedded_image=embedded_img)
 
 
 def test_shortcut():
     qrcode.make("image")
+
+
+@pytest.mark.parametrize("mode", ["L", "P", "RGB", "RGBA", "CMYK"])
+@pytest.mark.parametrize("back_color", [(255, 255, 255), (255, 255, 255, 0)])
+def test_image_color_mask_modes(mode, back_color):
+    source = Image.new("RGB", (2, 2), (20, 40, 60)).convert(mode)
+    original = source.tobytes()
+    mask = colormasks.ImageColorMask(back_color=back_color, color_mask_image=source)
+    qr = qrcode.QRCode(box_size=2)
+    qr.add_data("color modes")
+    img = qr.make_image(image_factory=PilImage, color_mask=mask).get_image()
+    output_mode = "RGBA" if len(back_color) == 4 else "RGB"
+    assert img.getpixel((0, 0)) == back_color
+    assert img.getpixel((8, 8)) == source.convert(output_mode).getpixel((0, 0))
+    assert source.mode == mode
+    assert source.tobytes() == original
+
+
+@pytest.mark.parametrize("mode", ["L", "P"])
+def test_image_color_mask_modes_from_file(mode, tmp_path):
+    source = Image.new("RGB", (2, 2), (20, 40, 60)).convert(mode)
+    path = tmp_path / "mask.png"
+    source.save(path)
+    mask = colormasks.ImageColorMask(color_mask_path=path)
+    qr = qrcode.QRCode(box_size=2)
+    qr.add_data("color modes")
+    img = qr.make_image(image_factory=PilImage, color_mask=mask).get_image()
+    assert img.getpixel((8, 8)) == source.convert("RGB").getpixel((0, 0))
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "expected"),
+    [
+        ({"fill_color": "red"}, {(255, 0, 0), (255, 255, 255)}),
+        ({"back_color": "Blue"}, {(0, 0, 0), (0, 0, 255)}),
+        ({"fill_color": (255, 255, 255), "back_color": "black"}, {WHITE, BLACK}),
+        ({"back_color": "transparent"}, {(0, 0, 0, 255), (255, 255, 255, 0)}),
+        ({"fill_color": "#ff000080"}, {(255, 0, 0, 128), (255, 255, 255, 255)}),
+    ],
+)
+def test_styled_image_uses_fill_and_back_color(kwargs, expected):
+    qr = qrcode.QRCode()
+    qr.add_data("x")
+    img = qr.make_image(
+        image_factory=PilImage, body="gapped-square", **kwargs
+    ).get_image()
+    assert {color for _, color in img.getcolors(1000)} == expected
+
+
+def test_styled_image_rejects_colors_with_a_color_mask():
+    qr = qrcode.QRCode()
+    qr.add_data("x")
+    with pytest.raises(ValueError, match="color_mask"):
+        qr.make_image(
+            image_factory=PilImage,
+            fill_color="red",
+            color_mask=colormasks.SolidFillColorMask(),
+        )
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "pil_equivalent"),
+    [
+        ({"fill_color": 255}, {"fill_color": "red"}),
+        (
+            {"fill_color": 0, "back_color": 0x00FF00},
+            {"fill_color": "black", "back_color": "lime"},
+        ),
+        ({"fill_color": None}, {}),
+        ({"back_color": None}, {}),
+    ],
+)
+def test_styled_image_takes_number_and_none_colors(kwargs, pil_equivalent):
+    """Numbers mean what they do to PilImage; ``None`` means the default."""
+
+    qr = qrcode.QRCode()
+    qr.add_data(UNICODE_TEXT)
+    img = qr.make_image(image_factory=PilImage, body="gapped-square", **kwargs)
+    expected = qr.make_image(
+        image_factory=PilImage, body="gapped-square", **pil_equivalent
+    )
+    assert img.tobytes() == expected.tobytes()
+
+
+def test_low_error_correction_warning_points_at_the_caller():
+    qr = qrcode.QRCode(error_correction=qrcode.ERROR_CORRECT_L)
+    qr.add_data(UNICODE_TEXT)
+
+    with pytest.warns(UserWarning, match="Low error correction") as warned:
+        qr.make_image(
+            image_factory=PilImage,
+            embedded_image=Image.new("RGB", (10, 10), color="red"),
+        )
+
+    assert warned[0].filename == __file__
+
+
+@pytest.mark.parametrize("body", ["square", "rounded"])
+def test_copy_pil_image(body):
+    img = qrcode.make("test", image_factory=PilImage, body=body)
+
+    copied = copy.copy(img)
+
+    assert copied.size == img.size
+    assert copied.tobytes() == img.tobytes()
+
+
+def test_pil_image_attribute_before_init():
+    # A copy has no _img until its state is restored, and looking anything up
+    # on it then must not recurse.
+    img = object.__new__(PilImage)
+
+    with pytest.raises(AttributeError):
+        img.size  # noqa: B018
+
+
+def test_pil_image_missing_attribute():
+    img = qrcode.make("test")
+
+    with pytest.raises(AttributeError):
+        img.not_an_attribute  # noqa: B018
+
+
+def test_draw_embedded_image_is_only_called_with_an_image():
+    # Subclasses may override it without checking for an image themselves.
+    class Logo(PilImage):
+        calls = 0
+
+        def draw_embedded_image(self):
+            assert self.embedded_image is not None
+            Logo.calls += 1
+
+    qrcode.make("test", image_factory=Logo)
+    assert Logo.calls == 0
+    qrcode.make(
+        "test",
+        error_correction="H",
+        image_factory=Logo,
+        embedded_image=Image.new("RGB", (10, 10), "red"),
+    )
+    assert Logo.calls == 1
+
+
+def test_pil_fast_path():
+    assert qrcode.image.PilImage is PilImage
+    plain = qrcode.make("test", image_factory="pil")
+    assert isinstance(plain, PilImage)
+    assert plain.mode == "1"
+    assert not plain.needs_context
+    assert not plain.needs_processing
+    assert (
+        plain.to_bytes() == qrcode.make("test", body="square", eye="square").to_bytes()
+    )
+
+
+@pytest.mark.parametrize("shortcut", [True, False])
+def test_legacy_pillow_factory(shortcut):
+    from qrcode.image.styledpil import StyledPilImage
+
+    assert qrcode.image.StyledPilImage is StyledPilImage
+    factory = "styled-pil" if shortcut else StyledPilImage
+    with pytest.deprecated_call(match="Use PilImage") as warned:
+        img = qrcode.make("test", image_factory=factory)
+    assert warned[0].filename == __file__
+    assert isinstance(img, PilImage)
+    assert img.mode == "RGB"
+    options = {"body": "rounded", "eye": "leaf", "eye_center": "circle"}
+    with pytest.deprecated_call(match="Use PilImage"):
+        legacy = qrcode.make("test", image_factory=factory, **options)
+    assert (
+        legacy.to_bytes()
+        == qrcode.make("test", image_factory="pil", **options).to_bytes()
+    )
+
+
+def test_pil_for_styling_kwargs():
+    img = qrcode.make("test", body="rounded", eye="square")
+    assert isinstance(img, PilImage)
+    assert isinstance(img.module_drawer, moduledrawers.pil.RoundedModuleDrawer)
+    assert isinstance(img.eye_drawer, moduledrawers.pil.SquareModuleDrawer)
+
+    logo = Image.new("RGB", (10, 10), "red")
+    img2 = qrcode.make("test", error_correction="H", embedded_image=logo)
+    assert isinstance(img2, PilImage)
+
+    img3 = qrcode.make("test", eye_center="circle")
+    assert isinstance(img3, PilImage)
+    assert img3.eye_drawer.frame == "square"
+    assert img3.eye_drawer.center == "circle"
+
+    img4 = qrcode.make("test", color_mask=colormasks.SolidFillColorMask())
+    assert isinstance(img4, PilImage)
+
+    # Per-call factory overrides constructor factory, including styling kwargs.
+    qr = qrcode.QRCode(image_factory="png")
+    qr.add_data("test")
+    overridden = qr.make_image(image_factory="pil", body="rounded")
+    assert isinstance(overridden, PilImage)
+
+    # Repeated alias resolutions return independent drawer instances.
+    second = qr.make_image(image_factory="pil", body="rounded")
+    assert overridden.module_drawer is not second.module_drawer
+
+
+@pytest.mark.parametrize(
+    ("alias", "expected_cls"),
+    [
+        ("square", moduledrawers.pil.SquareModuleDrawer),
+        ("gapped-square", moduledrawers.pil.GappedSquareModuleDrawer),
+        ("circle", moduledrawers.pil.CircleModuleDrawer),
+        ("gapped-circle", moduledrawers.pil.GappedCircleModuleDrawer),
+        ("rounded", moduledrawers.pil.RoundedModuleDrawer),
+        ("soft", moduledrawers.pil.RoundedModuleDrawer),
+        ("vertical-bars", moduledrawers.pil.VerticalBarsDrawer),
+        ("horizontal-bars", moduledrawers.pil.HorizontalBarsDrawer),
+    ],
+)
+def test_styled_pil_drawer_aliases(alias, expected_cls):
+    img = qrcode.make("test", image_factory="pil", body=alias)
+    assert isinstance(img.module_drawer, expected_cls)
+
+
+def test_styled_pil_unknown_drawer_alias():
+    with pytest.raises(ValueError, match="Unknown drawer 'nope'"):
+        qrcode.make("test", image_factory="pil", body="nope")
+
+
+@pytest.mark.parametrize("body", ["square", "rounded"])
+def test_pil_to_bytes_and_dimensions(body):
+    img = qrcode.make("test", image_factory="pil", body=body)
+    assert img.modules_count == img.width
+    data = img.to_bytes()
+    assert data.startswith(b"\x89PNG\r\n\x1a\n")
+    gif_data = img.to_bytes(format="GIF")
+    assert gif_data.startswith(b"GIF")
+
+    with pytest.warns(UserWarning, match=r"\.height returns pixels") as warned:
+        height = img.height
+    assert height == img.pixel_size
+    assert warned[0].filename == __file__
+
+
+@pytest.mark.parametrize("body", ["square", "rounded"])
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [("code.jpg", b"\xff\xd8\xff"), ("code.PDF", b"%PDF"), ("code.gif", b"GIF8")],
+)
+def test_save_format_from_suffix(tmp_path, body, name, expected):
+    img = qrcode.make("test", image_factory="pil", body=body, fill_color="red")
+    out = tmp_path / name
+    img.save(out)
+    assert out.read_bytes().startswith(expected)
+
+
+@pytest.mark.parametrize("body", ["square", "rounded"])
+@pytest.mark.parametrize("name", ["code", "code.qr", "code.png"])
+def test_save_png_without_known_suffix(tmp_path, body, name):
+    img = qrcode.make("test", image_factory="pil", body=body)
+    out = tmp_path / name
+    img.save(str(out))
+    assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+@pytest.mark.parametrize("body", ["square", "rounded"])
+def test_save_explicit_format_beats_suffix(tmp_path, body):
+    img = qrcode.make("test", image_factory="pil", body=body)
+    out = tmp_path / "code.jpg"
+    img.save(out, format="PNG")
+    assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+@pytest.mark.parametrize("body", ["square", "rounded"])
+def test_save_refuses_svg_suffix(tmp_path, body):
+    img = qrcode.make("test", image_factory="pil", body=body)
+    with pytest.raises(ValueError, match="SVG"):
+        img.save(tmp_path / "code.svg")
+    assert not (tmp_path / "code.svg").exists()
+
+
+def test_save_refuses_txt_suffix(tmp_path):
+    img = qrcode.make("test", image_factory="pil")
+    with pytest.raises(ValueError, match=r'Cannot save as TEXT.*image_factory="text"'):
+        img.save(tmp_path / "code.txt")
+    assert not (tmp_path / "code.txt").exists()
+
+
+@pytest.mark.parametrize("body", ["square", "rounded"])
+def test_save_kind_is_deprecated(tmp_path, body):
+    img = qrcode.make("test", image_factory="pil", body=body)
+    out = tmp_path / "code.jpg"
+    with pytest.deprecated_call(match="use format instead"):
+        img.save(out, kind="PNG")
+    assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    with pytest.deprecated_call(), pytest.raises(ValueError, match="Conflicting"):
+        img.save(io.BytesIO(), kind="PNG", format="JPEG")
+    with pytest.deprecated_call():
+        img.save(io.BytesIO(), kind="png", format="PNG")
+
+
+@pytest.mark.parametrize("body", ["square", "rounded"])
+@pytest.mark.parametrize("color", ["#ff000080", (255, 0, 0, 128)])
+def test_pil_translucent_fill(body, color):
+    img = qrcode.make("alpha", image_factory="pil", body=body, fill_color=color)
+    assert img.mode == "RGBA"
+    assert img.getpixel((45, 45)) == (255, 0, 0, 128)
+    assert img.getpixel((0, 0)) == (255, 255, 255, 255)
+
+
+def test_none_color_options_mean_the_default():
+    plain = qrcode.make("test", image_factory="pil")
+    for kwargs in (
+        {"color_mask": None},
+        {"color_mask": None, "fill_color": "black"},
+        {"color_mask": None, "fill_color": None, "back_color": None},
+    ):
+        img = qrcode.make("test", image_factory="pil", **kwargs)
+        assert img.to_bytes() == plain.to_bytes()
+    mask = colormasks.SolidFillColorMask(front_color=RED)
+    expected = qrcode.make("test", image_factory="pil", color_mask=mask).to_bytes()
+    img = qrcode.make(
+        "test", image_factory="pil", color_mask=mask, fill_color=None, back_color=None
+    )
+    assert img.to_bytes() == expected
+
+
+class OneByOne(PilImage):
+    """Plain squares drawn a module at a time, as subclasses may."""
+
+    def drawrect(self, row, col):
+        super().drawrect(row, col)
+
+
+@pytest.mark.parametrize(
+    ("factory", "colors"),
+    [
+        (qrcode.QRCode, {}),
+        (qrcode.QRCode, {"fill_color": (255, 0, 0, 128), "back_color": "white"}),
+        (qrcode.QRCode, {"back_color": "transparent"}),
+        (qrcode.MicroQRCode, {"fill_color": "navy"}),
+        (qrcode.RMQRCode, {}),
+    ],
+)
+# A large box makes an image big enough for colours to be scaled up too.
+@pytest.mark.parametrize(("box_size", "border"), [(1, 0), (3, 2), (40, 4)])
+@pytest.mark.parametrize("hooked", [False, True])
+def test_plain_squares_are_drawn_all_at_once(factory, colors, box_size, border, hooked):
+    """Painting every module at once matches drawing a square for each."""
+
+    class Hooked(PilImage):
+        # Which could draw on the image before the modules.
+        def new_image(self, **kwargs):
+            return super().new_image(**kwargs)
+
+    qr = factory(box_size=box_size, border=border)
+    qr.add_data("01234567")
+
+    img = qr.make_image(image_factory=Hooked if hooked else PilImage, **colors)
+    one_by_one = qr.make_image(image_factory=OneByOne, **colors).get_image()
+
+    assert img.mode == one_by_one.mode
+    assert img.get_image().tobytes() == one_by_one.tobytes()
+
+
+def test_subclass_drawrect_is_called_for_each_module():
+    class Counting(PilImage):
+        calls = 0
+
+        def drawrect(self, row, col):
+            Counting.calls += 1
+
+    qr = qrcode.QRCode(version=1)
+    qr.add_data("01234567")
+    qr.make_image(image_factory=Counting)
+
+    assert Counting.calls == sum(map(sum, qr.modules))

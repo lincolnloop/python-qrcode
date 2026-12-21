@@ -1,12 +1,216 @@
+from __future__ import annotations
+
 import decimal
-import enum
+import math
+import re
+import uuid
+import warnings
 from decimal import Decimal
-from typing import List, Optional, Type, Union, overload, Literal
+from itertools import compress
+from typing import TYPE_CHECKING, Literal, overload
 
 import qrcode.image.base
 from qrcode.compat.etree import ET
+from qrcode.image.base import _external_stacklevel, _format_or_kind
+from qrcode.image.styles.colormasks import ImageColorMask, _Gradient, _mask_colors
+from qrcode.image.styles.embedded import logo_box, logo_warnings, validate_ratio
 from qrcode.image.styles.moduledrawers import svg as svg_drawers
-from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
+
+if TYPE_CHECKING:
+    from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
+
+
+# A name as XML defines one: https://www.w3.org/TR/xml/#NT-Name
+_NAME_START = (
+    ":A-Z_a-z\xc0-\xd6\xd8-\xf6\xf8-\u02ff\u0370-\u037d\u037f-\u1fff"
+    "\u200c\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf"
+    "\ufdf0-\ufffd\U00010000-\U000effff"
+)
+_XML_NAME = re.compile(
+    f"[{_NAME_START}][{_NAME_START}.0-9\xb7\u0300-\u036f\u203f\u2040-]*"
+)
+
+
+def _check_xml_name(name, kind: str) -> None:
+    """
+    Raise ``ValueError`` for a tag or attribute name which isn't an XML name.
+
+    lxml does this itself, but ``xml.etree`` writes a name as it is given, so
+    markup in a name would be markup in the image.
+    """
+    text = name.text if isinstance(name, ET.QName) else name
+    # A qualified name is "{namespace}name", and the namespace gets escaped.
+    local = text.rpartition("}")[2] if str(text).startswith("{") else text
+    if not isinstance(local, str) or not _XML_NAME.fullmatch(local):
+        raise ValueError(f"Invalid {kind} name {text!r}")
+
+
+try:
+    from xml.etree.ElementTree import (
+        _escape_attrib,
+        _escape_cdata,
+        _get_writer,
+    )
+except ImportError:  # pragma: no cover (only if a Python renames them)
+    _get_writer = None
+
+
+class _NotPlainError(Exception):
+    pass
+
+
+def _plain_markup(root) -> str | None:
+    """
+    The markup of a tree as ``xml.etree`` writes it, or ``None`` if it has more
+    than plain elements: string tags and attributes without a namespace, and
+    string text. That is all an image has unless it was changed, so it can be
+    written without ``xml.etree`` working out the namespaces and writing each
+    piece through a text wrapper, which takes most of the time for a square
+    for each module. lxml writes quickly itself.
+    """
+    if ET.__name__ != "xml.etree.ElementTree" or _get_writer is None:
+        return None
+    parts: list[str] = []
+    add = parts.append
+    # Most attribute values (each row and column) appear many times.
+    escaped: dict[str, str] = {}
+
+    def attribute(value):
+        if type(value) is not str:
+            raise _NotPlainError
+        text = escaped.get(value)
+        if text is None:
+            text = escaped[value] = _escape_attrib(value)
+        return text
+
+    def element(elem):
+        tag = elem.tag
+        if type(tag) is not str or tag[:1] == "{":
+            raise _NotPlainError
+        add("<" + tag)
+        for name, value in elem.items():
+            if type(name) is not str or name[:1] == "{":
+                raise _NotPlainError
+            add(f' {name}="{attribute(value)}"')
+        text = elem.text
+        if text is not None and type(text) is not str:
+            raise _NotPlainError
+        if text or len(elem):
+            add(">")
+            if text:
+                add(_escape_cdata(text))
+            for child in elem:
+                element(child)
+            add(f"</{tag}>")
+        else:
+            add(" />")
+        tail = elem.tail
+        if tail is not None and type(tail) is not str:
+            raise _NotPlainError
+        if tail:
+            add(_escape_cdata(tail))
+
+    try:
+        element(root)
+    except _NotPlainError:
+        return None
+    return "".join(parts)
+
+
+def _format_svg_color(color) -> tuple[str | None, str | None]:
+    """
+    Format a CSS color string or RGB(A) tuple for SVG attributes.
+
+    Returns ``(color_str, opacity_str)``; ``color_str`` is ``None`` for
+    transparent or ``None``.
+    """
+    if color is None:
+        return None, None
+    if isinstance(color, str):
+        stripped = color.strip()
+        if not stripped or any(
+            ord(c) < 0x20 or ord(c) in (0x7F, 0xFFFE, 0xFFFF) for c in stripped
+        ):
+            raise ValueError(f"Invalid color {color!r}")
+        if stripped.lower() == "transparent":
+            return None, None
+        return stripped, None
+    try:
+        rgba = tuple(color)
+    except TypeError:
+        raise ValueError(f"Invalid color {color!r}") from None
+    if len(rgba) not in (3, 4) or not all(
+        isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= 255 for c in rgba
+    ):
+        raise ValueError(f"Invalid color {color!r}")
+    r, g, b = rgba[:3]
+    if len(rgba) == 4:
+        a = rgba[3]
+        if a == 0:
+            return None, None
+        if a < 255:
+            opacity = f"{a / 255:.3f}".rstrip("0").rstrip(".")
+            return f"#{r:02x}{g:02x}{b:02x}", opacity
+    return f"#{r:02x}{g:02x}{b:02x}", None
+
+
+def _gradient_fill(svg, gradient: _Gradient, size: int) -> str:
+    """One paint server for the whole QR, including separate module elements."""
+    prefix = "qr-" + uuid.uuid4().hex
+    defs = ET.SubElement(svg, "defs", fill="none")
+    mid = size / 2
+
+    def paint(name, tag, **attrs):
+        element = ET.SubElement(
+            defs,
+            tag,
+            id=name,
+            gradientUnits="userSpaceOnUse",
+            **{k: f"{v:.12g}" for k, v in attrs.items()},
+        )
+        for offset, color in enumerate((gradient.start, gradient.end)):
+            stop = ET.SubElement(element, "stop", offset=str(offset))
+            stop.set("stop-color", "#" + bytes(color[:3]).hex())
+            if color[3] != 255:
+                stop.set("stop-opacity", f"{color[3] / 255:.6g}")
+
+    if gradient.kind == "radial":
+        paint(prefix, "radialGradient", cx=mid, cy=mid, r=mid * math.sqrt(2))
+    elif gradient.kind == "square":
+        # Each triangle varies along the axis furthest from the centre.
+        pattern = ET.SubElement(
+            defs,
+            "pattern",
+            id=prefix,
+            patternUnits="userSpaceOnUse",
+            width=str(size),
+            height=str(size),
+        )
+        corners = [(0, 0), (size, 0), (size, size), (0, size)]
+        for i, (x, y) in enumerate(corners):
+            a, b = corners[(i + 1) % 4]
+            name = f"{prefix}-{i}"
+            paint(
+                name, "linearGradient", x1=mid, y1=mid, x2=(x + a) / 2, y2=(y + b) / 2
+            )
+            ET.SubElement(
+                pattern,
+                "path",
+                d=f"M{mid},{mid}L{x},{y} {a},{b}Z",
+                fill=f"url(#{name})",
+                **{"shape-rendering": "crispEdges"},
+            )
+    else:
+        horizontal = gradient.kind == "horizontal"
+        paint(
+            prefix,
+            "linearGradient",
+            x1=0,
+            y1=0,
+            x2=size if horizontal else 0,
+            y2=0 if horizontal else size,
+        )
+    return f"url(#{prefix})"
 
 
 class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
@@ -19,60 +223,294 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
     _SVG_namespace = "http://www.w3.org/2000/svg"
     kind = "SVG"
     allowed_kinds = ("SVG",)
-    default_drawer_class: Type[QRModuleDrawer] = svg_drawers.SvgSquareDrawer
+    background: str | None = None
+    _apply_fill_to_root = True
+    _merge_modules = False
+    _fill_color: str | None = None
+    _fill_opacity: str | None = None
+    _back_color: str | None = None
+    _back_opacity: str | None = None
+    _back_color_set = False
+    default_drawer_class: type[QRModuleDrawer] = svg_drawers.SvgSquareDrawer
+    drawer_aliases: qrcode.image.base.DrawerAliases = svg_drawers.body_aliases(
+        svg_drawers.SvgSquareDrawer, svg_drawers.SvgCircleDrawer
+    )
+    accepted_options = frozenset(
+        {
+            "attrib",
+            "fill_color",
+            "back_color",
+            "color_mask",
+            "embedded_image",
+            "embedded_image_path",
+            "embedded_image_ratio",
+        }
+    )
+    _logo = None
 
     def __init__(self, *args, **kwargs):
         ET.register_namespace("svg", self._SVG_namespace)
+        # make_image() passes the size in modules positionally, so a width
+        # keyword is the SVG attribute.
+        self._svg_width = kwargs.pop("width", None) if args else None
+        if not isinstance(self._svg_width, (str, ET.QName, type(None))):
+            msg = f"{type(self).__name__} got unexpected arguments: width"
+            raise TypeError(msg)
         super().__init__(*args, **kwargs)
-        # Save the unit size, for example the default box_size of 10 is '1mm'.
+        # Save the unit size, for example the default box_size of 10 is '10'.
         self.unit_size = self.units(self.box_size)
 
-    @overload
-    def units(self, pixels: Union[int, Decimal], text: Literal[False]) -> Decimal: ...
+    def _accepts_option(self, name, value):
+        # Other arguments set attributes on the root element. No SVG attribute
+        # has an underscore in its name, and their values are strings.
+        return name in self.accepted_options or (
+            "_" not in name and isinstance(value, (str, ET.QName))
+        )
 
     @overload
-    def units(self, pixels: Union[int, Decimal], text: Literal[True] = True) -> str: ...
+    def units(self, pixels: int | Decimal, text: Literal[False]) -> Decimal: ...
 
-    def units(self, pixels, text=True):
+    @overload
+    def units(self, pixels: int | Decimal, text: Literal[True] = True) -> str: ...
+
+    def units(self, pixels: int, text=True) -> Decimal | str:
         """
-        A box_size of 10 (default) equals 1mm.
+        Converts pixel values into a decimal representation with up to three decimal
+        places of precision or a string representation, optionally rounding to
+        lower precision without data loss.
         """
-        units = Decimal(pixels) / 10
+        units = Decimal(pixels)
         if not text:
             return units
+        # An image uses the same few values over and over, one for each row
+        # or column of modules, so keep the text of each.
+        cache = self.__dict__.setdefault("_units_text", {})
+        key = units
+        try:
+            return cache[key]
+        except KeyError:
+            pass
+
+        # Round the decimal to 3 decimal places first, then try to reduce precision
+        # further by attempting to round to 2 decimals, 1 decimal, and whole numbers.
+        # If any rounding causes data loss (raises Inexact), keep the previous
+        # precision.
         units = units.quantize(Decimal("0.001"))
         context = decimal.Context(traps=[decimal.Inexact])
         try:
-            for d in (Decimal("0.01"), Decimal("0.1"), Decimal("0")):
+            for d in (Decimal("0.01"), Decimal("0.1"), Decimal(0)):
                 units = units.quantize(d, context=context)
         except decimal.Inexact:
             pass
-        return f"{units}mm"
 
-    def save(self, stream, kind=None):
-        self.check_kind(kind=kind)
+        cache[key] = text_units = str(units)
+        return text_units
+
+    def save(self, stream, format=None, *, kind=None):
+        format = _format_or_kind(format, kind)
+        if format is None:
+            self.check_path_kind(stream)
+        self.check_kind(format)
         self._write(stream)
 
+    def __str__(self) -> str:
+        """The SVG markup as text, without an XML declaration."""
+        markup = _plain_markup(self._img)
+        if markup is None:
+            return ET.tostring(self._img, encoding="unicode")
+        return markup
+
+    def _repr_svg_(self) -> str:
+        """Inline SVG for notebook displays, without the XML declaration."""
+        return str(self)
+
     def to_string(self, **kwargs):
+        """
+        Deprecated: use ``str(img)`` for text, or :meth:`to_bytes` for the
+        encoded document. The keyword arguments go to ``ET.tostring()``.
+        """
+        warnings.warn(
+            "to_string() is deprecated, use str(img) or img.to_bytes() instead.",
+            DeprecationWarning,
+            stacklevel=_external_stacklevel(),
+        )
         return ET.tostring(self._img, **kwargs)
 
-    def new_image(self, **kwargs):
-        return self._svg(**kwargs)
+    def new_image(
+        self,
+        *,
+        fill_color=None,
+        back_color=None,
+        color_mask=None,
+        embedded_image=None,
+        embedded_image_path=None,
+        embedded_image_ratio=0.25,
+        **kwargs,
+    ):
+        validate_ratio(embedded_image_ratio)
+        if embedded_image is not None or embedded_image_path is not None:
+            from qrcode.image._svg_images import image_uri  # noqa: PLC0415
 
-    def _svg(self, tag=None, version="1.1", **kwargs):
-        if tag is None:
-            tag = ET.QName(self._SVG_namespace, "svg")
-        dimension = self.units(self.pixel_size)
-        return ET.Element(
-            tag,  # type: ignore
-            width=dimension,
-            height=dimension,
+            self._logo = image_uri(embedded_image, embedded_image_path)
+            self.embedded_image_ratio = embedded_image_ratio
+            self.needs_processing = True
+        paint = None
+        if color_mask is not None:
+            fill_color, back_color, paint = _mask_colors(
+                color_mask, fill_color, back_color, allow_image=True
+            )
+        if fill_color is not None:
+            color, opacity = _format_svg_color(fill_color)
+            self._fill_color = "none" if color is None else color
+            self._fill_opacity = opacity
+        else:
+            self._fill_color = None
+            self._fill_opacity = None
+
+        bg_input = self.background if back_color is None else back_color
+        self._back_color, self._back_opacity = _format_svg_color(bg_input)
+        self._back_color_set = True
+        svg = self._svg(**kwargs)
+        if paint is not None:
+            # A merged outline is scaled from modules to pixels by the path.
+            size = self._modules_size[0] if self._merge_modules else self.pixel_size
+            if isinstance(paint, ImageColorMask):
+                from qrcode.image._svg_images import image_fill  # noqa: PLC0415
+
+                self._fill_color = image_fill(svg, paint, size)
+            else:
+                self._fill_color = _gradient_fill(svg, paint, size)
+            if self._apply_fill_to_root:
+                svg.set("fill", self._fill_color)
+        return svg
+
+    def warnings_for(self, qr):
+        if self._logo is not None:
+            yield from logo_warnings(qr)
+
+    def process(self):
+        if self._logo is not None:
+            from qrcode.image._svg_images import add_image  # noqa: PLC0415
+
+            offset, size = logo_box(
+                self.pixel_size, self.box_size, self.embedded_image_ratio
+            )
+            add_image(self._img, self._logo, size, offset)
+
+    def _svg(self, tag="svg", version="1.1", **kwargs):
+        dimension = self.units(self.pixel_size, text=False)
+        height = self.units(self.pixel_height, text=False)
+        viewBox = kwargs.get("viewBox", f"0 0 {dimension} {height}")
+        kwargs["viewBox"] = viewBox
+        _check_xml_name(tag, "tag")
+        attrib = kwargs.get("attrib")
+        for name in (*(attrib if isinstance(attrib, dict) else ()), *kwargs):
+            _check_xml_name(name, "attribute")
+        svg = ET.Element(
+            tag,
             version=version,
             **kwargs,
         )
+        # A plain default namespace, which the unprefixed children also get and
+        # which works when inlined in HTML.
+        svg.set("xmlns", self._SVG_namespace)
+        if self._svg_width is not None:
+            svg.set("width", self._svg_width)
+        if self._apply_fill_to_root:
+            if self._fill_color is not None:
+                svg.set("fill", self._fill_color)
+            if self._fill_opacity is not None:
+                svg.set("fill-opacity", self._fill_opacity)
+        back_color = self._back_color
+        back_opacity = self._back_opacity
+        if not self._back_color_set and self.background is not None:
+            back_color, back_opacity = _format_svg_color(self.background)
+        if back_color is not None:
+            rect_attrib = {
+                "fill": back_color,
+                "x": "0",
+                "y": "0",
+                "width": "100%",
+                "height": "100%",
+            }
+            if back_opacity is not None:
+                rect_attrib["fill-opacity"] = back_opacity
+            elif self._apply_fill_to_root and (
+                self._fill_opacity is not None or svg.get("fill-opacity") is not None
+            ):
+                rect_attrib["fill-opacity"] = "1"
+            svg.append(ET.Element("rect", rect_attrib))
+        return svg
+
+    def _draw_all_modules(self) -> bool:
+        # A square for each dark module, as the square drawer adds them, but
+        # with the text of each row and column worked out once.
+        drawers = (self.module_drawer, self.eye_drawer)
+        if (
+            type(self).drawrect_context
+            is not qrcode.image.base.BaseImageWithDrawer.drawrect_context
+            or any(type(d) is not svg_drawers.SvgSquareDrawer for d in drawers)
+        ):
+            return False
+        width = len(self.modules[0])
+
+        def starts(drawer, count):
+            return [
+                self.units((i + self.border) * self.box_size + drawer.box_delta)
+                for i in range(count)
+            ]
+
+        tables = [
+            (starts(d, width), starts(d, len(self.modules)), d.unit_size, d.tag)
+            for d in drawers
+        ]
+        # Either drawer draws the same square if they are the same size.
+        same = drawers[0].size_ratio == drawers[1].size_ratio
+        add = ET.SubElement
+        root = self._img
+        for row, modules in enumerate(self.modules):
+            for col in compress(range(width), modules):
+                xs, ys, size, tag = tables[
+                    0 if same or not self.is_eye(row, col) else 1
+                ]
+                add(
+                    root,
+                    tag,
+                    {"x": xs[col], "y": ys[row], "width": size, "height": size},
+                )
+        return True
+
+    def draw_eye(self, x, y, contours):
+        def point(pair):
+            px, py = pair
+            return f"{x + px * self.box_size:.10g},{y + py * self.box_size:.10g}"
+
+        parts = []
+        for corners in contours:
+            for i, (start, a, b, end) in enumerate(corners):
+                parts.append(("L" if i else "M") + point(start))
+                if start != end:
+                    parts.append(f"C{point(a)} {point(b)} {point(end)}")
+            parts.append("Z")
+        self._add_shape_path("".join(parts))
+
+    def _add_shape_path(self, path):
+        ET.SubElement(self._img, "path", d=path)
 
     def _write(self, stream):
-        ET.ElementTree(self._img).write(stream, xml_declaration=False)
+        self._write_tree(stream, "us-ascii", declaration=False)
+
+    def _write_tree(self, stream, encoding: str, declaration: bool) -> None:
+        markup = _plain_markup(self._img)
+        if markup is None:
+            ET.ElementTree(self._img).write(
+                stream, encoding=encoding, xml_declaration=declaration
+            )
+            return
+        with _get_writer(stream, encoding) as (write, declared_encoding):
+            if declaration:
+                write(f"<?xml version='1.0' encoding='{declared_encoding}'?>\n")
+            write(markup)
 
 
 class SvgImage(SvgFragmentImage):
@@ -82,37 +520,104 @@ class SvgImage(SvgFragmentImage):
     Creates a QR-code image as a standalone SVG document.
     """
 
-    background: Optional[str] = None
-    drawer_aliases: qrcode.image.base.DrawerAliases = {
-        "circle": (svg_drawers.SvgCircleDrawer, {}),
-        "gapped-circle": (svg_drawers.SvgCircleDrawer, {"size_ratio": Decimal(0.8)}),
-        "gapped-square": (svg_drawers.SvgSquareDrawer, {"size_ratio": Decimal(0.8)}),
-    }
-
-    def _svg(self, tag="svg", **kwargs):
-        svg = super()._svg(tag=tag, **kwargs)
-        svg.set("xmlns", self._SVG_namespace)
-        if self.background:
-            svg.append(
-                ET.Element(
-                    "rect",
-                    fill=self.background,
-                    x="0",
-                    y="0",
-                    width="100%",
-                    height="100%",
-                )
-            )
-        return svg
-
     def _write(self, stream):
-        ET.ElementTree(self._img).write(stream, encoding="UTF-8", xml_declaration=True)
+        self._write_tree(stream, "UTF-8", declaration=True)
+
+
+def _outline_path(modules, border: int) -> str:
+    """
+    Return the path data for the dark modules, in units of one module.
+
+    Rather than a square for each module, this draws the outlines of the dark
+    areas (and of the holes in them), which takes the fewest lines. It collects
+    every side of a module which has dark on one side and light on the other,
+    then follows them around, each exactly once, until none are left.
+
+    Where two dark modules touch only at a corner, four of these sides meet and
+    the outline runs straight on, crossing itself. The even-odd fill rule
+    draws that correctly whichever way round each loop goes, since a point is
+    inside the shape when there is an odd number of lines between it and the
+    outside.
+    """
+    width = len(modules[0])
+    height = len(modules)
+    stride = width + 1
+    # Each row as a number with a byte for each module (one if it is dark),
+    # with a light module either side and a light row above and below.
+    size = width + 2
+    rows = [
+        0,
+        *(int.from_bytes(bytes([0, *map(bool, row), 0])) for row in modules),
+        0,
+    ]
+    # The sides, each as an integer: twice the number of its left or top end
+    # (counting the corners a row at a time), plus one if it is vertical. In
+    # this order the first one left of any outline is the top side of its
+    # top left corner.
+    found = bytearray(2 * stride)
+    keys = []
+    for y in range(height + 1):
+        below = rows[y + 1]
+        # A byte of one where a module differs from the one above it, or from
+        # the one before it, which is a side along its top or its left.
+        found[0::2] = (rows[y] ^ below).to_bytes(size)[1:]
+        found[1::2] = (below ^ (below >> 8)).to_bytes(size)[1:]
+        keys += compress(range(2 * stride * y, 2 * stride * (y + 1)), found)
+    sides = dict.fromkeys(keys, True)
+
+    # For each way along a side (right, down, left, up): the step to the next
+    # corner, the side that step takes from this corner (a step up or to the
+    # left takes the side which ends here), and the path command and sign of
+    # a line that way.
+    steps = (1, stride, -1, -stride)
+    taken = (0, 1, -2, -2 * stride + 1)
+    lines = ("h", "v", "h-", "v-")
+    right = (1, 2, 3, 0)
+    left = (3, 0, 1, 2)
+
+    path = []
+    # Start each outline relative to the start of the last, where "z" ends.
+    last_x = last_y = -border
+    pop = sides.pop
+    for start in tuple(sides):
+        if start not in sides:
+            continue
+        corner = start >> 1
+        y, x = divmod(corner, stride)
+        path.append(f"m{x - last_x} {y - last_y}")
+        last_x, last_y = x, y
+        way = 0
+        length = 0
+        while True:
+            # Straight on where possible, otherwise turn right or left.
+            here = corner * 2
+            if pop(here + taken[way], False):
+                corner += steps[way]
+                length += 1
+                continue
+            if pop(here + taken[right[way]], False):
+                turn = right[way]
+            elif pop(here + taken[left[way]], False):
+                turn = left[way]
+            else:
+                # Back at the start: "z" draws the last line.
+                path.append("z")
+                break
+            path.append(f"{lines[way]}{length}")
+            way = turn
+            corner += steps[way]
+            length = 1
+    # The first move is from the corner of the image, so it is absolute.
+    return "".join(path).replace("m", "M", 1)
 
 
 class SvgPathImage(SvgImage):
     """
     SVG image builder with one single <path> element (removes white spaces
     between individual QR points).
+
+    Square modules are merged into the outlines of the dark areas, which makes
+    a much smaller file. Other module drawers add a shape for each module.
     """
 
     QR_PATH_STYLE = {
@@ -122,296 +627,57 @@ class SvgPathImage(SvgImage):
         "stroke": "none",
     }
 
+    _apply_fill_to_root = False
     needs_processing = True
-    path: Optional[ET.Element] = None
-    default_drawer_class: Type[QRModuleDrawer] = svg_drawers.SvgPathSquareDrawer
-    drawer_aliases = {
-        "circle": (svg_drawers.SvgPathCircleDrawer, {}),
-        "gapped-circle": (
-            svg_drawers.SvgPathCircleDrawer,
-            {"size_ratio": Decimal(0.8)},
-        ),
-        "gapped-square": (
-            svg_drawers.SvgPathSquareDrawer,
-            {"size_ratio": Decimal(0.8)},
-        ),
-    }
+    path: ET.Element | None = None
+    default_drawer_class: type[QRModuleDrawer] = svg_drawers.SvgPathSquareDrawer
+    drawer_aliases = svg_drawers.body_aliases(
+        svg_drawers.SvgPathSquareDrawer, svg_drawers.SvgPathCircleDrawer
+    )
 
-    def __init__(self, *args, **kwargs):
-        self._subpaths: List[str] = []
-        super().__init__(*args, **kwargs)
+    def new_image(self, **kwargs):
+        self._subpaths: list[str] = []
+        # Whole squares can be merged, which process() does from the matrix.
+        self._merge_modules = all(
+            type(drawer) is svg_drawers.SvgPathSquareDrawer and drawer.size_ratio == 1
+            for drawer in (self.module_drawer, self.eye_drawer)
+        )
+        return super().new_image(**kwargs)
 
-    def _svg(self, viewBox=None, **kwargs):
-        if viewBox is None:
-            dimension = self.units(self.pixel_size, text=False)
-            viewBox = "0 0 {d} {d}".format(d=dimension)
-        return super()._svg(viewBox=viewBox, **kwargs)
+    def _draw_all_modules(self) -> bool:
+        # process() merges whole squares from the matrix, unless a subclass
+        # draws them itself.
+        return (
+            self._merge_modules
+            and type(self).drawrect_context is SvgPathImage.drawrect_context
+        )
+
+    def drawrect_context(self, row, col, qr):
+        if not self._merge_modules:
+            super().drawrect_context(row, col, qr)
+
+    def _add_shape_path(self, path):
+        self._subpaths.append(path)
 
     def process(self):
+        attrib = {"d": "".join(self._subpaths), **self.QR_PATH_STYLE}
+        if self._fill_color is not None:
+            attrib["fill"] = self._fill_color
+        if self._fill_opacity is not None:
+            attrib["fill-opacity"] = self._fill_opacity
+        if self._merge_modules:
+            attrib["d"] = _outline_path(self.modules, self.border)
+            # The outlines cross where modules touch at a corner.
+            attrib["fill-rule"] = "evenodd"
+            # They are in modules, which keeps the numbers short.
+            if self.box_size != 1:
+                attrib["transform"] = f"scale({self.units(self.box_size)})"
         # Store the path just in case someone wants to use it again or in some
         # unique way.
-        self.path = ET.Element(
-            ET.QName("path"),  # type: ignore
-            d="".join(self._subpaths),
-            id="qr-path",
-            **self.QR_PATH_STYLE,
-        )
+        self.path = ET.Element(ET.QName("path"), attrib)
         self._subpaths = []
         self._img.append(self.path)
-
-
-class SvgCompressedImage(SvgImage):
-    """
-    SVG image builder with goal of smallest possible output, at least among
-    algorithms with predictable fast run time.
-    """
-
-    needs_processing = True
-    path: Optional[ET.Element] = None
-    default_drawer_class: Type[QRModuleDrawer] = svg_drawers.SvgCompressedDrawer
-
-    def __init__(self, *args, **kwargs):
-        self._points = []
-        super().__init__(*args, **kwargs)
-
-    def _svg(self, viewBox=None, **kwargs):
-        if viewBox is None:
-            dimension = self.units(self.pixel_size, text=False)
-            # Save characters by moving real pixels to start at 0,0 with a negative
-            # offset for the border, with more real pixels having lower digit counts.
-            viewBox = "-{b} -{b} {d} {d}".format(d=dimension, b=self.border)
-        return super()._svg(viewBox=viewBox, **kwargs)
-
-    def _generate_subpaths(self):
-        """
-        Yield a series of paths which walk the grid, drawing squares on,
-        and also drawing reverse transparency holes, to complete the SVG.
-        """
-        # what we should make, juxtaposed against what we currently have
-        goal = [[0] * (self.width + 2) for i in range(self.width + 2)]
-        curr = [[0] * (self.width + 2) for i in range(self.width + 2)]
-        for point in self._points:
-            # The +1 -1 allows the path walk logic to not worry about image edges.
-            goal[point[0] - self.border + 1][point[1] - self.border + 1] = 1
-
-        def abs_or_delta(cmds, curr_1, last_1, curr_2=None, last_2=None):
-            """Use whichever is shorter: the absolute command, or delta command."""
-
-            def opt_join(a, b):
-                if b is None:
-                    return "%d" % a
-                return "%d" % a + ("" if b < 0 else " ") + "%d" % b
-
-            return min(
-                [
-                    cmds[0]
-                    + opt_join(
-                        curr_1 - last_1, curr_2 - last_2 if curr_2 is not None else None
-                    ),
-                    # The +1 -1 allows the path walk logic to not worry about image edges.
-                    cmds[1]
-                    + opt_join(curr_1 - 1, curr_2 - 1 if curr_2 is not None else None),
-                ],
-                key=len,
-            )
-
-        class WD(enum.IntEnum):
-            North = 1
-            South = 2
-            East = 3
-            West = 4
-
-        class PathChain:
-            __slots__ = ["cmds", "next"]
-
-            def __init__(self):
-                self.cmds = ""
-                self.next = None
-
-            def create_next(self):
-                self.next = PathChain()
-                return self.next
-
-        # Old cursor position allows optimizing with "m" sometimes instead of "M".
-        # The +1 -1 allows the path walk logic to not worry about image edges.
-        old_cursor = (1, 1)
-        fullpath_head = fullpath_tail = None
-        fullpath_splice_points = {}
-
-        # Go over the grid, creating the paths. This ordering seems to work fairly
-        # well, although it's not necessarily optimal. Unfortunately optimal is a
-        # traveling salesman problem, and it's not obvious whether there's any
-        # significantly better possible ordering in general.
-        for search_y in range(self.width + 2):
-            for search_x in range(self.width + 2):
-                if goal[search_x][search_y] == curr[search_x][search_y]:
-                    continue
-
-                # Note, the 'm' here is starting from the old cursor spot, which (as per SVG
-                # spec) is not the close path spot. We could test for both, trying a 'z' to
-                # to save characters for the next 'm'. However, the mathematically first
-                # opportunity would be a convert of 'm1 100' to 'm1 9', so would require a
-                # straight line of 91 pairs of identical pixels. I believe the QR spec allows
-                # for that, but it is essentially impossible by chance.
-                (start_x, start_y) = (search_x, search_y)
-                subpath_head = subpath_tail = PathChain()
-                subpath_head.cmds = abs_or_delta(
-                    "mM", start_x, old_cursor[0], start_y, old_cursor[1]
-                )
-                path_flips = {}
-                do_splice = (
-                    False  # The point where we are doing a splice, to save on 'M's.
-                )
-                subpath_splice_points = {}
-                paint_on = goal[start_x][start_y]
-                path_dir = WD.East if paint_on else WD.South
-                (curr_x, curr_y) = (last_x, last_y) = (start_x, start_y)
-
-                def should_switch_to_splicing():
-                    nonlocal do_splice, start_x, start_y, subpath_head, subpath_tail
-                    if not do_splice and (curr_x, curr_y) in fullpath_splice_points:
-                        subpath_head = subpath_tail = PathChain()
-                        path_flips.clear()
-                        subpath_splice_points.clear()
-                        do_splice |= True
-                        (start_x, start_y) = (curr_x, curr_y)
-                        return True
-                    return False
-
-                def add_to_splice_points():
-                    nonlocal subpath_tail
-                    if (curr_x, curr_y) in subpath_splice_points:
-                        # we hit a splice point a second time, so topology dictates it's done
-                        subpath_splice_points.pop((curr_x, curr_y))
-                    else:
-                        subpath_splice_points[curr_x, curr_y] = subpath_tail
-                        subpath_tail = subpath_tail.create_next()
-
-                # Immediately check for a need to splice in, right from the starting point.
-                should_switch_to_splicing()
-
-                while True:
-                    if path_dir == WD.East:
-                        while goal[curr_x][curr_y] and not goal[curr_x][curr_y - 1]:
-                            if curr_x not in path_flips:
-                                path_flips[curr_x] = []
-                            path_flips[curr_x].append(curr_y)
-                            curr_x += 1
-                        assert curr_x != last_x
-                        path_dir = WD.North if goal[curr_x][curr_y - 1] else WD.South
-                        if do_splice or (curr_x, curr_y) != (start_x, start_y):
-                            subpath_tail.cmds += abs_or_delta("hH", curr_x, last_x)
-
-                        # only a left turn with a hole coming up on the right is spliceable
-                        if path_dir == WD.North and not goal[curr_x][curr_y]:
-                            add_to_splice_points()
-
-                        if (curr_x, curr_y) == (start_x, start_y):
-                            break  # subpath is done
-                        if should_switch_to_splicing():
-                            continue
-                    elif path_dir == WD.West:
-                        while (
-                            not goal[curr_x - 1][curr_y]
-                            and goal[curr_x - 1][curr_y - 1]
-                        ):
-                            curr_x -= 1
-                            if curr_x not in path_flips:
-                                path_flips[curr_x] = []
-                            path_flips[curr_x].append(curr_y)
-                        assert curr_x != last_x
-                        path_dir = WD.South if goal[curr_x - 1][curr_y] else WD.North
-                        if do_splice or (curr_x, curr_y) != (start_x, start_y):
-                            subpath_tail.cmds += abs_or_delta("hH", curr_x, last_x)
-
-                        # only a left turn with a hole coming up on the right is spliceable
-                        if path_dir == WD.South and not goal[curr_x - 1][curr_y - 1]:
-                            add_to_splice_points()
-
-                        if (curr_x, curr_y) == (start_x, start_y):
-                            break  # subpath is done
-                        if should_switch_to_splicing():
-                            continue
-                    elif path_dir == WD.North:
-                        while (
-                            goal[curr_x][curr_y - 1]
-                            and not goal[curr_x - 1][curr_y - 1]
-                        ):
-                            curr_y -= 1
-                        assert curr_y != last_y
-                        path_dir = WD.West if goal[curr_x - 1][curr_y - 1] else WD.East
-                        if do_splice or (curr_x, curr_y) != (start_x, start_y):
-                            subpath_tail.cmds += abs_or_delta("vV", curr_y, last_y)
-
-                        # only a left turn with a hole coming up on the right is spliceable
-                        if path_dir == WD.West and not goal[curr_x][curr_y - 1]:
-                            add_to_splice_points()
-
-                        if (curr_x, curr_y) == (start_x, start_y):
-                            break  # subpath is done
-                        if should_switch_to_splicing():
-                            continue
-                    elif path_dir == WD.South:
-                        while not goal[curr_x][curr_y] and goal[curr_x - 1][curr_y]:
-                            curr_y += 1
-                        assert curr_y != last_y
-                        path_dir = WD.East if goal[curr_x][curr_y] else WD.West
-                        if do_splice or (curr_x, curr_y) != (start_x, start_y):
-                            subpath_tail.cmds += abs_or_delta("vV", curr_y, last_y)
-
-                        # only a left turn with a hole coming up on the right is spliceable
-                        if path_dir == WD.East and not goal[curr_x - 1][curr_y]:
-                            add_to_splice_points()
-
-                        if (curr_x, curr_y) == (start_x, start_y):
-                            break  # subpath is done
-                        if should_switch_to_splicing():
-                            continue
-                    else:
-                        raise
-                    assert (last_x, last_y) != (curr_x, curr_y), goal
-                    (last_x, last_y) = (curr_x, curr_y)
-
-                if do_splice:
-                    subpath_tail.next = fullpath_splice_points[start_x, start_y].next
-                    fullpath_splice_points[start_x, start_y].next = subpath_head
-                else:
-                    if not fullpath_head:
-                        fullpath_head = subpath_head
-                    else:
-                        fullpath_tail.next = subpath_head
-                    fullpath_tail = subpath_tail
-                    old_cursor = (last_x, last_y)
-
-                for k, v in subpath_splice_points.items():
-                    if k in fullpath_splice_points:
-                        # we hit a splice point a second time, so topology dictates it's done
-                        fullpath_splice_points.pop(k)
-                    else:
-                        # merge new splice point
-                        fullpath_splice_points[k] = v
-
-                # Note that only one dimension (which was arbitrary chosen here as
-                # horizontal) needs to be evaluated to determine all of the pixel flips.
-                for x, ys in path_flips.items():
-                    ys = sorted(ys, reverse=True)
-                    while len(ys) > 1:
-                        for y in range(ys.pop(), ys.pop()):
-                            curr[x][y] = paint_on
-        assert fullpath_splice_points == {}, fullpath_splice_points
-        while fullpath_head:
-            yield fullpath_head.cmds
-            fullpath_head = fullpath_head.next
-
-    def process(self):
-        # Store the path just in case someone wants to use it again or in some
-        # unique way.
-        self.path = ET.Element(
-            ET.QName("path"),  # type: ignore
-            d="".join(self._generate_subpaths()),
-            fill="#000",
-        )
-        self._img.append(self.path)
+        super().process()
 
 
 class SvgFillImage(SvgImage):

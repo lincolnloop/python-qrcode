@@ -1,44 +1,236 @@
+from __future__ import annotations
+
+import os
+import warnings
+from typing import TYPE_CHECKING
+
+from PIL import Image, ImageColor, ImageDraw
+
 import qrcode.image.base
-from PIL import Image, ImageDraw
+from qrcode.image.base import (
+    _SUFFIX_KINDS,
+    _external_stacklevel,
+    _format_or_kind,
+    path_suffix,
+)
+from qrcode.image.styles.body import SOFT_RADIUS
+from qrcode.image.styles.colormasks import QRColorMask, SolidFillColorMask
+from qrcode.image.styles.embedded import logo_box, logo_warnings, validate_ratio
+from qrcode.image.styles.moduledrawers.pil import (
+    CircleModuleDrawer,
+    GappedCircleModuleDrawer,
+    GappedSquareModuleDrawer,
+    HorizontalBarsDrawer,
+    RoundedModuleDrawer,
+    SquareModuleDrawer,
+    VerticalBarsDrawer,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from qrcode.main import QRCode
 
 
-class PilImage(qrcode.image.base.BaseImage):
+# Each dark module (a byte of 1) opaque in a mask, and each light one clear.
+_DARK_MASK = bytes.maketrans(b"\x01", b"\xff")
+# The fewest pixels in a colour image for which _draw_all_modules() scales up
+# a pixel for each module rather than drawing them one by one.
+_RESCALE_PIXELS = 1 << 18
+
+
+def save_format(image, stream, format=None, kind=None) -> str:
     """
-    PIL image builder, default format is PNG.
+    The Pillow format for saving ``image`` to ``stream``: ``format`` (or the
+    deprecated ``kind``) if given, else the one Pillow gives the suffix of a
+    path, else the image's ``kind`` (PNG). Raises ``ValueError`` for a suffix
+    which names a format Pillow can't write, such as ``.svg``.
+    """
+    format = _format_or_kind(format, kind)
+    if format is not None:
+        return format
+    suffix = path_suffix(stream)
+    if suffix:
+        pil_format = Image.registered_extensions().get(suffix)
+        if pil_format:
+            return pil_format
+        if suffix in _SUFFIX_KINDS:
+            kind_name = _SUFFIX_KINDS[suffix]
+            hint = (
+                'Use image_factory="text"'
+                if kind_name == "TEXT"
+                else "Use an SVG image factory"
+                if kind_name == "SVG"
+                else "Use another image factory"
+            )
+            raise ValueError(
+                f"Cannot save as {kind_name} to "
+                f"{os.fsdecode(stream)!r}: {type(image).__name__} writes images "
+                f"with Pillow, which doesn't write that format. {hint}, or "
+                "pass format= to save under that name anyway."
+            )
+    return image.kind
+
+
+class PilImage(qrcode.image.base.BaseImageWithDrawer):
+    """Pillow output with optional body shapes, custom eyes, masks and logos.
+
+    Plain squares draw directly onto the final image. Styled images use
+    module drawers and a colour mask before compositing any embedded image.
     """
 
     kind = "PNG"
+    needs_context = False
+    needs_processing = False
+    max_pixels = qrcode.image.base.MAX_IMAGE_PIXELS
+    color_mask: QRColorMask
+    default_drawer_class = SquareModuleDrawer
+    drawer_aliases: qrcode.image.base.DrawerAliases = {
+        "square": (SquareModuleDrawer, {}),
+        "gapped-square": (GappedSquareModuleDrawer, {}),
+        "circle": (CircleModuleDrawer, {}),
+        "gapped-circle": (GappedCircleModuleDrawer, {}),
+        "rounded": (RoundedModuleDrawer, {}),
+        "soft": (RoundedModuleDrawer, {"radius_ratio": SOFT_RADIUS}),
+        "vertical-bars": (VerticalBarsDrawer, {}),
+        "horizontal-bars": (HorizontalBarsDrawer, {}),
+    }
+    accepted_options = frozenset(
+        {
+            "color_mask",
+            "fill_color",
+            "back_color",
+            "embedded_image",
+            "embedded_image_path",
+            "embedded_image_ratio",
+            "embedded_image_resample",
+        }
+    )
+
+    def __init__(self, *args, **kwargs):
+        # Checked here, unlike other unknown arguments, so that subclasses which
+        # pass the old names don't silently lose their image.
+        misspelled = sorted(name for name in kwargs if name.startswith("embeded_"))
+        if misspelled:
+            msg = (
+                f"{type(self).__name__}: {', '.join(misspelled)} was removed, "
+                "use the embedded_ spelling."
+            )
+            raise TypeError(msg)
+
+        embedded_image_path = kwargs.get("embedded_image_path")
+        self.embedded_image = kwargs.get("embedded_image")
+        self.embedded_image_ratio = kwargs.get("embedded_image_ratio", 0.25)
+        validate_ratio(self.embedded_image_ratio)
+        self.embedded_image_resample = kwargs.get(
+            "embedded_image_resample", Image.Resampling.LANCZOS
+        )
+        if not self.embedded_image and embedded_image_path:
+            self.embedded_image = Image.open(embedded_image_path)
+
+        super().__init__(*args, **kwargs)
+
+    @staticmethod
+    def _get_color_mask(kwargs) -> QRColorMask:
+        """
+        Use ``color_mask``, or build a solid one from ``fill_color`` and
+        ``back_color``.
+        """
+        color_mask = kwargs.get("color_mask")
+        if color_mask is not None:
+            if (
+                kwargs.get("fill_color") is not None
+                or kwargs.get("back_color") is not None
+            ):
+                msg = "Pass either color_mask or fill_color and back_color, not both."
+                raise ValueError(msg)
+            return color_mask
+        return PilImage._solid_colors(kwargs)
+
+    @staticmethod
+    def _solid_colors(kwargs) -> SolidFillColorMask:
+        if "fill_color" not in kwargs and "back_color" not in kwargs:
+            return SolidFillColorMask()
+
+        def rgb(color):
+            if isinstance(color, int):
+                # Read a number the way Pillow (and so PilImage) does.
+                return Image.new("RGB", (1, 1), color).getpixel((0, 0))
+            if not isinstance(color, str):
+                return tuple(color)
+            if color.lower() == "transparent":
+                return (255, 255, 255, 0)
+            return ImageColor.getrgb(color)
+
+        def color(name, default):
+            value = kwargs.get(name)
+            return rgb(default if value is None else value)
+
+        front = color("fill_color", "black")
+        back = color("back_color", "white")
+        # A translucent fill needs an image with an alpha channel.
+        if len(front) == 4 and len(back) == 3:
+            back = (*back, 255)
+        return SolidFillColorMask(front_color=front, back_color=back)
+
+    def warnings_for(self, qr: QRCode) -> Iterator[str]:
+        if self.embedded_image:
+            yield from logo_warnings(qr)
 
     def new_image(self, **kwargs):
-        if not Image:
-            raise ImportError("PIL library not found.")
+        if (
+            not self.needs_context
+            and type(self.module_drawer) is SquareModuleDrawer
+            and type(self.eye_drawer) is SquareModuleDrawer
+            and kwargs.get("color_mask") is None
+            and self.embedded_image is None
+        ):
+            return self._plain_image(**kwargs)
 
-        back_color = kwargs.get("back_color", "white")
-        fill_color = kwargs.get("fill_color", "black")
+        self.needs_context = self.needs_processing = True
+        self.color_mask = self._get_color_mask(kwargs)
+        # Draw in a temporary colour that the mask can replace after antialiasing.
+        self.paint_color = tuple(0 for i in self.color_mask.back_color)
+        if self.color_mask.has_transparency:
+            self.paint_color = (*self.color_mask.back_color[:3], 255)
+        # Modules must be distinguishable from the background.
+        if self.paint_color == tuple(self.color_mask.back_color):
+            inverted = (255 - c for c in self.color_mask.back_color[:3])
+            self.paint_color = (*inverted, *self.paint_color[3:])
 
-        try:
-            fill_color = fill_color.lower()
-        except AttributeError:
-            pass
+        mode = (
+            "RGBA"
+            if (
+                self.color_mask.has_transparency
+                or (self.embedded_image and "A" in self.embedded_image.getbands())
+            )
+            else "RGB"
+        )
+        back_color = self.color_mask.back_color
 
-        try:
-            back_color = back_color.lower()
-        except AttributeError:
-            pass
+        return Image.new(mode, (self.pixel_size, self.pixel_height), back_color)
 
-        # L mode (1 mode) color = (r*299 + g*587 + b*114)//1000
-        if fill_color == "black" and back_color == "white":
+    def _plain_image(self, **kwargs):
+        front = kwargs.get("fill_color")
+        back = kwargs.get("back_color")
+        if (
+            front is None or (isinstance(front, str) and front.lower() == "black")
+        ) and (back is None or (isinstance(back, str) and back.lower() == "white")):
             mode = "1"
             fill_color = 0
-            if back_color == "white":
-                back_color = 255
-        elif back_color == "transparent":
-            mode = "RGBA"
-            back_color = None
+            back_color = 255
         else:
-            mode = "RGB"
+            colors = self._solid_colors(kwargs)
+            mode = "RGBA" if colors.has_transparency else "RGB"
+            fill_color = colors.front_color
+            # Preserve the original transparent black background for plain PIL.
+            back_color = (
+                None
+                if isinstance(back, str) and back.lower() == "transparent"
+                else colors.back_color
+            )
 
-        img = Image.new(mode, (self.pixel_size, self.pixel_size), back_color)
+        img = Image.new(mode, (self.pixel_size, self.pixel_height), back_color)
         self.fill_color = fill_color
         self._idr = ImageDraw.Draw(img)
         return img
@@ -47,11 +239,129 @@ class PilImage(qrcode.image.base.BaseImage):
         box = self.pixel_box(row, col)
         self._idr.rectangle(box, fill=self.fill_color)
 
+    def _draw_all_modules(self) -> bool:
+        # A pixel for each module, scaled up, is the same as a square for each
+        # dark one, unless a subclass draws its own.
+        cls = type(self)
+        if self.needs_context or cls.drawrect is not PilImage.drawrect:
+            return False
+        untouched = (
+            cls.new_image is PilImage.new_image
+            and cls.init_new_image is PilImage.init_new_image
+        )
+        if self._img.mode != "1" and (
+            # Painting colour through a mask the size of the image is slower
+            # than drawing the squares, and a second image in colour only pays
+            # for itself in a large one.
+            not untouched or self.pixel_size * self.pixel_height < _RESCALE_PIXELS
+        ):
+            return False
+        width = len(self.modules[0])
+        height = len(self.modules)
+        dark = b"".join(map(bytes, self.modules)).translate(_DARK_MASK)
+        mask = Image.frombytes("L", (width, height), dark)
+        if untouched:
+            # Nothing else has drawn on the background yet, so colour a pixel
+            # for each module and scale the whole image up.
+            small = Image.new(
+                self._img.mode, self._modules_size, self._img.getpixel((0, 0))
+            )
+            small.paste(self.fill_color, (self.border, self.border), mask)
+            if self.box_size != 1:
+                small = small.resize(self._img.size, Image.Resampling.NEAREST)
+            self._img = small
+            self._idr = ImageDraw.Draw(small)
+            return True
+        if self.box_size != 1:
+            mask = mask.resize(
+                (width * self.box_size, height * self.box_size),
+                Image.Resampling.NEAREST,
+            )
+        offset = self.border * self.box_size
+        self._img.paste(self.fill_color, (offset, offset), mask)
+        return True
+
+    def init_new_image(self):
+        if not self.needs_context:
+            return
+        self.color_mask.initialize(self, self._img)
+        super().init_new_image()
+
+    def draw_eye(self, x, y, contours):
+        # Rasterize only the finder at higher resolution. Leave the colour
+        # mask to process it together with the rest of the image.
+        size = 7 * self.box_size
+        scale = 4 * self.box_size
+        mask = Image.new("L", (size * 4, size * 4))
+        draw = ImageDraw.Draw(mask)
+
+        def sample(a, b, c, d, t):
+            u = 1 - t
+            value = u**3 * a + 3 * u**2 * t * b + 3 * u * t**2 * c + t**3 * d
+            # Pillow includes both endpoints. Mirror at the centre so the
+            # left and right edges have identical coverage.
+            return round(value * scale) - (value > 3.5)
+
+        for corners, fill in zip(contours, (255, 0, 255), strict=True):
+            points = []
+            for corner in corners:
+                xs, ys = zip(*corner, strict=True)
+                for step in range(17):
+                    t = step / 16
+                    points.append((sample(*xs, t), sample(*ys, t)))
+            draw.polygon(points, fill=fill)
+        mask = mask.resize((size, size), Image.Resampling.BOX)
+        self._img.paste(self.paint_color, (x, y, x + size, y + size), mask)
+
+    def process(self):
+        self.color_mask.apply_mask(self._img)
+        # Checked here too, for subclasses which override draw_embedded_image().
+        if self.embedded_image:
+            self.draw_embedded_image()
+
+    def draw_embedded_image(self):
+        if not self.embedded_image:
+            return
+        total_width, _ = self._img.size
+        total_width = int(total_width)
+        _, logo_width = logo_box(total_width, self.box_size, self.embedded_image_ratio)
+        region = self.embedded_image
+        width = height = logo_width
+        if region.width > region.height:
+            height = max(1, round(width * region.height / region.width))
+        elif region.height > region.width:
+            width = max(1, round(height * region.width / region.height))
+        region = region.resize((width, height), self.embedded_image_resample)
+        logo_position = ((total_width - width) // 2, (total_width - height) // 2)
+        if "A" in region.getbands():
+            self._img.alpha_composite(region, logo_position)
+        else:
+            self._img.paste(region, logo_position)
+
+    def show(self, *args, **kwargs) -> None:
+        """Delegate to Pillow, including its optional window title."""
+        self._img.show(*args, **kwargs)
+
     def save(self, stream, format=None, **kwargs):
-        kind = kwargs.pop("kind", self.kind)
-        if format is None:
-            format = kind
+        format = save_format(self, stream, format, kwargs.pop("kind", None))
         self._img.save(stream, format=format, **kwargs)
 
+    def _format_for_path(self, path) -> str:
+        return save_format(self, path)
+
     def __getattr__(self, name):
-        return getattr(self._img, name)
+        # Look _img up directly: when it isn't set yet (as on a copy, before
+        # its state is restored), getattr(self, "_img") would come back here.
+        try:
+            img = self.__dict__["_img"]
+        except KeyError:
+            raise AttributeError(name) from None
+        if name == "height":
+            warnings.warn(
+                f"{type(self).__name__}.height returns pixels from Pillow while "
+                f"{type(self).__name__}.width returns QR modules. Use "
+                "img.pixel_size, img.size, or img.get_image().height instead.",
+                UserWarning,
+                stacklevel=_external_stacklevel(),
+            )
+        return getattr(img, name)

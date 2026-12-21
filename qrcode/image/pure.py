@@ -1,56 +1,495 @@
-from itertools import chain
+"""
+PNG output written with the standard library only (zlib and struct).
 
-from qrcode.compat.png import PngWriter
-from qrcode.image.base import BaseImage
+Plain codes use 1 bit per pixel. Antialiased shapes use 4-bit greyscale
+or a 16-entry palette with optional transparency. Gradients, image masks and logos use RGB or RGBA.
+"""
+
+import binascii
+import math
+import os
+import struct
+import zlib
+from collections.abc import Iterator
+
+from qrcode.image.base import (
+    MAX_IMAGE_PIXELS,
+    BaseImage,
+    _format_or_kind,
+    _style_option,
+)
+from qrcode.image.styles.body import BODY_SHAPES, BodyShape
+from qrcode.image.styles.colormasks import ImageColorMask, _Gradient, _mask_colors
+from qrcode.image.styles.embedded import logo_warnings, validate_ratio
+from qrcode.image.styles.eyes import EyeDrawer
+
+BLACK = (0, 0, 0, 255)
+WHITE = (255, 255, 255, 255)
 
 
-class PyPNGImage(BaseImage):
+def to_rgba(color) -> tuple[int, int, int, int]:
     """
-    pyPNG image builder.
+    Convert a color name, "#rgb", "#rrggbb", or RGB(A) tuple to RGBA.
+    """
+    if not isinstance(color, str):
+        rgba = tuple(color)
+        if len(rgba) not in (3, 4) or not all(0 <= c <= 255 for c in rgba):
+            raise ValueError(f"Invalid color {color!r}")
+        return (*rgba, 255)[:4]
+    name = color.lower()
+    if name == "transparent":
+        return (255, 255, 255, 0)
+    if name in ("black", "white"):
+        return BLACK if name == "black" else WHITE
+    if name.startswith("#"):
+        digits = name[1:]
+        if len(digits) not in (3, 6) or any(
+            c not in "0123456789abcdef" for c in digits
+        ):
+            raise ValueError(f"Invalid color {color!r}")
+        if len(digits) == 3:
+            digits = "".join(c * 2 for c in digits)
+        return (*bytes.fromhex(digits), 255)
+    try:
+        from PIL import ImageColor  # noqa: PLC0415
+    except ImportError:
+        msg = f"Unknown color {color!r}: use a hex string or install Pillow"
+        raise ValueError(msg) from None
+    return to_rgba(ImageColor.getrgb(color))
+
+
+def chunk(tag: bytes, data: bytes) -> bytes:
+    """
+    A PNG chunk: length, tag, data, then the CRC of the tag and data.
+    """
+    crc = zlib.crc32(tag + data)
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+
+
+# Each hex digit represents four horizontal samples. Count the dark samples
+# in each digit, then add four rows to obtain 0..16 coverage per pixel.
+_HEX = b"0123456789abcdef"
+_COUNTS = bytes.maketrans(_HEX, bytes(i.bit_count() for i in range(16)))
+
+
+def _smooth_rows(rows, width, greyscale):
+    digits = _HEX[::-1] if greyscale else _HEX
+    levels = bytes.maketrans(
+        bytes(range(17)), bytes(digits[round(i * 15 / 16)] for i in range(17))
+    )
+    samples = (f"{bits:0{width}x}".encode().translate(_COUNTS) for bits in rows)
+    for block in zip(samples, samples, samples, samples, strict=True):
+        # Sum whole rows in parallel. Each byte holds at most 16, so
+        # adjacent pixels cannot carry into one another.
+        coverage = sum(int.from_bytes(row, "big") for row in block).to_bytes(
+            width, "big"
+        )
+        yield coverage.translate(levels)
+
+
+def _palette(back, fill):
+    """Interpolate premultiplied colors to avoid halos on transparent edges."""
+    yield back
+    for i in range(1, 15):
+        a, b = (15 - i) * back[3], i * fill[3]
+        if a + b:
+            rgb = tuple(round((a * back[c] + b * fill[c]) / (a + b)) for c in range(3))
+        else:
+            rgb = back[:3]
+        yield (*rgb, round((a + b) / 15))
+    yield fill
+
+
+class PngImage(BaseImage):
+    """
+    PNG image builder which needs no third party library.
     """
 
     kind = "PNG"
     allowed_kinds = ("PNG",)
     needs_drawrect = False
+    max_pixels = MAX_IMAGE_PIXELS
+    accepted_options = frozenset(
+        {
+            "color_mask",
+            "embedded_image",
+            "embedded_image_path",
+            "embedded_image_ratio",
+            "fill_color",
+            "back_color",
+            "compress_level",
+            "antialias",
+            "body",
+            "module_drawer",
+            "eye",
+            "eye_center",
+            "eye_drawer",
+        }
+    )
+    compress_level = 6
 
-    def new_image(self, **kwargs):
-        if not PngWriter:
-            raise ImportError("PyPNG library not installed.")
+    eyes: EyeDrawer | None = None
 
-        return PngWriter(self.pixel_size, self.pixel_size, greyscale=True, bitdepth=1)
+    def _repr_png_(self) -> bytes:
+        """PNG data for notebook displays."""
+        return self.to_bytes()
 
-    def drawrect(self, row, col):
-        """
-        Not used.
-        """
-
-    def save(self, stream, kind=None):
-        if isinstance(stream, str):
-            stream = open(stream, "wb")
-        self._img.write(stream, self.rows_iter())
-
-    def rows_iter(self):
-        yield from self.border_rows_iter()
-        border_col = [1] * (self.box_size * self.border)
-        for module_row in self.modules:
-            row = (
-                border_col
-                + list(
-                    chain.from_iterable(
-                        ([not point] * self.box_size) for point in module_row
-                    )
-                )
-                + border_col
+    def new_image(
+        self,
+        fill_color=None,
+        back_color=None,
+        color_mask=None,
+        embedded_image=None,
+        embedded_image_path=None,
+        embedded_image_ratio=0.25,
+        compress_level=None,
+        antialias=True,
+        body=None,
+        module_drawer=None,
+        eye=None,
+        eye_center=None,
+        eye_drawer=None,
+    ):
+        body = _style_option("body", body, "module_drawer", module_drawer)
+        if body is not None and (not isinstance(body, str) or body not in BODY_SHAPES):
+            msg = (
+                f"Unknown drawer {body!r} for PNG. Choose from {', '.join(BODY_SHAPES)}"
             )
-            for _ in range(self.box_size):
-                yield row
-        yield from self.border_rows_iter()
+            raise ValueError(msg)
+        self.body = BODY_SHAPES[body] if body and body != "square" else None
+        eye = _style_option("eye", eye, "eye_drawer", eye_drawer)
+        if eye is not None or eye_center is not None:
+            eyes = EyeDrawer(eye, eye_center)
+            if eyes.frame != "square" or eyes.center != "square":
+                self.eyes = eyes
+        if not isinstance(antialias, bool):
+            raise TypeError("antialias must be a boolean")
+        # A 10% gap on each side needs no smoothing at multiples of ten.
+        smooth_body = self.body is not None and (
+            body != "gapped-square" or self.box_size % 10 != 0
+        )
+        self.antialias = (
+            antialias and self.box_size > 1 and (smooth_body or self.eyes is not None)
+        )
+        if compress_level is not None:
+            if type(compress_level) is not int or compress_level not in range(10):
+                raise ValueError("compress_level must be an integer from 0 to 9")
+            self.compress_level = compress_level
+        validate_ratio(embedded_image_ratio)
+        self.embedded_image_ratio = embedded_image_ratio
+        self.logo = self.mask = None
+        if embedded_image is not None or embedded_image_path is not None:
+            from qrcode.image._png_images import decode  # noqa: PLC0415
 
-    def border_rows_iter(self):
-        border_row = [1] * (self.box_size * (self.width + self.border * 2))
-        for _ in range(self.border * self.box_size):
-            yield border_row
+            self.logo = decode(embedded_image, embedded_image_path)
+        self.gradient: _Gradient | None = None
+        if color_mask is not None:
+            fill_color, back_color, paint = _mask_colors(
+                color_mask, fill_color, back_color, allow_image=True
+            )
+            if isinstance(paint, ImageColorMask):
+                from qrcode.image._png_images import decode  # noqa: PLC0415
+
+                self.mask = decode(paint.color_mask_image, paint.color_mask_path)
+            else:
+                self.gradient = paint
+        self.fill_color = BLACK if fill_color is None else to_rgba(fill_color)
+        self.back_color = WHITE if back_color is None else to_rgba(back_color)
+        if self.gradient or self.mask or self.logo:
+            self.greyscale = False
+            self.channels = (
+                3 if self.back_color[3] == 255 and self.fill_color[3] == 255 else 4
+            )
+            return
+        # Black on white is the common case, and greyscale needs no palette.
+        self.greyscale = (self.fill_color, self.back_color) == (BLACK, WHITE)
+
+    def warnings_for(self, qr):
+        if self.logo:
+            yield from logo_warnings(qr)
+
+    def save(self, stream, format=None, *, kind=None):
+        format = _format_or_kind(format, kind)
+        if format is None:
+            self.check_path_kind(stream)
+        self.check_kind(format)
+        data = self.to_bytes()
+        if isinstance(stream, (str, bytes, os.PathLike)):
+            with open(stream, "wb") as f:  # noqa: PTH123 (Path rejects bytes PathLike)
+                f.write(data)
+        else:
+            stream.write(data)
+
+    def to_bytes(self, format=None, *, kind=None) -> bytes:
+        self.check_kind(_format_or_kind(format, kind))
+        size = self.pixel_size
+        depth = 4 if self.antialias else 1
+        color_type = 0 if self.greyscale else 3
+        if self.gradient or self.mask or self.logo:
+            depth = 8
+            color_type = 2 if self.channels == 3 else 6
+            color_chunks = b""
+        elif self.greyscale:
+            color_chunks = b""
+        else:
+            colors = (
+                tuple(_palette(self.back_color, self.fill_color))
+                if self.antialias
+                else (self.back_color, self.fill_color)
+            )
+            palette = bytes(channel for color in colors for channel in color[:3])
+            color_chunks = chunk(b"PLTE", palette)
+            if self.back_color[3] < 255 or self.fill_color[3] < 255:
+                alpha = bytes(color[3] for color in colors)
+                color_chunks += chunk(b"tRNS", alpha)
+        # Width, height, bit depth, color type,
+        # then deflate compression, adaptive filtering and no interlace.
+        header = struct.pack(
+            ">IIBBBBB",
+            size,
+            self.pixel_height,
+            depth,
+            color_type,
+            0,
+            0,
+            0,
+        )
+        # A 16 KiB window and smaller zlib buffers roughly halve peak memory
+        # in our PNG benchmarks with little change in file size.
+        compressor = zlib.compressobj(self.compress_level, wbits=14, memLevel=6)
+        pixels = [compressor.compress(block) for block in self._iter_scanlines()]
+        pixels.append(compressor.flush())
+        return b"".join(
+            (
+                b"\x89PNG\r\n\x1a\n",
+                chunk(b"IHDR", header),
+                color_chunks,
+                chunk(b"IDAT", b"".join(pixels)),
+                chunk(b"IEND", b""),
+            )
+        )
+
+    def scanlines(self) -> bytes:
+        """
+        Return all uncompressed PNG scanlines.
+        """
+        return b"".join(self._iter_scanlines())
+
+    def _iter_scanlines(self) -> Iterator[bytes]:
+        """
+        Yield one module row at a time, including its repeated pixel rows.
+
+        Write the first row of each module and any changes in styled rows
+        with filter type 0. Repeated rows use filter type 2 ("Up"), which
+        stores differences from the row above as all zeros.
+        """
+        if self.mask or self.logo:
+            from qrcode.image._png_images import scanlines  # noqa: PLC0415
+
+            yield from scanlines(self)
+            return
+        if self.gradient:
+            yield from self._gradient_lines(self.gradient)
+            return
+        # In greyscale, 0 is black. In the palette, 0 is the background.
+        full = b"f" if self.antialias else b"1"
+        light, dark = (full, b"0") if self.greyscale else (b"0", full)
+        per_byte = 2 if self.antialias else 8
+        box = self.box_size
+        size = self.pixel_size
+        row_bytes = (size + per_byte - 1) // per_byte
+        quiet = light * (self.border * box)
+        # The bits after the last pixel, which fill up the final byte.
+        end = quiet + light * (row_bytes * per_byte - size)
+        on, off = dark * box, light * box
+
+        def scanline(bits: bytes) -> bytes:
+            if self.antialias:
+                return b"\0" + binascii.unhexlify(bits)
+            return b"\0" + int(bits, 2).to_bytes(row_bytes, "big")
+
+        same_as_above = b"\2" + bytes(row_bytes)
+        repeats = same_as_above * (box - 1)
+
+        def border_rows() -> Iterator[bytes]:
+            if self.border:
+                yield scanline(light * (row_bytes * per_byte)) + repeats
+                for _ in range(self.border - 1):
+                    yield same_as_above + repeats
+
+        yield from border_rows()
+        if box > 1 and (self.body or self.eyes):
+            for line in self._styled_lines(on, off):
+                yield same_as_above if line is None else scanline(quiet + line + end)
+        else:
+            for row in self.modules:
+                # bytes() of a row of modules is a zero or one for each.
+                bits = bytes(row).replace(b"\1", on).replace(b"\0", off)
+                yield scanline(quiet + bits + end) + repeats
+        yield from border_rows()
+
+    def _coverage(self):
+        """Yield binary or 4-bit coverage for each row inside the quiet zone."""
+        box = self.box_size
+        off = b"0" * box
+        if box > 1 and (self.body or self.eyes):
+            on = (b"f" if self.antialias else b"1") * box
+            levels = (
+                bytes.maketrans(_HEX, bytes(range(16)))
+                if self.antialias
+                else bytes.maketrans(b"01", b"\0\1")
+            )
+            for line in self._styled_lines(on, off):
+                if line is not None:
+                    coverage = line.translate(levels)
+                yield coverage
+        else:
+            for row in self.modules:
+                line = bytes(row).replace(b"\1", b"\1" * box).replace(b"\0", bytes(box))
+                for _ in range(box):
+                    yield line
+
+    def _gradient_ramp(self, gradient: _Gradient):
+        """Precompute each gradient color and its antialiased edge shades."""
+        bg = self.back_color
+        for step in range(256):
+            t = step / 255
+            color = tuple(
+                round(a + (b - a) * t)
+                for a, b in zip(gradient.start, gradient.end, strict=True)
+            )
+            # Composite translucent stops over the background, as SVG does.
+            if color[3] != 255:
+                remaining = (1 - color[3] / 255) * bg[3]
+                opacity = color[3] + remaining
+                if opacity:
+                    rgb = tuple(
+                        round((color[i] * color[3] + bg[i] * remaining) / opacity)
+                        for i in range(3)
+                    )
+                    color = (*rgb, round(opacity))
+                else:
+                    color = bg
+            if self.antialias:
+                yield tuple(bytes(c[: self.channels]) for c in _palette(bg, color))
+            else:
+                yield (bytes(bg[: self.channels]), bytes(color[: self.channels]))
+
+    def _gradient_lines(self, gradient: _Gradient):
+        """Stream RGB or RGBA rows, including a solid quiet zone."""
+        size = self.pixel_size
+        edge = self.border * self.box_size
+        bg = bytes(self.back_color[: self.channels])
+        quiet = bg * edge
+        blank = b"\0" + bg * size
+        for _ in range(edge):
+            yield blank
+
+        ramp = list(self._gradient_ramp(gradient))
+        coords = range(edge, size - edge)
+        if gradient.kind in ("horizontal", "vertical"):
+            axis = [ramp[round(255 * x / size)] for x in coords]
+        elif gradient.kind == "square":
+            axis = [ramp[round(255 * abs(2 * x - size) / size)] for x in coords]
+        else:
+            squares = [(2 * x - size) ** 2 for x in coords]
+            scale = 255 / (size * math.sqrt(2))
+
+        for y, coverage in enumerate(self._coverage()):
+            if gradient.kind == "vertical":
+                pixels = b"".join(map(axis[y].__getitem__, coverage))
+            elif gradient.kind == "radial":
+                dy2 = squares[y]
+                pixels = b"".join(
+                    ramp[round(math.sqrt(dx2 + dy2) * scale)][a] if a else bg
+                    for dx2, a in zip(squares, coverage, strict=True)
+                )
+            else:
+                colors = axis
+                if gradient.kind == "square":
+                    # max(abs(x - mid), abs(y - mid)) is constant in the middle.
+                    left = min(y, len(axis) - y)
+                    right = len(axis) - left
+                    colors = axis[:left] + [axis[y]] * (right - left) + axis[right:]
+                pixels = b"".join(
+                    row[a] for row, a in zip(colors, coverage, strict=True)
+                )
+            yield b"\0" + quiet + pixels + quiet
+        for _ in range(edge):
+            yield blank
+
+    def _body_tile(self, shape: BodyShape, corners, light, dark):
+        box = self.box_size
+        if not self.antialias:
+            return tuple(
+                light * a + dark * (b - a) + light * (box - b)
+                for a, b in shape.spans(box, corners)
+            )
+        # Convert each high-resolution span to an eye-style row of bits.
+        size = 4 * box
+        rows = (
+            (1 << (size - a)) - (1 << (size - b)) for a, b in shape.spans(size, corners)
+        )
+        return tuple(_smooth_rows(rows, box, self.greyscale))
+
+    def _styled_lines(self, on, off):
+        """Cache module tiles by corner pattern, streaming one module row at a time."""
+        box = self.box_size
+        light, dark = off[:1], on[:1]
+        blank, solid = (off,) * box, (on,) * box
+        tiles = {}
+        shape = self.body
+        # Reverse the top-left eye vertically for both opposite corners.
+        eyes = ()
+        if self.eyes and self.antialias:
+            eyes = tuple(
+                _smooth_rows(self.eyes.bit_rows(4 * box), 7 * box, self.greyscale)
+            )
+        elif self.eyes:
+            table = bytes.maketrans(b"01", light + dark)
+            eyes = tuple(
+                f"{bits:0{7 * box}b}".encode().translate(table)
+                for bits in self.eyes.bit_rows(box)
+            )
+        mirrored = eyes[::-1]
+        # A Micro QR Code has only the top-left eye.
+        right = bool(eyes) and (0, self.width - 7) in self.eye_positions
+        below = (self.width - 7, 0) in self.eye_positions
+        for y, row in enumerate(self.modules):
+            top = y < 7
+            bottom = below and y >= self.width - 7
+            start = 7 if eyes and (top or bottom) else 0
+            stop = self.width - 7 if right and top else self.width
+            parts = []
+            i = (y if top else y - self.width + 7) * box
+            if start:
+                parts.append((eyes if top else mirrored)[i : i + box])
+            for x in range(start, stop):
+                if not row[x]:
+                    parts.append(blank)
+                elif not shape or self.is_eye(y, x):
+                    parts.append(solid)
+                else:
+                    corners = shape.corners(
+                        y > 0 and self.modules[y - 1][x],
+                        x + 1 < self.width and row[x + 1],
+                        y + 1 < self.modules_height and self.modules[y + 1][x],
+                        x > 0 and row[x - 1],
+                    )
+                    if corners not in tiles:
+                        tiles[corners] = self._body_tile(shape, corners, light, dark)
+                    parts.append(tiles[corners])
+            if right and top:
+                parts.append(mirrored[i : i + box])
+            previous = None
+            for pieces in zip(*parts, strict=True):
+                line = b"".join(pieces)
+                if line == previous:
+                    yield None
+                else:
+                    yield line
+                    previous = line
 
 
-# Keeping this for backwards compatibility.
-PymagingImage = PyPNGImage
+# The name from when this needed the pypng library.
+PyPNGImage = PngImage

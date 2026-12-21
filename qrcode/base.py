@@ -1,4 +1,5 @@
 from typing import NamedTuple
+
 from qrcode import constants
 
 EXP_TABLE = list(range(256))
@@ -244,7 +245,7 @@ def gexp(n):
 class Polynomial:
     def __init__(self, num, shift):
         if not num:  # pragma: no cover
-            raise Exception(f"{len(num)}/{shift}")
+            raise ValueError(f"{len(num)}/{shift}")
 
         offset = 0
         for offset in range(len(num)):
@@ -267,6 +268,8 @@ class Polynomial:
 
         for i, item in enumerate(self):
             for j, other_item in enumerate(other):
+                if item == 0 or other_item == 0:
+                    continue
                 num[i + j] ^= gexp(glog(item) + glog(other_item))
 
         return Polynomial(num, 0)
@@ -276,11 +279,17 @@ class Polynomial:
         if difference < 0:
             return self
 
+        if self[0] == 0:
+            num = list(self[1:])
+            if difference:
+                num.append(0)
+            return Polynomial(num, 0) % other
+
         ratio = glog(self[0]) - glog(other[0])
 
         num = [
             item ^ gexp(glog(other_item) + ratio)
-            for item, other_item in zip(self, other)
+            for item, other_item in zip(self, other, strict=False)
         ]
         if difference:
             num.extend(self[-difference:])
@@ -296,9 +305,8 @@ class RSBlock(NamedTuple):
 
 def rs_blocks(version, error_correction):
     if error_correction not in RS_BLOCK_OFFSET:  # pragma: no cover
-        raise Exception(
-            "bad rs block @ version: %s / error_correction: %s"
-            % (version, error_correction)
+        raise ValueError(
+            f"bad rs block @ version: {version} / error_correction: {error_correction}"
         )
     offset = RS_BLOCK_OFFSET[error_correction]
     rs_block = RS_BLOCK_TABLE[(version - 1) * 4 + offset]

@@ -1,0 +1,17 @@
+<svg viewBox="0 0 68 48" fill="none">
+  <rect x="8" y="8" width="26" height="26" rx="3" class="art-surface art-stroke" stroke-width="2.4"/>
+  <rect x="15" y="15" width="12" height="12" rx="1.5" class="art-ink"/>
+  <line x1="4" y1="21" x2="38" y2="21" class="art-stroke-coral" stroke-width="1.7" stroke-linecap="round"/>
+  <circle cx="4" cy="21" r="2" class="art-coral"/>
+  <circle cx="38" cy="21" r="2" class="art-coral"/>
+  <rect x="42" y="19.5" width="3.5" height="3.5" rx="0.8" class="art-accent"/>
+  <rect x="48.5" y="19.5" width="3.5" height="3.5" rx="0.8" class="art-accent" opacity="0.45"/>
+  <rect x="55" y="19.5" width="3.5" height="3.5" rx="0.8" class="art-accent"/>
+  <rect x="8" y="38.5" width="3.5" height="3" rx="0.8" class="art-accent"/>
+  <rect x="13" y="38.5" width="3.5" height="3" rx="0.8" class="art-soft"/>
+  <rect x="18" y="38.5" width="8.5" height="3" rx="0.8" class="art-coral"/>
+  <rect x="28" y="38.5" width="3.5" height="3" rx="0.8" class="art-soft"/>
+  <rect x="33" y="38.5" width="3.5" height="3" rx="0.8" class="art-accent"/>
+  <rect x="45.5" y="29" width="11" height="11" rx="2" class="art-soft art-stroke-accent" stroke-width="1.6"/>
+  <rect x="49.5" y="33" width="3" height="3" rx="0.6" class="art-accent"/>
+</svg>

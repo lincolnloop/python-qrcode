@@ -1,50 +1,86 @@
-.\" Manpage for qr
-.TH QR 1 "6 Feb 2023" "7.4.2" "Python QR tool"
+.\" Made by doc/make_manpage.py from the qr script's options.
+.TH QR 1 "21 Dec 2026" "9.0rc1" "User Commands"
 .SH NAME
-qr \- script to create QR codes at the command line
+qr \- Convert stdin (or the data argument) to a QR Code
 .SH SYNOPSIS
-qr [\-\-help] [\-\-factory=FACTORY] [\-\-optimize=OPTIMIZE] [\-\-error\-correction=LEVEL] [data]
+qr [options] [\-\-] [data]
 .SH DESCRIPTION
-This script uses the python qrcode module. It can take data from stdin or from the commandline and generate a QR code.
-Normally it will output the QR code as ascii art to the terminal. If the output is piped to a file, it will output the image (default type of PNG).
+When stdout is a terminal the QR Code is printed as Unicode block art; when stdout is redirected or \-\-output is set an image or text file is written (PNG by default, SVG for .svg, text for .txt, or Pillow formats by suffix).
+.PP
+Put \-\- before data which may start with a dash, so that it isn't read as an option: qr \-\- "$data"
+.SH ARGUMENTS
+.TP
+data
+The data to encode. Read from stdin when not given, less one trailing newline (as echo adds).
 .SH OPTIONS
-.PP
-\fB\ \-h, \-\-help\fR
-.RS 4
-Show a help message.
-.RE
-
-.PP
-\fB\ \-\-factory=FACTORY\fR
-.RS 4
-Full python path to the image factory class to create the
-image with. You can use the following shortcuts to the
-built-in image factory classes: pil (default), png (
-default if pillow is not installed), svg, svg-fragment,
-svg-path.
-.RE
-
-.PP
-\fB\ \-\-optimize=OPTIMIZE\fR
-.RS 4
-Optimize the data by looking for chunks of at least this
-many characters that could use a more efficient encoding
-method. Use 0 to turn off chunk optimization.
-.RE
-
-.PP
-\fB\ \-\-error\-correction=LEVEL\fR
-.RS 4
-The error correction level to use. Choices are L (7%),
-M (15%, default), Q (25%), and H (30%).
-.RE
-
-.PP
-\fB\ data\fR
-.RS 4
-The data from which the QR code will be generated.
-.RE
-
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+show this help message and exit
+.TP
+\fB\-\-version\fR
+show program's version number and exit
+.SH SYMBOL OPTIONS
+.TP
+\fB\-\-micro\fR
+Make a Micro QR Code (versions M1 to M4), which holds much less data: 35 digits or 15 bytes at most. The error correction level defaults to the lowest of the smallest version which fits (and has no H), the border to 2 and the mask patterns are 0\-3.
+.TP
+\fB\-\-rmqr\fR
+Make an rMQR Code (Rectangular Micro QR Code), a strip from 7 to 17 modules high: the version with the smallest area which fits the data, which is at most 361 digits or 150 bytes. The error correction level is M or H, the border defaults to 2 and there is one mask pattern.
+.TP
+\fB\-\-rows\fR=\fIROWS\fR
+Make an rMQR Code with this many rows of modules (7, 9, 11, 13, 15 or 17): the version with the smallest area of that height which fits the data. Implies \-\-rmqr.
+.TP
+\fB\-\-qr\-version\fR=\fIVERSION\fR
+Make this version, rather than the smallest which fits the data: 1 to 40, M1 to M4 for a Micro QR Code, or the name of an rMQR version such as R13x43. M1 to M4 imply \-\-micro, and an rMQR name \-\-rmqr.
+.TP
+\fB\-\-error\-correction\fR=\fILEVEL\fR
+The error correction level to use: L (7%), M (15%, default), Q (25%) or H (30%), in either case. With \-\-logo, the default is H. With \-\-micro, the default is the lowest level of the version used, and there is no H. With \-\-rmqr, there is only M and H.
+.TP
+\fB\-\-mask\-pattern\fR=\fIPATTERN\fR
+The mask pattern (0\-7, or 0\-3 with \-\-micro) to use. By default the pattern that scores best under the standard rules is chosen automatically. An rMQR Code has only one.
+.TP
+\fB\-\-no\-optimize\fR
+Encode the data as a single chunk rather than splitting it into the numeric, alphanumeric and byte chunks which make the smallest code.
+.SH IMAGE OPTIONS
+.TP
+\fB\-\-factory\fR=\fIFACTORY\fR
+Full python path to the image factory class to create the image with. You can use the following shortcuts to the built\-in image factory classes: pil, png, svg, svg\-fill, svg\-fragment, svg\-path, svg\-path\-fill or text. A full path is imported, so only give one which you trust.
+.TP
+\fB\-\-body\fR=\fISHAPE\fR
+The shape of the data modules. For pil, png, svg, svg\-fill, svg\-fragment, svg\-path and svg\-path\-fill, use: circle, gapped\-circle, gapped\-square, horizontal\-bars, rounded, soft, square or vertical\-bars. Ignored for implicit text output (terminal, \-\-text, .txt); rejected with \-\-factory=text.
+.TP
+\fB\-\-eye\fR=\fISTYLE\fR
+The style of the three finder patterns (the eyes): square, rounded, soft, squircle, leaf or bevel. The center follows it unless \-\-eye\-center is given. A Micro QR or rMQR Code keeps a square frame, as scanners find it by its outline. Ignored for implicit text output.
+.TP
+\fB\-\-eye\-center\fR=\fISTYLE\fR
+The style of the centers of the eyes: square, rounded, soft, squircle, leaf, bevel, circle, cushion or extra\-rounded. Ignored for implicit text output.
+.TP
+\fB\-\-logo\fR=\fIPATH\fR
+An image (PNG, or any format Pillow reads) to put in the middle of the code. The error correction level defaults to H, which reads best with part of the code covered. Not for an rMQR Code. Ignored for implicit text output.
+.TP
+\fB\-\-logo\-ratio\fR=\fIRATIO\fR
+The width of the \-\-logo as a fraction of the code's, more than 0 and at most 1 (default: 0.25). A larger logo covers more of the code and is harder to read.
+.TP
+\fB\-\-box\-size\fR=\fISIZE\fR
+The size of each box in pixels, or in SVG units (default: 10). Ignored for text output.
+.TP
+\fB\-\-border\fR=\fIBOXES\fR
+The border thickness in boxes (default: 4, the minimum in the specification, or 2 with \-\-micro or \-\-rmqr).
+.TP
+\fB\-\-fill\-color\fR=\fICOLOR\fR
+Foreground color for the QR modules (e.g. 'black', '#1d3557'). Ignored for implicit text output (terminal, \-\-text, .txt); rejected with \-\-factory=text.
+.TP
+\fB\-\-back\-color\fR=\fICOLOR\fR
+Background color (e.g. 'white', 'transparent', '#f1faee'). Ignored for implicit text output (terminal, \-\-text, .txt); rejected with \-\-factory=text.
+.SH OUTPUT OPTIONS
+.TP
+\fB\-o\fR, \fB\-\-output\fR=\fIPATH\fR
+The output file, or '\-' for stdout (the default). A '.svg' suffix selects the 'svg\-path' factory and a '.txt' suffix the 'text' factory when \-\-factory and \-\-text are not given; a PNG ('.png', or stdout) is written by the built\-in 'png' factory, or by Pillow for a colour or logo which only Pillow reads; with Pillow, other suffixes pick that format. A suffix the selected factory can't write is an error.
+.TP
+\fB\-\-text\fR
+Write Unicode block art, as in a terminal, even if stdout is redirected or \-\-output is set, whatever its suffix.
+.TP
+\fB\-\-invert\fR
+Swap the solid and empty blocks of text output, for light text on a dark background. Terminal output is always light on dark.
 .SH SEE ALSO
-https://github.com/lincolnloop/python-qrcode/
-
+https://github.com/lincolnloop/python\-qrcode/

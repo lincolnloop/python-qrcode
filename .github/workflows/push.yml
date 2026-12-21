@@ -1,25 +1,38 @@
 name: Testsuite Run
 
-on: [push]
+on:
+  push:
+  pull_request:
+  # The release workflow runs the tests before it publishes.
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  test:
+    name: Test Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
     strategy:
-      max-parallel: 4
+      fail-fast: false
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
         with:
           python-version: ${{ matrix.python-version }}
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
 
-      - name: Install dependencies
-        run: |
-          pip install --disable-pip-version-check tox tox-gh-actions
-      - name: Test with tox
-        run: tox
+      - name: Test with pil
+        run: uv run --isolated --no-default-groups --group test --extra pil pytest
+
+      - name: Test with png
+        run: uv run --isolated --no-default-groups --group test --extra png pytest
+
+      - name: Test with none
+        run: uv run --isolated --no-default-groups --group test pytest

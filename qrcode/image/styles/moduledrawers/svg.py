@@ -2,8 +2,9 @@ import abc
 from decimal import Decimal
 from typing import TYPE_CHECKING, NamedTuple
 
-from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
 from qrcode.compat.etree import ET
+from qrcode.image.styles.body import BODY_SHAPES, GAP_RATIO
+from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
 
 if TYPE_CHECKING:
     from qrcode.image.svg import SvgFragmentImage, SvgPathImage
@@ -24,6 +25,7 @@ class BaseSvgQRModuleDrawer(QRModuleDrawer):
     img: "SvgFragmentImage"
 
     def __init__(self, *, size_ratio: Decimal = Decimal(1), **kwargs):
+        super().__init__(**kwargs)
         self.size_ratio = size_ratio
 
     def initialize(self, *args, **kwargs) -> None:
@@ -52,7 +54,6 @@ class SvgQRModuleDrawer(BaseSvgQRModuleDrawer):
 
     def initialize(self, *args, **kwargs) -> None:
         super().initialize(*args, **kwargs)
-        self.tag_qname = ET.QName(self.img._SVG_namespace, self.tag)
 
     def drawrect(self, box, is_active: bool):
         if not is_active:
@@ -71,7 +72,7 @@ class SvgSquareDrawer(SvgQRModuleDrawer):
     def el(self, box):
         coords = self.coords(box)
         return ET.Element(
-            self.tag_qname,  # type: ignore
+            self.tag,
             x=self.img.units(coords.x0),
             y=self.img.units(coords.y0),
             width=self.unit_size,
@@ -80,6 +81,7 @@ class SvgSquareDrawer(SvgQRModuleDrawer):
 
 
 class SvgCircleDrawer(SvgQRModuleDrawer):
+    supports_eyes = False
     tag = "circle"
 
     def initialize(self, *args, **kwargs) -> None:
@@ -89,7 +91,7 @@ class SvgCircleDrawer(SvgQRModuleDrawer):
     def el(self, box):
         coords = self.coords(box)
         return ET.Element(
-            self.tag_qname,  # type: ignore
+            self.tag,
             cx=self.img.units(coords.xh),
             cy=self.img.units(coords.yh),
             r=self.radius,
@@ -108,20 +110,6 @@ class SvgPathQRModuleDrawer(BaseSvgQRModuleDrawer):
     def subpath(self, box) -> str: ...
 
 
-class SvgCompressedDrawer(BaseSvgQRModuleDrawer):
-    img: "SvgPathImage"
-
-    def drawrect(self, box, is_active: bool):
-        if not is_active:
-            return
-        coords = self.coords(box)
-        x0 = self.img.units(coords.x0, text=False)
-        y0 = self.img.units(coords.y0, text=False)
-        assert self.img.units(coords.x1, text=False) - 1 == x0
-        assert self.img.units(coords.y1, text=False) - 1 == y0
-        self.img._points.append([int(x0), int(y0)])
-
-
 class SvgPathSquareDrawer(SvgPathQRModuleDrawer):
     def subpath(self, box) -> str:
         coords = self.coords(box)
@@ -134,6 +122,8 @@ class SvgPathSquareDrawer(SvgPathQRModuleDrawer):
 
 
 class SvgPathCircleDrawer(SvgPathQRModuleDrawer):
+    supports_eyes = False
+
     def initialize(self, *args, **kwargs) -> None:
         super().initialize(*args, **kwargs)
 
@@ -141,7 +131,7 @@ class SvgPathCircleDrawer(SvgPathQRModuleDrawer):
         coords = self.coords(box)
         x0 = self.img.units(coords.x0, text=False)
         yh = self.img.units(coords.yh, text=False)
-        h = self.img.units(self.box_half - self.box_delta, text=False)
+        radius = self.img.units(self.box_half, text=False)
         x1 = self.img.units(coords.x1, text=False)
 
         # rx,ry is the centerpoint of the arc
@@ -150,4 +140,104 @@ class SvgPathCircleDrawer(SvgPathQRModuleDrawer):
         # 3? is the sweep flag
         # x,y is the point the arc is drawn to
 
-        return f"M{x0},{yh}A{h},{h} 0 0 0 {x1},{yh}A{h},{h} 0 0 0 {x0},{yh}z"
+        return f"M{x0},{yh}A{radius},{radius} 0 0 0 {x1},{yh}A{radius},{radius} 0 0 0 {x0},{yh}z"
+
+
+class SvgConnectedDrawer(QRModuleDrawer):
+    """Use elliptical arcs on exposed corners and straight edges at joins."""
+
+    img: "SvgFragmentImage"
+    needs_neighbors = True
+
+    def __init__(self, style):
+        self.shape = BODY_SHAPES[style]
+
+    def initialize(self, img):
+        super().initialize(img)
+        self.paths = {}
+
+    def drawrect(self, box, is_active):
+        if not is_active:
+            return
+        shape = self.shape
+        if shape.join_x != shape.join_y:
+            # One path per run avoids hairline seams at fractional zoom.
+            if not (is_active.W if shape.join_x else is_active.N):
+                self._bar(box[0])
+            return
+        corners = shape.corners(is_active.N, is_active.E, is_active.S, is_active.W)
+        if corners not in self.paths:
+            self.paths[corners] = self._path(corners)
+        dx, dy, path = self.paths[corners]
+        x, y = box[0]
+        self.img._add_shape_path(f"M{x + dx:g},{y + dy:g}{path}")
+
+    def _bar(self, origin):
+        x, y = origin
+        box = self.img.box_size
+        row, col = y // box - self.img.border, x // box - self.img.border
+        horizontal = self.shape.join_x
+        step_y, step_x = (0, 1) if horizontal else (1, 0)
+        length = 0
+        while True:
+            row += step_y
+            col += step_x
+            if (
+                row >= self.img.modules_height
+                or col >= self.img.width
+                or not self.img.modules[row][col]
+            ):
+                break
+            length += box
+        rx, ry = self.shape.width * box / 2, self.shape.height * box / 2
+        arc = f"a{rx:g},{ry:g} 0 0 1 "
+        if horizontal:
+            path = f"M{x + rx:g},{y + box / 2 - ry:g}h{length}{arc}0,{2 * ry:g}h{-length}{arc}0,{-2 * ry:g}z"
+        else:
+            path = f"M{x + box / 2 + rx:g},{y + ry:g}v{length}{arc}{-2 * rx:g},0v{-length}{arc}{2 * rx:g},0z"
+        self.img._add_shape_path(path)
+
+    def _path(self, corners):
+        # Start at the top midpoint. Each quadrant is an arc or two lines.
+        box = self.img.box_size
+        hx, hy = self.shape.width * box / 2, self.shape.height * box / 2
+        rx, ry = hx * self.shape.radius, hy * self.shape.radius
+        nw, ne, se, sw = corners
+        arc = f"a{rx:g},{ry:g} 0 0 1 "
+        parts = []
+        for curved, sx, sy, horizontal in (
+            (ne, 1, 1, True),
+            (se, -1, 1, False),
+            (sw, -1, -1, True),
+            (nw, 1, -1, False),
+        ):
+            x, y = sx * hx, sy * hy
+            if curved:
+                # Straight runs either side of the arc vanish at full radius.
+                lead, tail = (
+                    (f"h{x - sx * rx:g}", f"v{y - sy * ry:g}")
+                    if horizontal
+                    else (f"v{y - sy * ry:g}", f"h{x - sx * rx:g}")
+                )
+                if self.shape.radius == 1:
+                    lead = tail = ""
+                parts.append(f"{lead}{arc}{sx * rx:g},{sy * ry:g}{tail}")
+            elif horizontal:
+                parts.append(f"h{x:g}v{y:g}")
+            else:
+                parts.append(f"v{y:g}h{x:g}")
+        return box / 2, box / 2 - hy, "".join(parts) + "z"
+
+
+def body_aliases(square, circle):
+    gap = Decimal(str(GAP_RATIO))
+    return {
+        "square": (square, {}),
+        "circle": (circle, {}),
+        "gapped-circle": (circle, {"size_ratio": gap}),
+        "gapped-square": (square, {"size_ratio": gap}),
+        **{
+            name: (SvgConnectedDrawer, {"style": name})
+            for name in ("rounded", "soft", "horizontal-bars", "vertical-bars")
+        },
+    }

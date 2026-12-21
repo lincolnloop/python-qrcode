@@ -1,0 +1,19 @@
+<svg viewBox="0 0 68 48" fill="none">
+  <rect x="8" y="6" width="22" height="22" rx="3" class="art-surface art-stroke" stroke-width="2.2"/>
+  <rect x="12" y="10" width="8" height="8" rx="1.2" class="art-ink"/>
+  <rect x="23" y="11" width="3" height="3" rx="0.6" class="art-accent"/>
+  <rect x="23" y="18" width="3" height="3" rx="0.6" class="art-accent" opacity="0.45"/>
+  <rect x="12" y="22" width="3" height="3" rx="0.6" class="art-coral"/>
+  <rect x="18" y="22" width="3" height="3" rx="0.6" class="art-accent"/>
+  <rect x="36" y="8" width="24" height="3" rx="0.8" class="art-soft"/>
+  <rect x="36" y="14" width="16" height="3" rx="0.8" class="art-soft"/>
+  <rect x="4" y="33" width="60" height="11" rx="2.5" class="art-surface art-stroke" stroke-width="2"/>
+  <rect x="7.5" y="35.5" width="6" height="6" rx="1" class="art-ink"/>
+  <rect x="17" y="35.5" width="3" height="3" rx="0.6" class="art-accent"/>
+  <rect x="23" y="38.5" width="3" height="3" rx="0.6" class="art-coral"/>
+  <rect x="29" y="35.5" width="3" height="3" rx="0.6" class="art-accent" opacity="0.45"/>
+  <rect x="35" y="38.5" width="3" height="3" rx="0.6" class="art-accent"/>
+  <rect x="41" y="35.5" width="3" height="3" rx="0.6" class="art-coral"/>
+  <rect x="47" y="38.5" width="3" height="3" rx="0.6" class="art-accent"/>
+  <rect x="55.5" y="35.5" width="5" height="6" rx="1" class="art-soft art-stroke-accent" stroke-width="1.4"/>
+</svg>

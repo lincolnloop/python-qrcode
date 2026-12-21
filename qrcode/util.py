@@ -1,8 +1,8 @@
 import math
 import re
-from typing import List
+from functools import cache
 
-from qrcode import LUT, base, exceptions
+from qrcode import base, exceptions
 from qrcode.base import RSBlock
 
 # QR encoding modes.
@@ -112,19 +112,23 @@ BIT_LIMIT_TABLE = [
 ]
 
 
-def BCH_type_info(data):
-    d = data << 10
-    while BCH_digit(d) - BCH_digit(G15) >= 0:
-        d ^= G15 << (BCH_digit(d) - BCH_digit(G15))
+def _bch_remainder(data, generator, shift):
+    """
+    The remainder of dividing the data, shifted up by ``shift`` bits, by the
+    generator polynomial: the BCH check bits to put below the data.
+    """
+    d = data << shift
+    while BCH_digit(d) - BCH_digit(generator) >= 0:
+        d ^= generator << (BCH_digit(d) - BCH_digit(generator))
+    return d
 
-    return ((data << 10) | d) ^ G15_MASK
+
+def BCH_type_info(data):
+    return ((data << 10) | _bch_remainder(data, G15, 10)) ^ G15_MASK
 
 
 def BCH_type_number(data):
-    d = data << 12
-    while BCH_digit(d) - BCH_digit(G18) >= 0:
-        d ^= G18 << (BCH_digit(d) - BCH_digit(G18))
-    return (data << 12) | d
+    return (data << 12) | _bch_remainder(data, G18, 12)
 
 
 def BCH_digit(data):
@@ -159,16 +163,15 @@ def mask_func(pattern):
         return lambda i, j: ((i * j) % 2 + (i * j) % 3) % 2 == 0
     if pattern == 7:  # 111
         return lambda i, j: ((i * j) % 3 + (i + j) % 2) % 2 == 0
-    raise TypeError("Bad mask pattern: " + pattern)  # pragma: no cover
+    raise ValueError(f"Bad mask pattern: {pattern!r}")
 
 
 def mode_sizes_for_version(version):
     if version < 10:
         return MODE_SIZE_SMALL
-    elif version < 27:
+    if version < 27:
         return MODE_SIZE_MEDIUM
-    else:
-        return MODE_SIZE_LARGE
+    return MODE_SIZE_LARGE
 
 
 def length_in_bits(mode, version):
@@ -185,211 +188,275 @@ def check_version(version):
         raise ValueError(f"Invalid version (was {version}, expected 1 to 40)")
 
 
+# Translate a row of 0/1 bytes to the ASCII digits int() wants.
+_BIT_DIGITS = bytes.maketrans(b"\x00\x01", b"01")
+# How many light modules there are after each line packed into an integer. It
+# is the width of the light area that the 1:1:3:1:1 rule looks for.
+_GAP = 4
+
+
 def lost_point(modules):
+    """
+    Return the penalty score of a (complete) matrix for mask evaluation.
+
+    Each line of modules is packed into the bits of one large integer, so the
+    rules become a few shifts and popcounts. There is one integer with a bit
+    set for each dark module and another for each light one. Both have four
+    zero bits after each line, so that nothing is found running from the end
+    of one line onto the next.
+    """
     modules_count = len(modules)
+    stride = modules_count + _GAP
+    every_module = int(("1" * modules_count + "0" * _GAP) * modules_count, 2)
 
     lost_point = 0
-
-    lost_point = _lost_point_level1(modules, modules_count)
-    lost_point += _lost_point_level2(modules, modules_count)
-    lost_point += _lost_point_level3(modules, modules_count)
-    lost_point += _lost_point_level4(modules, modules_count)
+    # Rows first, then columns (as the rows of the matrix turned on its side).
+    for lines in (modules, zip(*modules, strict=True)):
+        dark = _dark_bits(lines)
+        light = dark ^ every_module
+        lost_point += _lost_point_level1(dark) + _lost_point_level1(light)
+        lost_point += _lost_point_level3(dark)
+    # The blocks and the dark modules are the same either way around, so the
+    # last pair of integers will do.
+    lost_point += _lost_point_level2(dark, stride) + _lost_point_level2(light, stride)
+    lost_point += _lost_point_level4(dark.bit_count(), modules_count)
 
     return lost_point
 
 
-def _lost_point_level1(modules, modules_count):
-    lost_point = 0
-
-    modules_range = range(modules_count)
-    container = [0] * (modules_count + 1)
-
-    for row in modules_range:
-        this_row = modules[row]
-        previous_color = this_row[0]
-        length = 0
-        for col in modules_range:
-            if this_row[col] == previous_color:
-                length += 1
-            else:
-                if length >= 5:
-                    container[length] += 1
-                length = 1
-                previous_color = this_row[col]
-        if length >= 5:
-            container[length] += 1
-
-    for col in modules_range:
-        previous_color = modules[0][col]
-        length = 0
-        for row in modules_range:
-            if modules[row][col] == previous_color:
-                length += 1
-            else:
-                if length >= 5:
-                    container[length] += 1
-                length = 1
-                previous_color = modules[row][col]
-        if length >= 5:
-            container[length] += 1
-
-    lost_point += sum(
-        container[each_length] * (each_length - 2)
-        for each_length in range(5, modules_count + 1)
-    )
-
-    return lost_point
+def _dark_bits(lines):
+    """
+    Pack lines of modules into an integer: a bit for each module, set if it is
+    dark, the first module of the first line in the highest bit, and ``_GAP``
+    zero bits after each line.
+    """
+    gap = bytes(_GAP)
+    return int((gap.join(map(bytes, lines)) + gap).translate(_BIT_DIGITS), 2)
 
 
-def _lost_point_level2(modules, modules_count):
-    lost_point = 0
-
-    modules_range = range(modules_count - 1)
-    for row in modules_range:
-        this_row = modules[row]
-        next_row = modules[row + 1]
-        # use iter() and next() to skip next four-block. e.g.
-        # d a f   if top-right a != b bottom-right,
-        # c b e   then both abcd and abef won't lost any point.
-        modules_range_iter = iter(modules_range)
-        for col in modules_range_iter:
-            top_right = this_row[col + 1]
-            if top_right != next_row[col + 1]:
-                # reduce 33.3% of runtime via next().
-                # None: raise nothing if there is no next item.
-                next(modules_range_iter, None)
-            elif top_right != this_row[col]:
-                continue
-            elif top_right != next_row[col]:
-                continue
-            else:
-                lost_point += 3
-
-    return lost_point
+def _lost_point_level1(colour):
+    # Set a bit wherever it and the four above it are set, which is the start
+    # of five modules in a row.
+    runs = colour & (colour >> 1)
+    runs &= runs >> 2
+    runs &= colour >> 4
+    # A run of n modules (five or more) costs n - 2, and has n - 4 of those
+    # bits. So count the bits, then add 2 for each group of them (found by
+    # its last bit, the one with nothing set above it).
+    return runs.bit_count() + 2 * (runs & ~(runs >> 1)).bit_count()
 
 
-def _lost_point_level3(modules, modules_count):
-    # 1 : 1 : 3 : 1 : 1 ratio (dark:light:dark:light:dark) pattern in
-    # row/column, preceded or followed by light area 4 modules wide. From ISOIEC.
-    # pattern1:     10111010000
-    # pattern2: 00001011101
-    modules_range = range(modules_count)
-    modules_range_short = range(modules_count - 10)
-    lost_point = 0
-
-    for row in modules_range:
-        this_row = modules[row]
-        modules_range_short_iter = iter(modules_range_short)
-        col = 0
-        for col in modules_range_short_iter:
-            if (
-                not this_row[col + 1]
-                and this_row[col + 4]
-                and not this_row[col + 5]
-                and this_row[col + 6]
-                and not this_row[col + 9]
-                and (
-                    this_row[col + 0]
-                    and this_row[col + 2]
-                    and this_row[col + 3]
-                    and not this_row[col + 7]
-                    and not this_row[col + 8]
-                    and not this_row[col + 10]
-                    or not this_row[col + 0]
-                    and not this_row[col + 2]
-                    and not this_row[col + 3]
-                    and this_row[col + 7]
-                    and this_row[col + 8]
-                    and this_row[col + 10]
-                )
-            ):
-                lost_point += 40
-            # horspool algorithm.
-            # if this_row[col + 10]:
-            #   pattern1 shift 4, pattern2 shift 2. So min=2.
-            # else:
-            #   pattern1 shift 1, pattern2 shift 1. So min=1.
-            if this_row[col + 10]:
-                next(modules_range_short_iter, None)
-
-    for col in modules_range:
-        modules_range_short_iter = iter(modules_range_short)
-        row = 0
-        for row in modules_range_short_iter:
-            if (
-                not modules[row + 1][col]
-                and modules[row + 4][col]
-                and not modules[row + 5][col]
-                and modules[row + 6][col]
-                and not modules[row + 9][col]
-                and (
-                    modules[row + 0][col]
-                    and modules[row + 2][col]
-                    and modules[row + 3][col]
-                    and not modules[row + 7][col]
-                    and not modules[row + 8][col]
-                    and not modules[row + 10][col]
-                    or not modules[row + 0][col]
-                    and not modules[row + 2][col]
-                    and not modules[row + 3][col]
-                    and modules[row + 7][col]
-                    and modules[row + 8][col]
-                    and modules[row + 10][col]
-                )
-            ):
-                lost_point += 40
-            if modules[row + 10][col]:
-                next(modules_range_short_iter, None)
-
-    return lost_point
+def _lost_point_level2(colour, stride):
+    # Each 2x2 block of one colour costs 3 (so larger blocks count overlaps).
+    # A bit is left set where it, the next, and the two a row along are set.
+    blocks = colour & (colour >> 1)
+    blocks &= blocks >> stride
+    return blocks.bit_count() * 3
 
 
-def _lost_point_level4(modules, modules_count):
-    dark_count = sum(map(sum, modules))
+def _lost_point_level3(dark):
+    # A 1 : 1 : 3 : 1 : 1 ratio (dark:light:dark:light:dark) pattern in a row or
+    # column, preceded or followed by a light area 4 modules wide, costs 40
+    # (ISO/IEC 18004, Table 11). Each pattern costs that once, however many
+    # light areas it has beside it, and the symbol is surrounded by the light
+    # quiet zone, so the area past its edge counts as light.
+    #
+    # Every bit which isn't a dark module is taken as light. That is the light
+    # modules, the gap after each line (which is as wide as the light area, so
+    # it stands for the quiet zone on both sides of a line), and all the bits
+    # above the first line, since Python treats ~dark as having no end of them.
+    light = ~dark
+    # Set the bit of the last module of each 1011101. One can't run across a
+    # gap, as it has no two light modules together.
+    patterns = dark & (light >> 1) & (dark >> 2) & (dark >> 3) & (dark >> 4)
+    patterns &= (light >> 5) & (dark >> 6)
+    # Set the bit of the last module of each four light in a row, then move
+    # those bits to where the last module of a pattern would be if the four
+    # were just before it (7 down) or just after it (4 up).
+    light_area = light & (light >> 1) & (light >> 2) & (light >> 3)
+    return (patterns & (light_area >> 7 | light_area << _GAP)).bit_count() * 40
+
+
+def _lost_point_level4(dark_count, modules_count):
     percent = float(dark_count) / (modules_count**2)
     # Every 5% departure from 50%, rating++
     rating = int(abs(percent * 100 - 50) / 5)
     return rating * 10
 
 
-def optimal_data_chunks(data, minimum=4):
-    """
-    An iterator returning QRData chunks optimized to the data content.
+# Bits per character in each mode, in sixths of a bit so that numeric (10 bits
+# for 3 digits) and alphanumeric (11 bits for 2 characters) are whole numbers.
+# Rounding a segment's total up to a whole bit gives its exact size.
+_SIXTH_BITS = {MODE_NUMBER: 20, MODE_ALPHA_NUM: 33, MODE_8BIT_BYTE: 48}
+_DIGITS = frozenset(b"0123456789")
+_ALPHA_NUM_BYTES = frozenset(ALPHA_NUM)
 
-    :param minimum: The minimum number of bytes in a row to split as a chunk.
+
+def _modes_for(byte):
+    if byte in _DIGITS:
+        return (MODE_NUMBER, MODE_ALPHA_NUM, MODE_8BIT_BYTE)
+    if byte in _ALPHA_NUM_BYTES:
+        return (MODE_ALPHA_NUM, MODE_8BIT_BYTE)
+    return (MODE_8BIT_BYTE,)
+
+
+def _whole_bits(sixths):
+    return (sixths + 5) // 6 * 6
+
+
+def optimal_data_chunks(data, minimum=None, version=1):
+    """
+    An iterator returning the QRData chunks which encode the data in the fewest
+    bits for this version. The best split depends on the version, as the
+    length of each chunk takes more bits from versions 10 and 27.
+
+    :param minimum: Ignored. Before 9.0 this was the shortest run of numeric or
+        alphanumeric characters to split into a chunk.
     """
     data = to_bytestring(data)
-    num_pattern = rb"\d"
-    alpha_pattern = b"[" + re.escape(ALPHA_NUM) + b"]"
-    if len(data) <= minimum:
-        num_pattern = re.compile(b"^" + num_pattern + b"+$")
-        alpha_pattern = re.compile(b"^" + alpha_pattern + b"+$")
-    else:
-        re_repeat = b"{" + str(minimum).encode("ascii") + b",}"
-        num_pattern = re.compile(num_pattern + re_repeat)
-        alpha_pattern = re.compile(alpha_pattern + re_repeat)
-    num_bits = _optimal_split(data, num_pattern)
-    for is_num, chunk in num_bits:
-        if is_num:
-            yield QRData(chunk, mode=MODE_NUMBER, check_data=False)
+    if data.isdigit():
+        # Nothing beats one numeric chunk, so there is no need to look.
+        yield QRData(data, mode=MODE_NUMBER, check_data=False)
+        return
+    header = {mode: (4 + length_in_bits(mode, version)) * 6 for mode in _SIXTH_BITS}
+    yield from _optimal_chunks(data, header)
+
+
+def _optimal_chunks(data, header):
+    """
+    The QRData chunks which encode the data in the fewest bits, given the bits
+    which the mode and length of a chunk take in each mode (in sixths of a
+    bit). Only the modes in ``header`` are used, so each byte of the data must
+    suit at least one of them.
+    """
+    # A homogeneous run has no cheaper mode to switch to. Numeric runs
+    # have already been handled by the caller.
+    if not data:
+        return
+    other = len(data.translate(None, ALPHA_NUM))
+    if other == len(data) and MODE_8BIT_BYTE in header:
+        yield QRData(data, mode=MODE_8BIT_BYTE, check_data=False)
+        return
+    if not other and MODE_ALPHA_NUM in header and _DIGITS.isdisjoint(data):
+        yield QRData(data, mode=MODE_ALPHA_NUM, check_data=False)
+        return
+
+    # For each mode, the fewest sixths of a bit that encode the data so far
+    # with its last chunk in that mode, and for each byte, the mode of the
+    # byte before it on that cheapest path.
+    cost = {None: 0}
+    came_from = []
+    for byte in data:
+        previous = min(cost, key=lambda mode: _whole_bits(cost[mode]))
+        new_chunk = _whole_bits(cost[previous])
+        next_cost, step = {}, {}
+        for mode in _modes_for(byte):
+            if mode not in header:
+                continue
+            if mode in cost and cost[mode] <= new_chunk + header[mode]:
+                next_cost[mode], step[mode] = cost[mode], mode
+            else:
+                next_cost[mode], step[mode] = new_chunk + header[mode], previous
+            next_cost[mode] += _SIXTH_BITS[mode]
+        cost = next_cost
+        came_from.append(step)
+
+    mode = min(cost, key=lambda mode: _whole_bits(cost[mode]))
+    modes = []
+    for step in reversed(came_from):
+        modes.append(mode)
+        mode = step[mode]
+    modes.reverse()
+
+    start = 0
+    for end in range(1, len(data) + 1):
+        if end == len(data) or modes[end] != modes[start]:
+            yield QRData(data[start:end], mode=modes[start], check_data=False)
+            start = end
+
+
+def fewest_data_bits(data: bytes) -> int:
+    """
+    The bits it would take to encode each byte in the mode that suits it best,
+    leaving out the mode and length of each chunk. No split into chunks can
+    take fewer.
+    """
+    other = len(data.translate(None, ALPHA_NUM))
+    digits = len(data) - len(data.translate(None, b"0123456789"))
+    alpha_num = len(data) - digits - other
+    sixths = (
+        digits * _SIXTH_BITS[MODE_NUMBER]
+        + alpha_num * _SIXTH_BITS[MODE_ALPHA_NUM]
+        + other * _SIXTH_BITS[MODE_8BIT_BYTE]
+    )
+    return -(-sixths // 6)
+
+
+def chunk_data_bits(chunk: "QRData") -> int:
+    """
+    The bits which the data of this chunk takes, leaving out its mode and
+    length, worked out from how long it is rather than by writing it. This is
+    0 for a mode which isn't one of the four written here.
+    """
+    if chunk.mode == MODE_KANJI:
+        return len(chunk) * 13
+    return -(-len(chunk) * _SIXTH_BITS.get(chunk.mode, 0) // 6)
+
+
+def _data_bits(chunks, mode_sizes, indicator_bits, write, version) -> int:
+    """Measure ordinary chunks directly, leaving custom encodings and
+    validation errors to the same writer used to compile the symbol.
+    """
+    bits = 0
+    for chunk in chunks:
+        size = mode_sizes.get(chunk.mode)
+        if type(chunk) is not QRData or size is None or len(chunk) >> size:
+            buffer = BitBuffer()
+            write(buffer, chunks, version)
+            return len(buffer)
+        bits += indicator_bits + size + chunk_data_bits(chunk)
+    return bits
+
+
+def fewest_bits(items, mode_sizes, indicator_bits: int) -> int:
+    """
+    A number of bits that the data can't be encoded in fewer than, with these
+    bits of the count of each mode and this many for the mode indicator. The
+    ``items`` are ``QRData`` to keep as they are, and ``bytes`` to split into
+    chunks. This takes far less time to work out than splitting and writing
+    the data.
+    """
+    bits = 0
+    to_split = []
+    for item in items:
+        if isinstance(item, QRData):
+            # Custom writers can emit fewer bits than their declared mode.
+            if type(item) is not QRData:
+                continue
+            bits += (
+                indicator_bits + mode_sizes.get(item.mode, 0) + chunk_data_bits(item)
+            )
         else:
-            for is_alpha, sub_chunk in _optimal_split(chunk, alpha_pattern):
-                mode = MODE_ALPHA_NUM if is_alpha else MODE_8BIT_BYTE
-                yield QRData(sub_chunk, mode=mode, check_data=False)
+            to_split.append(item)
+    if any(to_split):
+        # At least one chunk, and so one mode and length.
+        bits += indicator_bits + min(mode_sizes.values())
+        bits += sum(map(fewest_data_bits, to_split))
+    return bits
 
 
-def _optimal_split(data, pattern):
-    while data:
-        match = re.search(pattern, data)
-        if not match:
-            break
-        start, end = match.start(), match.end()
-        if start:
-            yield False, data[:start]
-        yield True, data[start:end]
-        data = data[end:]
-    if data:
-        yield False, data
+def _kanji_code(high: int, low: int) -> int | None:
+    """
+    Return the 13-bit Kanji mode value of a Shift JIS byte pair, or None if it
+    is outside the Shift JIS ranges of ISO/IEC 18004 (6.3.5, 6.4.6).
+    """
+    if low < 0x40 or low == 0x7F:
+        return None
+    if 0x81 <= high <= 0x9F and low <= 0xFC:
+        return (high - 0x81) * 0xC0 + (low - 0x40)
+    if (0xE0 <= high <= 0xEA and low <= 0xFC) or (high == 0xEB and low <= 0xBF):
+        return (high - 0xC1) * 0xC0 + (low - 0x40)
+    return None
 
 
 def to_bytestring(data):
@@ -417,14 +484,37 @@ class QRData:
     """
     Data held in a QR compatible format.
 
-    Doesn't currently handle KANJI.
+    Supports numeric, alphanumeric, 8-bit byte and Shift JIS Kanji
+    (``MODE_KANJI``) modes. ``MODE_KANJI`` is not chosen automatically; pass
+    ``mode=MODE_KANJI`` with a ``str`` (encoded as Shift JIS) or Shift JIS
+    ``bytes``.
     """
 
     def __init__(self, data, mode=None, check_data=True):
         """
         If ``mode`` isn't provided, the most compact QR data type possible is
-        chosen.
+        chosen (from numeric, alphanumeric and 8-bit byte).
         """
+        if mode == MODE_KANJI:
+            if check_data:
+                if not isinstance(data, bytes):
+                    try:
+                        data = str(data).encode("shift_jis")
+                    except UnicodeEncodeError as e:
+                        raise ValueError(
+                            f"Provided data can not be represented in mode {mode}"
+                        ) from e
+                if len(data) % 2 or any(
+                    _kanji_code(data[i], data[i + 1]) is None
+                    for i in range(0, len(data), 2)
+                ):
+                    raise ValueError(
+                        f"Provided data can not be represented in mode {mode}"
+                    )
+            self.mode = mode
+            self.data = data
+            return
+
         if check_data:
             data = to_bytestring(data)
 
@@ -440,29 +530,62 @@ class QRData:
         self.data = data
 
     def __len__(self):
+        if self.mode == MODE_KANJI:
+            return len(self.data) // 2
         return len(self.data)
 
     def write(self, buffer):
+        data = self.data
         if self.mode == MODE_NUMBER:
-            for i in range(0, len(self.data), 3):
-                chars = self.data[i : i + 3]
-                bit_length = NUMBER_LENGTH[len(chars)]
-                buffer.put(int(chars), bit_length)
+            # Three digits to ten bits, then four or seven bits for the rest.
+            whole = len(data) - len(data) % 3
+            groups = [f"{int(data[i : i + 3]):010b}" for i in range(0, whole, 3)]
+            buffer.put(int("".join(groups) or "0", 2), len(groups) * 10)
+            if whole < len(data):
+                chars = data[whole:]
+                buffer.put(int(chars), NUMBER_LENGTH[len(chars)])
         elif self.mode == MODE_ALPHA_NUM:
-            for i in range(0, len(self.data), 2):
-                chars = self.data[i : i + 2]
-                if len(chars) > 1:
-                    buffer.put(
-                        ALPHA_NUM.find(chars[0]) * 45 + ALPHA_NUM.find(chars[1]), 11
+            # Two characters to eleven bits, then six bits for an odd one.
+            find = ALPHA_NUM.find
+            whole = len(data) - len(data) % 2
+            groups = []
+            for i in range(0, whole, 2):
+                a = find(data[i])
+                b = find(data[i + 1])
+                if a < 0 or b < 0:
+                    raise ValueError(
+                        f"Character {data[i : i + 2]!r} is not in the alphanumeric "
+                        f"table; cannot encode in MODE_ALPHA_NUM"
                     )
-                else:
-                    buffer.put(ALPHA_NUM.find(chars), 6)
+                groups.append(f"{a * 45 + b:011b}")
+            buffer.put(int("".join(groups) or "0", 2), len(groups) * 11)
+            if whole < len(data):
+                chars = data[whole:]
+                a = find(chars)
+                if a < 0:
+                    raise ValueError(
+                        f"Character {chars!r} is not in the alphanumeric "
+                        f"table; cannot encode in MODE_ALPHA_NUM"
+                    )
+                buffer.put(a, 6)
+        elif self.mode == MODE_KANJI:
+            # Each Shift JIS byte pair compacts to thirteen bits.
+            if len(data) % 2:
+                raise ValueError(
+                    "Kanji data must have an even number of Shift JIS bytes"
+                )
+            groups = []
+            for i in range(0, len(data), 2):
+                code = _kanji_code(data[i], data[i + 1])
+                if code is None:
+                    raise ValueError(
+                        f"Bytes {data[i : i + 2]!r} are not in the Shift JIS Kanji "
+                        "ranges; cannot encode in MODE_KANJI"
+                    )
+                groups.append(f"{code:013b}")
+            buffer.put(int("".join(groups) or "0", 2), len(groups) * 13)
         else:
-            # Iterating a bytestring in Python 3 returns an integer,
-            # no need to ord().
-            data = self.data
-            for c in data:
-                buffer.put(c, 8)
+            buffer.put(int.from_bytes(data, "big"), len(data) * 8)
 
     def __repr__(self):
         return repr(self.data)
@@ -470,19 +593,28 @@ class QRData:
 
 class BitBuffer:
     def __init__(self):
-        self.buffer: List[int] = []
+        self.buffer: list[int] = []
         self.length = 0
 
     def __repr__(self):
         return ".".join([str(n) for n in self.buffer])
 
-    def get(self, index):
-        buf_index = math.floor(index / 8)
-        return ((self.buffer[buf_index] >> (7 - index % 8)) & 1) == 1
-
     def put(self, num, length):
-        for i in range(length):
-            self.put_bit(((num >> (length - i - 1)) & 1) == 1)
+        if length <= 0:
+            return
+        # The bits go straight after the ones already there, so work on the
+        # bytes from the last one that isn't full: any bits it has, then the
+        # new ones, then zeros to fill out the final byte.
+        start, used = divmod(self.length, 8)
+        size = (used + length + 7) // 8
+        bits = (num & ((1 << length) - 1)) << (size * 8 - used - length)
+        existing = self.buffer[start : start + size]
+        if existing:
+            bits |= int.from_bytes(bytes(existing), "big") << (
+                8 * (size - len(existing))
+            )
+        self.buffer[start : start + size] = bits.to_bytes(size, "big")
+        self.length += length
 
     def __len__(self):
         return self.length
@@ -496,14 +628,56 @@ class BitBuffer:
         self.length += 1
 
 
-def create_bytes(buffer: BitBuffer, rs_blocks: List[RSBlock]):
+@cache
+def _rs_generator(ec_count: int) -> tuple[list[int], dict[int, int]]:
+    """
+    Return the generator polynomial for this many error correction codewords
+    (less its leading 1), and somewhere to keep its multiples.
+    """
+    rs_poly = base.Polynomial([1], 0)
+    for i in range(ec_count):
+        rs_poly = rs_poly * base.Polynomial([1, base.gexp(i)], 0)
+    return rs_poly.num[1:], {}
+
+
+def _rs_remainder(data: list[int], ec_count: int) -> list[int]:
+    """
+    Return the error correction codewords for a block of data codewords.
+
+    This is long division by the generator polynomial. The remainder is kept
+    as one integer, a byte per coefficient, so that each step is a shift and
+    an XOR with the generator multiplied by the leading coefficient.
+    """
+    generator, multiples = _rs_generator(ec_count)
+    top = 8 * (ec_count - 1)
+    keep = (1 << top) - 1
+    remainder = 0
+    for codeword in data:
+        factor = codeword ^ (remainder >> top)
+        remainder = (remainder & keep) << 8
+        if factor:
+            multiple = multiples.get(factor)
+            if multiple is None:
+                log = base.glog(factor)
+                multiple = multiples[factor] = int.from_bytes(
+                    bytes(
+                        base.gexp(log + base.glog(coefficient)) if coefficient else 0
+                        for coefficient in generator
+                    ),
+                    "big",
+                )
+            remainder ^= multiple
+    return list(remainder.to_bytes(ec_count, "big"))
+
+
+def create_bytes(buffer: BitBuffer, rs_blocks: list[RSBlock]):
     offset = 0
 
     maxDcCount = 0
     maxEcCount = 0
 
-    dcdata: List[List[int]] = []
-    ecdata: List[List[int]] = []
+    dcdata: list[list[int]] = []
+    ecdata: list[list[int]] = []
 
     for rs_block in rs_blocks:
         dcCount = rs_block.data_count
@@ -515,22 +689,7 @@ def create_bytes(buffer: BitBuffer, rs_blocks: List[RSBlock]):
         current_dc = [0xFF & buffer.buffer[i + offset] for i in range(dcCount)]
         offset += dcCount
 
-        # Get error correction polynomial.
-        if ecCount in LUT.rsPoly_LUT:
-            rsPoly = base.Polynomial(LUT.rsPoly_LUT[ecCount], 0)
-        else:
-            rsPoly = base.Polynomial([1], 0)
-            for i in range(ecCount):
-                rsPoly = rsPoly * base.Polynomial([1, base.gexp(i)], 0)
-
-        rawPoly = base.Polynomial(current_dc, len(rsPoly) - 1)
-
-        modPoly = rawPoly % rsPoly
-        current_ec = []
-        mod_offset = len(modPoly) - ecCount
-        for i in range(ecCount):
-            modIndex = i + mod_offset
-            current_ec.append(modPoly[modIndex] if (modIndex >= 0) else 0)
+        current_ec = _rs_remainder(current_dc, ecCount)
 
         dcdata.append(current_dc)
         ecdata.append(current_ec)
@@ -548,38 +707,90 @@ def create_bytes(buffer: BitBuffer, rs_blocks: List[RSBlock]):
     return data
 
 
-def create_data(version, error_correction, data_list):
-    buffer = BitBuffer()
+def _write_chunks(
+    buffer: BitBuffer,
+    data_list,
+    mode_sizes: dict[int, int],
+    indicators: dict[int, int],
+    indicator_bits: int,
+    label: str,
+    lacks: str | None = None,
+) -> None:
+    """
+    Write each chunk of data to the buffer for a kind of symbol with a count
+    of fewer bits than a QR Code has: its mode (as ``indicator_bits`` of the
+    mode's ``indicators``), its length in the bits which ``mode_sizes`` has for
+    that mode, then the data.
+
+    A mode which isn't in ``mode_sizes`` is a ``TypeError``, or, if the symbol
+    (called ``label`` in the errors) has an indicator for it, a data overflow
+    which says what ``lacks`` of the modes.
+    """
     for data in data_list:
-        buffer.put(data.mode, 4)
-        buffer.put(len(data), length_in_bits(data.mode, version))
+        size = mode_sizes.get(data.mode)
+        if size is None:
+            if lacks is None or data.mode not in indicators:
+                raise TypeError(f"Invalid mode ({data.mode})")
+            raise exceptions.DataOverflowError(
+                f"{label} can't hold this data: it has {lacks}"
+            )
+        if len(data) >> size:
+            raise exceptions.DataOverflowError(
+                f"{label} holds chunks of at most {(1 << size) - 1} "
+                f"characters, and one has {len(data)}"
+            )
+        buffer.put(indicators[data.mode], indicator_bits)
+        buffer.put(len(data), size)
         data.write(buffer)
+
+
+def _pad_buffer(buffer: BitBuffer, bit_limit: int, terminator_bits: int) -> None:
+    """
+    Fill the buffer out to ``bit_limit`` bits, or raise a data overflow if it
+    has more than that already: a terminator of ``terminator_bits`` zeros (or
+    as many as there is room for), zeros to the end of the codeword, then the
+    alternating pad codewords. A ``bit_limit`` which isn't a multiple of eight
+    ends with a shorter codeword of zeros, which is how a Micro QR Code has
+    its four bit final one.
+    """
+    if len(buffer) > bit_limit:
+        raise exceptions.DataOverflowError(
+            f"Code length overflow. Data size ({len(buffer)} bits) > size available ({bit_limit} bits)"
+        )
+    buffer.put(0, min(bit_limit - len(buffer), terminator_bits))
+    buffer.put(0, min(-len(buffer) % 8, bit_limit - len(buffer)))
+    pad = PAD0
+    while bit_limit - len(buffer) >= 8:
+        buffer.put(pad, 8)
+        pad = PAD0 ^ PAD1 ^ pad
+    buffer.put(0, bit_limit - len(buffer))
+
+
+def write_data_list(buffer: BitBuffer, data_list, version: int) -> None:
+    """
+    Write each chunk of data to the buffer: its mode, its length in the bits
+    which this version takes for that mode, then the data.
+    """
+    mode_sizes = mode_sizes_for_version(version)
+    for data in data_list:
+        size = mode_sizes.get(data.mode)
+        if size is None:
+            raise TypeError(f"Invalid mode ({data.mode})")
+        buffer.put(data.mode, 4)
+        buffer.put(len(data), size)
+        data.write(buffer)
+
+
+def create_data(version, error_correction, data_list):
+    check_version(version)
+    buffer = BitBuffer()
+    write_data_list(buffer, data_list, version)
 
     # Calculate the maximum number of bits for the given version.
     rs_blocks = base.rs_blocks(version, error_correction)
     bit_limit = sum(block.data_count * 8 for block in rs_blocks)
-    if len(buffer) > bit_limit:
-        raise exceptions.DataOverflowError(
-            "Code length overflow. Data size (%s) > size available (%s)"
-            % (len(buffer), bit_limit)
-        )
-
-    # Terminate the bits (add up to four 0s).
-    for _ in range(min(bit_limit - len(buffer), 4)):
-        buffer.put_bit(False)
-
-    # Delimit the string into 8-bit words, padding with 0s if necessary.
-    delimit = len(buffer) % 8
-    if delimit:
-        for _ in range(8 - delimit):
-            buffer.put_bit(False)
-
-    # Add special alternating padding bitstrings until buffer is full.
-    bytes_to_fill = (bit_limit - len(buffer)) // 8
-    for i in range(bytes_to_fill):
-        if i % 2 == 0:
-            buffer.put(PAD0, 8)
-        else:
-            buffer.put(PAD1, 8)
+    # Terminate the bits (add up to four 0s), delimit them into 8-bit words and
+    # add the alternating padding words until the buffer is full.
+    _pad_buffer(buffer, bit_limit, 4)
 
     return create_bytes(buffer, rs_blocks)

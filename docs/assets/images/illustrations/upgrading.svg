@@ -1,0 +1,18 @@
+<svg viewBox="0 0 68 48" fill="none">
+  <!-- Previous square-module version tile (left, recessed) -->
+  <rect x="6" y="13" width="21" height="23" rx="4" class="art-paper art-stroke-muted" stroke-width="1.4" stroke-dasharray="3 2"/>
+  <rect x="10.5" y="17.5" width="5" height="5" rx="0.6" class="art-ink" opacity="0.32"/>
+  <rect x="17.5" y="17.5" width="5" height="5" rx="0.6" class="art-ink" opacity="0.18"/>
+  <rect x="10.5" y="24.5" width="5" height="5" rx="0.6" class="art-ink" opacity="0.18"/>
+  <rect x="17.5" y="24.5" width="5" height="5" rx="0.6" class="art-ink" opacity="0.32"/>
+  <!-- Sweeping upgrade arrow -->
+  <path d="M24 11 C31 5, 38 5, 43 10" class="art-stroke-coral" stroke-width="1.9" stroke-linecap="round"/>
+  <path d="M39.5 10.5 L43.5 10.5 L43.2 6.5" class="art-stroke-coral" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Upgraded v9 rounded-module tile (right, elevated) -->
+  <rect x="35" y="12" width="26" height="27" rx="5.5" class="art-surface art-stroke" stroke-width="1.6"/>
+  <rect x="40" y="17" width="8" height="8" rx="2.4" class="art-soft art-stroke-accent" stroke-width="1.6"/>
+  <rect x="42.6" y="19.6" width="2.8" height="2.8" rx="1" class="art-accent"/>
+  <circle cx="53.5" cy="21" r="2.8" class="art-coral"/>
+  <rect x="40" y="28" width="5.5" height="5.5" rx="2.2" class="art-mint"/>
+  <rect x="48" y="28" width="8" height="5.5" rx="2.75" class="art-ink"/>
+</svg>

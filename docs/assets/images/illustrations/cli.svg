@@ -1,0 +1,16 @@
+<svg viewBox="0 0 68 48" fill="none">
+  <rect x="6" y="6" width="56" height="36" rx="6" class="art-navy"/>
+  <circle cx="13" cy="12.5" r="1.7" fill="#FB923C"/>
+  <circle cx="18.5" cy="12.5" r="1.7" fill="#5BE0C6"/>
+  <circle cx="24" cy="12.5" r="1.7" fill="#FFFFFF" opacity="0.35"/>
+  <line x1="6" y1="17" x2="62" y2="17" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1"/>
+  <path d="M12.5 23.5 L16 26 L12.5 28.5" stroke="#5BE0C6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="19" y="24.8" width="12" height="2.4" rx="1.2" fill="#FFFFFF" opacity="0.88"/>
+  <rect x="19" y="30.5" width="8" height="2.2" rx="1.1" fill="#FFFFFF" opacity="0.36"/>
+  <rect x="38" y="21.5" width="5.5" height="5.5" rx="0.8" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+  <rect x="49.5" y="21.5" width="5.5" height="5.5" rx="0.8" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+  <rect x="38" y="31.5" width="5.5" height="5.5" rx="0.8" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+  <rect x="45.5" y="27.5" width="3" height="3" rx="0.5" fill="#5BE0C6"/>
+  <rect x="49.5" y="31" width="3" height="3" rx="0.5" fill="#5BE0C6"/>
+  <rect x="52.5" y="34" width="3" height="3" rx="0.5" fill="#FB923C"/>
+</svg>

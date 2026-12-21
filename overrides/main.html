@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block extrahead %}
+  {{ super() }}
+  <meta name="theme-color" content="#FAF8F5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0F1420" media="(prefers-color-scheme: dark)">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..500&family=Fraunces:ital,opsz,SOFT,wght@0,9..144,50,400..700;1,9..144,50,400..600&display=swap">
+  {#- The card a link shows in Slack, on Mastodon and elsewhere (made by
+      docs/social_card.py). -#}
+  {%- set card_title = config.site_name
+        if page.canonical_url == config.site_url
+        else page.title ~ " - " ~ config.site_name %}
+  {%- set card_description = page.meta.description
+        if page.meta and page.meta.description else config.site_description %}
+  {%- set card_image = config.site_url ~ "assets/images/social-card.png" %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ config.site_name | e }}">
+  <meta property="og:title" content="{{ card_title | e }}">
+  <meta property="og:description" content="{{ card_description | e }}">
+  {%- if page.canonical_url %}
+  <meta property="og:url" content="{{ page.canonical_url | e }}">
+  {%- endif %}
+  <meta property="og:image" content="{{ card_image | e }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="python-qrcode: generate QR codes in pure Python">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ card_title | e }}">
+  <meta name="twitter:description" content="{{ card_description | e }}">
+  <meta name="twitter:image" content="{{ card_image | e }}">
+{% endblock %}
+
+{# Until 9.0 is released: the docs are deployed from main, ahead of PyPI. #}
+{% block announce %}
+  These docs are for <strong>qrcode 9.0</strong>, which is not released yet:
+  install the release candidate with <code>pip install --pre qrcode</code>.
+  For the current release, see
+  <a href="https://pypi.org/project/qrcode/8.3.1/">qrcode 8.3.1 on PyPI</a>.
+{% endblock %}

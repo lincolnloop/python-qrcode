@@ -1,32 +1,77 @@
 [build-system]
-requires = ["poetry-core"]
+requires = ["poetry-core>=2"]
 build-backend = "poetry.core.masonry.api"
 
-[tool.poetry]
+[project]
 name = "qrcode"
-version = "8.0"
-packages = [{include = "qrcode"}]
+version = "9.0rc2.dev0"
 description = "QR Code image generator"
-authors = ["Lincoln Loop <info@lincolnloop.com>"]
-license = "BSD"
-readme = ["README.rst", "CHANGES.rst"]
-homepage = "https://github.com/lincolnloop/python-qrcode"
+authors = [
+  { name = "Lincoln Loop", email = "info@lincolnloop.com" },
+]
+license = "BSD-3-Clause"
+license-files = ["LICENSE*"]
+readme = "README.md"
 keywords = ["qr", "denso-wave", "IEC18004"]
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
-    "License :: OSI Approved :: BSD License",
-    "Operating System :: OS Independent",
-    "Intended Audience :: Developers",
-    "Programming Language :: Python",
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
-    "Programming Language :: Python :: 3 :: Only",
-    "Topic :: Multimedia :: Graphics",
-    "Topic :: Software Development :: Libraries :: Python Modules",
+  "Development Status :: 5 - Production/Stable",
+  "Operating System :: OS Independent",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Multimedia :: Graphics",
+  "Topic :: Software Development :: Libraries :: Python Modules",
 ]
+requires-python = ">=3.11"
+dependencies = [
+  "colorama >=0.4.6; sys_platform == 'win32'",
+]
+
+
+[project.optional-dependencies]
+pil = ["pillow >=13.0.0"]
+# PNG output no longer needs pypng. Kept so that "qrcode[png]" still installs.
+png = []
+all = ["pillow >=13.0.0"]
+
+[project.urls]
+homepage = "https://github.com/lincolnloop/python-qrcode"
+repository = "https://github.com/lincolnloop/python-qrcode.git"
+documentation = "https://lincolnloop.github.io/python-qrcode/"
+changelog = "https://github.com/lincolnloop/python-qrcode/blob/main/CHANGES.md"
+"Bug Tracker" = "https://github.com/lincolnloop/python-qrcode/issues"
+
+[project.scripts]
+qr = "qrcode.console_scripts:main"
+
+[dependency-groups]
+# Just enough to run the tests, so the image libraries come only from extras.
+test = [
+  "pytest",
+  "pytest-cov",
+]
+dev = [
+  { include-group = "test" },
+  # Pinned to a minor series, as new releases add rules (lint.select is "ALL").
+  "ruff==0.17.*",
+  "pillow>=13.0.0",
+  "zest-releaser[recommended]>=9.2.0",
+]
+docs = [
+  "zensical>=0.1.6",
+]
+
+[tool.poetry]
+packages = [{ include = "qrcode" }]
+# Installs don't need the tests, but the sdist keeps them.
+exclude = ["qrcode/tests"]
+include = [{ path = "qrcode/tests", format = "sdist" }]
 
 # There is no support for data files yet.
 # https://github.com/python-poetry/poetry/issues/9519
@@ -35,38 +80,86 @@ classifiers = [
 #     { destination = "share/man/man1", from = [ "doc/qr.1" ] },
 # ]
 
-[tool.poetry.scripts]
-qr = 'qrcode.console_scripts:main'
-
-
-[tool.poetry.dependencies]
-python = "^3.9"
-colorama = {version = "*", platform = "win32"}
-pypng = {version = "*", optional = true}
-pillow = {version = ">=9.1.0", optional = true}
-
-[tool.poetry.extras]
-pil = ["pillow"]
-png = ["pypng"]
-all = ["pypng","pillow"]
-
-[tool.poetry.group.dev.dependencies]
-pytest = {version = "*"}
-pytest-cov = {version = "*"}
-tox = {version = "*"}
-ruff = {version = "*"}
-pypng = {version = "*"}
-pillow = {version = ">=9.1.0"}
-docutils = "^0.21.2"
-zest-releaser = {extras = ["recommended"], version = "^9.2.0"}
-
 [tool.zest-releaser]
-less-zeros = "yes"
+less-zeroes = true
 version-levels = 2
 tag-format = "v{version}"
 tag-message = "Version {version}"
-tag-signing = "yes"
-date-format =" %%-d %%B %%Y"
-prereleaser.middle = [
-    "qrcode.release.update_manpage"
+tag-signing = true
+# Booleans, not "yes" or "no": zest.releaser takes them as TOML gives them.
+# The release workflow publishes to PyPI when the tag is pushed, so don't
+# offer to build and upload here (just press Enter).
+release = false
+upload-pypi = false
+date-format = "%%-d %%B %%Y"
+# Quoted, as zest.releaser looks for this exact key.
+"prereleaser.middle" = [
+  "qrcode.release.update_manpage"
+]
+
+[tool.coverage.run]
+source = ["qrcode"]
+parallel = true
+
+[tool.coverage.report]
+exclude_lines = [
+  "@abc.abstractmethod",
+  "@overload",
+  "if (typing\\.)?TYPE_CHECKING:",
+  "pragma: no cover",
+  "raise NotImplementedError"
+]
+skip_covered = true
+
+[tool.pytest.ini_options]
+# Only the package's tests: specs/ (git-ignored) holds third-party code.
+testpaths = ["qrcode"]
+
+[tool.ruff]
+target-version = "py311"
+exclude = ["migrations"]
+lint.select = ["ALL"]
+lint.ignore = [
+  # Safe to ignore
+  "A001", # Variable is shadowing a Python builtin
+  "A002", # Function argument is shadowing a Python builtin
+  "ANN", # Missing Type Annotation
+  "ANN401", # Dynamically typed expressions (typing.Any) are disallowed in `**kwargs`"
+  "ARG001", # Unused function argument (request, ...)
+  "ARG002", # Unused method argument (*args, **kwargs)
+  "ARG005", # Unused lambda argument
+  "CPY001", # Missing copyright notice, the LICENSE file covers this
+  "D", # Missing or badly formatted docstrings
+  "E501", # Line too long (>88)
+  "EM101", # Exception must not use a string literal, assign to variable first
+  "EM102", # Exception must not use an f-string literal, assign to variable first   "ERA001", # Found commented-out code
+  "ERA001", # Found commented-out code
+  "FBT", # Flake Boolean Trap (don't use arg=True in functions)
+  "N999", # Invalid module name
+  "PLR091", # Too many statements/branches/arguments
+  "PLR2004", # Magic value used in comparison, consider replacing <int> with a constant variable
+  "RUF012", # Mutable class attributes https://github.com/astral-sh/ruff/issues/5243
+  "SIM105", # Use contextlib.suppress(ImportError) instead of try-except-pass
+  "SLF001", # private-member-access
+  "TRY003", # Avoid specifying long messages outside the exception class
+
+  # Should be fixed later
+  "C901", # Too complex
+  "N802", # Function name should be lowercase
+  "N803", # Argument name should be lowercase
+  "N806", # Variable should be lowercase
+  "PERF401", # Use `list.extend` to create a transformed list
+  "S101", # Use of 'assert' detected
+
+  # Required for `ruff format` to work correctly
+  "COM812", # Checks for the absence of trailing commas
+]
+
+[tool.ruff.lint.extend-per-file-ignores]
+"qrcode/tests/*.py" = [
+  "F401",  # Unused import
+  "PLC0415", # Import not at top of a file
+  "PT011", # pytest.raises is too broad
+  "S101", # Use of 'assert' detected
+  "S603", # `subprocess` call: check for execution of untrusted input
 ]

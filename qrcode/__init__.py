@@ -1,13 +1,30 @@
-from qrcode.main import QRCode
-from qrcode.main import make  # noqa
-from qrcode.constants import (  # noqa
+from qrcode import image
+from qrcode.constants import (
+    ERROR_CORRECT_H,
     ERROR_CORRECT_L,
     ERROR_CORRECT_M,
     ERROR_CORRECT_Q,
-    ERROR_CORRECT_H,
 )
+from qrcode.main import QRCode, make
+from qrcode.micro import MicroQRCode
+from qrcode.micro import make as make_micro
+from qrcode.rmqr import RMQRCode
+from qrcode.rmqr import make as make_rmqr
 
-from qrcode import image  # noqa
+__all__ = [
+    "ERROR_CORRECT_H",
+    "ERROR_CORRECT_L",
+    "ERROR_CORRECT_M",
+    "ERROR_CORRECT_Q",
+    "MicroQRCode",
+    "QRCode",
+    "RMQRCode",
+    "image",
+    "make",
+    "make_micro",
+    "make_rmqr",
+    "run_example",
+]
 
 
 def run_example(data="http://www.lincolnloop.com", *args, **kwargs):
@@ -17,11 +34,20 @@ def run_example(data="http://www.lincolnloop.com", *args, **kwargs):
     There's an even easier way than the code here though: just use the ``make``
     shortcut.
     """
+    from qrcode.exceptions import ViewerError  # noqa: PLC0415
+    from qrcode.image._display import has_display  # noqa: PLC0415
+
     qr = QRCode(*args, **kwargs)
     qr.add_data(data)
-
     im = qr.make_image()
-    im.show()
+    if has_display():
+        try:
+            im.show()
+        except ViewerError:
+            pass
+        else:
+            return
+    qr.print_ascii()
 
 
 if __name__ == "__main__":  # pragma: no cover
