@@ -521,6 +521,18 @@ def test_get_ascii_matches_print_ascii(border, tty, invert):
     assert ascii_qr == output.getvalue()
 
 
+@pytest.mark.parametrize("code", [qrcode.QRCode, qrcode.RMQRCode])
+def test_get_ascii_inverted_without_border(code):
+    """The unused lower half of the last line stays empty (#454)."""
+    qr = code(border=0)
+    qr.add_data("Some data")
+    last_line = qr.get_ascii(invert=True).splitlines()[-1]
+
+    # Each character is two rows, and the last row has none below it.
+    expected = "".join("\xa0" if dark else "\u2580" for dark in qr.get_matrix()[-1])
+    assert last_line == expected
+
+
 def test_get_ascii_tty_returns_terminal_escape_codes():
     qr = qrcode.QRCode(border=0)
     qr.add_data("Some data")

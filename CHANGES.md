@@ -315,6 +315,8 @@
 - Calling `best_mask_pattern()` left the matrix of the last mask it tried, so
   the next `get_matrix()` or image used that mask rather than the one chosen
   or set. This affected Micro QR Codes too. (mlu007 in [#455])
+- Inverted text output with `border=0` ended in a solid stripe, as the unused
+  lower half of its last line was drawn. (Wang Qifeng in [#454])
 
 ## 8.3.1 (17 December 2026)
 
@@ -675,4 +677,5 @@
 [#449]: https://github.com/lincolnloop/python-qrcode/pull/449
 [#450]: https://github.com/lincolnloop/python-qrcode/pull/450
 [#451]: https://github.com/lincolnloop/python-qrcode/pull/451
+[#454]: https://github.com/lincolnloop/python-qrcode/pull/454
 [#455]: https://github.com/lincolnloop/python-qrcode/pull/455

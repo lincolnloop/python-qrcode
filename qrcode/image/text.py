@@ -67,9 +67,10 @@ class TextImage(BaseImage):
 
         def dark(row: int, col: int) -> int:
             # Inverted, the border past the last row and column stays dark so
-            # that the light quiet zone isn't lost against a dark background.
+            # that the light quiet zone isn't lost against a dark background,
+            # as does the unused lower half of the last line, border or not.
             # The rows and columns before the first get the terminal's own.
-            if invert and border and (row >= height + border or col >= size + border):
+            if invert and (row >= height + border or col >= size + border):
                 return 1
             if min(row, col) < 0 or row >= height or col >= size:
                 return 0
