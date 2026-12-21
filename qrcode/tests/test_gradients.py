@@ -1,4 +1,5 @@
 import io
+import re
 import shutil
 import subprocess
 import sys
@@ -162,6 +163,34 @@ def test_unsupported_masks_and_conflicts(factory):
     assert (
         solid.to_bytes() == qr.make_image(fill_color=DARK, back_color=WHITE).to_bytes()
     )
+
+
+@pytest.mark.parametrize("factory", ["png", *SVG])
+@pytest.mark.parametrize("mask", [masks.SolidFillColorMask, *GRADIENTS])
+def test_mask_subclasses(factory, mask):
+    """A subclass that paints as its built-in mask is drawn without Pillow."""
+    qr = qrcode.QRCode(image_factory=factory)
+    qr.add_data("subclass")
+
+    class Plain(mask):
+        label = "keeps the built-in painting"
+
+    def drawn(color_mask):
+        # SVG gradient ids are random for each image.
+        return re.sub(
+            rb"qr-[0-9a-f]{32}",
+            b"qr-id",
+            qr.make_image(color_mask=color_mask).to_bytes(),
+        )
+
+    assert drawn(Plain()) == drawn(mask())
+
+    class Custom(mask):
+        # Any override of a painting method, here the base class's own.
+        get_fg_pixel = masks.QRColorMask.get_fg_pixel
+
+    with pytest.raises(TypeError, match="Pillow"):
+        qr.make_image(color_mask=Custom())
 
 
 @pytest.mark.parametrize("gradient", GRADIENTS)

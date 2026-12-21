@@ -253,6 +253,28 @@ class _Gradient(NamedTuple):
     end: tuple
 
 
+# The methods that decide a mask's colors. The standard-library writers paint
+# the built-in masks themselves, so they take a subclass only if it keeps all
+# of these: one that overrides any of them needs Pillow to be drawn as meant.
+_PAINT_METHODS = (
+    "initialize",
+    "apply_mask",
+    "get_fg_pixel",
+    "get_bg_pixel",
+    "interp_num",
+    "interp_color",
+    "extrap_num",
+    "extrap_color",
+)
+
+
+def _is_plain(mask, cls) -> bool:
+    """Whether mask is a cls, or a subclass that paints exactly as cls does."""
+    return isinstance(mask, cls) and all(
+        getattr(type(mask), name) is getattr(cls, name) for name in _PAINT_METHODS
+    )
+
+
 def _mask_colors(mask, fill_color, back_color, *, allow_image=False):
     """Resolve the built-in masks supported by the standard-library writers."""
     if fill_color is not None or back_color is not None:
@@ -269,17 +291,18 @@ def _mask_colors(mask, fill_color, back_color, *, allow_image=False):
             raise ValueError(f"Invalid color {color!r}")
         return (*color, 255) if len(color) == 3 else tuple(color)
 
-    if allow_image and type(mask) is ImageColorMask:
+    if allow_image and _is_plain(mask, ImageColorMask):
         return None, rgba(mask.back_color), mask
-    if type(mask) is SolidFillColorMask:
+    if _is_plain(mask, SolidFillColorMask):
         return rgba(mask.front_color), rgba(mask.back_color), None
-    if type(mask) is HorizontalGradiantColorMask:
+    if _is_plain(mask, HorizontalGradiantColorMask):
         kind, start, end = "horizontal", mask.left_color, mask.right_color
-    elif type(mask) is VerticalGradiantColorMask:
+    elif _is_plain(mask, VerticalGradiantColorMask):
         kind, start, end = "vertical", mask.top_color, mask.bottom_color
-    elif type(mask) in (RadialGradiantColorMask, SquareGradiantColorMask):
-        kind = "radial" if type(mask) is RadialGradiantColorMask else "square"
-        start, end = mask.center_color, mask.edge_color
+    elif _is_plain(mask, RadialGradiantColorMask):
+        kind, start, end = "radial", mask.center_color, mask.edge_color
+    elif _is_plain(mask, SquareGradiantColorMask):
+        kind, start, end = "square", mask.center_color, mask.edge_color
     else:
         raise TypeError("Unsupported color_mask. Custom masks require Pillow.")
     return None, rgba(mask.back_color), _Gradient(kind, rgba(start), rgba(end))

@@ -197,7 +197,8 @@
   mode's 16. Kanji mode is never chosen automatically.
 
 - PNG and all SVG factories accept `color_mask` for solid fills and horizontal,
-  vertical, radial and square gradients without Pillow.
+  vertical, radial and square gradients without Pillow. A subclass of one of
+  these masks works too, if it doesn't override how the mask paints.
 - The built-in PNG writer accepts PNG artwork for logos and `ImageColorMask`
   without Pillow, including interlaced and 16-bit sources. It also takes a
   Pillow image. Images with artwork use 8-bit RGB or RGBA output.
