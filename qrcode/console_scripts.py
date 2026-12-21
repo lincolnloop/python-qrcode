@@ -92,6 +92,21 @@ def _whole_number(minimum: int):
     return parse
 
 
+class _VersionAction(argparse.Action):
+    """
+    Print the version, looking it up only when asked. It is slow to find, and
+    there is none when running from a copy of the source which isn't installed.
+    """
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        try:
+            version = metadata.version("qrcode")
+        except metadata.PackageNotFoundError:
+            version = "unknown"
+        sys.stdout.write(f"{version}\n")
+        parser.exit()
+
+
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="qr",
@@ -106,7 +121,10 @@ def make_parser() -> argparse.ArgumentParser:
         "trailing newline (as echo adds).",
     )
     parser.add_argument(
-        "--version", action="version", version=metadata.version("qrcode")
+        "--version",
+        action=_VersionAction,
+        nargs=0,
+        help="show program's version number and exit",
     )
 
     symbol = parser.add_argument_group("symbol options")

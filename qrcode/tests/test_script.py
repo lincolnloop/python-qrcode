@@ -3,6 +3,7 @@ import io
 import os
 import subprocess
 import sys
+from importlib import metadata
 from pathlib import Path
 from unittest import mock
 
@@ -876,3 +877,25 @@ def test_options_for_the_default_factory(tmp_path):
     out = tmp_path / "code.jpg"
     main(["testtext", "--fill-color=#1d3557", f"--output={out}"])
     assert out.read_bytes()[:3] == b"\xff\xd8\xff"
+
+
+@pytest.mark.parametrize("installed", [True, False])
+def test_version(installed, monkeypatch, capsys):
+    def version(name):
+        if not installed:
+            raise metadata.PackageNotFoundError(name)
+        return "1.2.3"
+
+    monkeypatch.setattr(metadata, "version", version)
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--version"])
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out == ("1.2.3\n" if installed else "unknown\n")
+
+
+def test_version_is_only_looked_up_when_asked(monkeypatch, tmp_path):
+    def version(name):
+        raise AssertionError("looked up the version")
+
+    monkeypatch.setattr(metadata, "version", version)
+    main(["test", f"--output={tmp_path / 'code.png'}"])

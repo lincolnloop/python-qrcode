@@ -14,6 +14,10 @@
 
 **Other changes:**
 
+- The `qr` script no longer fails when qrcode is run from source without being
+  installed, where `--version` prints `unknown`. The version is only looked up
+  when asked for, so every other run is a little quicker.
+
 - Plain `PilImage` output is drawn in one go rather than a square for each
   module: three to eight times faster in black and white, and up to two and
   a half times faster in colour for a large code. The pixels are the same.
