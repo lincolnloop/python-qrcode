@@ -8,6 +8,8 @@ from qrcode.constants import (
 from qrcode.main import QRCode, make
 from qrcode.micro import MicroQRCode
 from qrcode.micro import make as make_micro
+from qrcode.rmqr import RMQRCode
+from qrcode.rmqr import make as make_rmqr
 
 __all__ = [
     "ERROR_CORRECT_H",
@@ -16,9 +18,11 @@ __all__ = [
     "ERROR_CORRECT_Q",
     "MicroQRCode",
     "QRCode",
+    "RMQRCode",
     "image",
     "make",
     "make_micro",
+    "make_rmqr",
     "run_example",
 ]
 

@@ -79,6 +79,22 @@ def main(args=None):
         "no H), the border to 2 and the mask patterns are 0-3.",
     )
     parser.add_option(
+        "--rmqr",
+        action="store_true",
+        help="Make an rMQR Code (Rectangular Micro QR Code), a strip from 7 "
+        "to 17 modules high: the version with the smallest area which fits "
+        "the data, which is at most 361 digits or 150 bytes. The error "
+        "correction level is M or H, the border defaults to 2 and there is "
+        "one mask pattern.",
+    )
+    parser.add_option(
+        "--height",
+        type=int,
+        help="With --rmqr, the rows of modules (7, 9, 11, 13, 15 or 17) of "
+        "the version, which is the one with the smallest area of that height "
+        "which fits the data.",
+    )
+    parser.add_option(
         "--optimize",
         type=int,
         help="Use 0 to encode the data as a single chunk rather than "
@@ -92,7 +108,8 @@ def main(args=None):
         choices=sorted(error_correction.keys()),
         help="The error correction level to use. Choices are L (7%), "
         "M (15%, default), Q (25%), and H (30%). With --micro, the default "
-        "is the lowest level of the version used, and there is no H.",
+        "is the lowest level of the version used, and there is no H. With "
+        "--rmqr, there is only M and H.",
     )
     parser.add_option(
         "--box-size",
@@ -105,14 +122,14 @@ def main(args=None):
         "--border",
         type=int,
         help="The border thickness in boxes (default: 4, the minimum in the "
-        "specification, or 2 with --micro).",
+        "specification, or 2 with --micro or --rmqr).",
     )
     parser.add_option(
         "--mask-pattern",
         type=int,
         help="The mask pattern (0-7, or 0-3 with --micro) to use. By default "
         "the pattern that scores best under the standard rules is chosen "
-        "automatically.",
+        "automatically. An rMQR Code has only one.",
     )
     parser.add_option(
         "--fill-color",
@@ -156,8 +173,22 @@ def main(args=None):
     # Text the script chose itself, which ignores the image styling options.
     implicit_text = not opts.factory and image_factory is qrcode.image.TextImage
 
+    if opts.micro and opts.rmqr:
+        raise_error("Use either --micro or --rmqr, not both")
+    if opts.height is not None and not opts.rmqr:
+        raise_error("--height is only for --rmqr")
     try:
-        if opts.micro:
+        if opts.rmqr:
+            qr = qrcode.RMQRCode(
+                box_size=opts.box_size,
+                border=2 if opts.border is None else opts.border,
+                error_correction=opts.error_correction or "M",
+                image_factory=image_factory,
+                height=opts.height,
+            )
+            # It has only the one, so there is none to choose.
+            qr.mask_pattern = opts.mask_pattern
+        elif opts.micro:
             qr = qrcode.MicroQRCode(
                 box_size=opts.box_size,
                 border=2 if opts.border is None else opts.border,

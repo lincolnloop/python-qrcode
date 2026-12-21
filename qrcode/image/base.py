@@ -158,11 +158,25 @@ class BaseImage(abc.ABC):
     ) -> None:
         self.border: int = border
         self.width: int = width
+        # The rows of modules, which only a rectangular code (an rMQR Code)
+        # passes, as they are otherwise as many as the columns (``width``).
+        self.modules_height: int = kwargs.pop("qrcode_height", width)
         self.box_size: int = box_size
-        self.pixel_size: int = (self.width + self.border * 2) * self.box_size
-        if self.max_pixels is not None and self.pixel_size**2 > self.max_pixels:
+        # The columns and the rows of modules, with the border.
+        self._modules_size: tuple[int, int] = (
+            width + border * 2,
+            self.modules_height + border * 2,
+        )
+        # The width of the image in pixels, and its height: the same, unless
+        # the code is rectangular.
+        self.pixel_size: int = self._modules_size[0] * box_size
+        self.pixel_height: int = self._modules_size[1] * box_size
+        if (
+            self.max_pixels is not None
+            and self.pixel_size * self.pixel_height > self.max_pixels
+        ):
             raise ValueError(
-                f"Image too large: {self.pixel_size} x {self.pixel_size} pixels "
+                f"Image too large: {self.pixel_size} x {self.pixel_height} pixels "
                 f"is more than {type(self).__name__}.max_pixels "
                 f"({self.max_pixels}). Use a smaller box_size or border, or "
                 "set max_pixels to allow it."

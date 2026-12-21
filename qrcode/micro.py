@@ -9,13 +9,20 @@ for data, and its format information says which version it is.
 
 from __future__ import annotations
 
+from functools import cache
 from typing import Any, NamedTuple
 
-from qrcode import constants, exceptions, util
+from qrcode import constants, util
+from qrcode._symbols import VersionChunksQRCode
 from qrcode.base import RSBlock
 from qrcode.main import (
+    DataPlacement,
     GenericImage,
-    QRCode,
+    Walk,
+    _codeword_bits,
+    _parse_level,
+    _place_data,
+    _placement_of,
     _setup_position_probe_pattern,
 )
 
@@ -111,20 +118,13 @@ def check_mask_pattern(mask_pattern):
 def parse_error_correction(error_correction) -> int | None:
     if error_correction is None:
         return None
-    if isinstance(error_correction, str):
-        level = _LEVELS.get(error_correction.upper())
-        if level is not None:
-            return level
-    elif (
-        isinstance(error_correction, int)
-        and not isinstance(error_correction, bool)
-        and error_correction in _LEVEL_NAMES
-    ):
-        return error_correction
-    raise ValueError(
-        f"Invalid Micro QR error correction level (was {error_correction!r}, "
+    return _parse_level(
+        error_correction,
+        _LEVELS,
+        _LEVEL_NAMES,
+        "Invalid Micro QR error correction level (was {!r}, "
         "expected None, one of 'L', 'M', 'Q' or the constants for them: "
-        "there is no level H)"
+        "there is no level H)",
     )
 
 
@@ -173,7 +173,7 @@ def BCH_format_info(symbol_number: int, mask_pattern: int) -> int:
     the same BCH code which a QR Code has, with a mask of its own.
     """
     data = (symbol_number << 2) | mask_pattern
-    return util.BCH_type_info(data) ^ util.G15_MASK ^ FORMAT_MASK
+    return ((data << 10) | util._bch_remainder(data, util.G15, 10)) ^ FORMAT_MASK
 
 
 def write_data_list(buffer: util.BitBuffer, data_list, version: int) -> None:
@@ -181,24 +181,15 @@ def write_data_list(buffer: util.BitBuffer, data_list, version: int) -> None:
     Write each chunk of data to the buffer: its mode, its length in the bits
     which this version takes for that mode, then the data.
     """
-    mode_sizes = MODE_SIZES[version]
-    for data in data_list:
-        size = mode_sizes.get(data.mode)
-        if size is None:
-            if data.mode not in MODE_INDICATORS:
-                raise TypeError(f"Invalid mode ({data.mode})")
-            raise exceptions.DataOverflowError(
-                f"Micro QR version M{version} can't hold this data: it has "
-                + ("only numeric data" if version == 1 else "no byte or kanji data")
-            )
-        if len(data) >> size:
-            raise exceptions.DataOverflowError(
-                f"Data too large for Micro QR version M{version}: a chunk of "
-                f"{len(data)} characters, of at most {(1 << size) - 1}"
-            )
-        buffer.put(MODE_INDICATORS[data.mode], version - 1)
-        buffer.put(len(data), size)
-        data.write(buffer)
+    util._write_chunks(
+        buffer,
+        data_list,
+        MODE_SIZES[version],
+        MODE_INDICATORS,
+        version - 1,
+        f"Micro QR version M{version}",
+        lacks="only numeric data" if version == 1 else "no byte or kanji data",
+    )
 
 
 def create_data(version: int, error_correction: int | None, data_list) -> list[int]:
@@ -212,27 +203,12 @@ def create_data(version: int, error_correction: int | None, data_list) -> list[i
     buffer = util.BitBuffer()
     write_data_list(buffer, data_list, version)
 
-    bit_limit = symbol.data_bits
-    if len(buffer) > bit_limit:
-        raise exceptions.DataOverflowError(
-            f"Code length overflow. Data size ({len(buffer)}) > size available ({bit_limit})"
-        )
+    # Terminated by 3, 5, 7 or 9 zeros, or as many as there is room for, and
+    # padded to the bits of data, the last codeword of which may be the four
+    # bit one.
+    util._pad_buffer(buffer, symbol.data_bits, version * 2 + 1)
 
-    # Terminate the bits: 3, 5, 7 or 9 zeros, or as many as there is room for.
-    buffer.put(0, min(bit_limit - len(buffer), version * 2 + 1))
-
-    # Fill out the last codeword with zeros (which may be the four bit one).
-    buffer.put(0, min(-len(buffer) % 8, bit_limit - len(buffer)))
-
-    # Add the alternating pad codewords until the buffer is full, a four bit
-    # final codeword being 0000.
-    pad = util.PAD0
-    while bit_limit - len(buffer) >= 8:
-        buffer.put(pad, 8)
-        pad = util.PAD0 ^ util.PAD1 ^ pad
-    buffer.put(0, bit_limit - len(buffer))
-
-    data_count = (bit_limit + 7) // 8
+    data_count = (symbol.data_bits + 7) // 8
     return util.create_bytes(
         buffer, [RSBlock(data_count + symbol.ec_count, data_count)]
     )
@@ -279,7 +255,28 @@ def make(
     return qr.make_image(**image_kwargs)
 
 
-class MicroQRCode(QRCode[GenericImage]):
+def _walk(count: int) -> Walk:
+    """
+    Two columns at a time from the right. There is no timing pattern to step
+    over, as a QR Code has, since it is in the column left over at the left
+    edge.
+    """
+    return count, count, count - 1, 0
+
+
+@cache
+def _placement(version: int) -> DataPlacement:
+    """
+    Where the data goes in a version: see ``main._data_placement``.
+    """
+    qr = MicroQRCode(version=version)
+    qr.modules_count = version * 2 + 9
+    qr._setup_blank()
+    qr.setup_type_info(False, 0)
+    return _placement_of(qr.modules, _walk(qr.modules_count))
+
+
+class MicroQRCode(VersionChunksQRCode[GenericImage]):
     """
     A Micro QR Code, made in the same way as a ``QRCode``.
 
@@ -294,10 +291,19 @@ class MicroQRCode(QRCode[GenericImage]):
 
     M1 holds only digits, and M2 only digits and the alphanumeric characters,
     so other data needs M3 or M4.
+
+    The modules (``body``) and the centre of the finder pattern
+    (``eye_center``) of its image can be styled, but not its frame (``eye``):
+    a scanner finds and squares up a Micro QR Code by the outline of that one
+    pattern, so one with rounded or cut off corners often can't be read.
     """
 
     _check_version = staticmethod(check_version)
     _check_mask_pattern = staticmethod(check_mask_pattern)
+    # M4 has every mode, so will do until the version is known.
+    _any_version = 4
+    _title = "A Micro QR Code"
+    _most_chars = _MOST_CHARS
 
     def __init__(
         self,
@@ -344,66 +350,14 @@ class MicroQRCode(QRCode[GenericImage]):
         symbol_for(version, self.error_correction)
         return symbol_name(version, level_for(version, self.error_correction))
 
-    def clear(self) -> None:
-        super().clear()
-        # QRData to keep as they are, and bytes to split (as _AddedData has).
-        self._items: list[util.QRData | bytes] = []
-        # A copy of data_list as it was last set here.
-        self._chunks: list[util.QRData] = []
+    def _count_sizes(self, version: int) -> tuple[dict[int, int], int]:
+        return MODE_SIZES[version], version - 1
 
-    def _sync_items(self) -> None:
-        """
-        Start again from ``data_list`` if something else has changed it.
-        """
-        if self.data_list != self._chunks:
-            self._items = list(self.data_list)
+    def _write_chunks(self, buffer, chunks, version: int) -> None:
+        write_data_list(buffer, chunks, version)
 
-    def _chunks_for(self, version: int) -> list[util.QRData]:
-        """
-        The data as chunks for this version, split into the modes it has to
-        take the fewest bits.
-        """
-        mode_sizes = MODE_SIZES[version]
-        header = {
-            mode: (version - 1 + size) * 6
-            for mode, size in mode_sizes.items()
-            if mode in util._SIXTH_BITS
-        }
-        chunks = []
-        for item in self._items:
-            if isinstance(item, util.QRData):
-                chunks.append(item)
-            elif not item:
-                continue
-            elif len(item) > _MOST_CHARS or util.optimal_mode(item) not in mode_sizes:
-                # Which the version can't hold, as writing it will say.
-                chunks.append(util.QRData(item, check_data=False))
-            else:
-                chunks.extend(util._optimal_chunks(item, header))
-        return chunks
-
-    def _keep_chunks(self, chunks: list[util.QRData]) -> None:
-        self._chunks = list(chunks)
-        self.data_list = chunks
-
-    def add_data(self, data: Any, optimize: bool | int = True) -> None:
-        """
-        Add data to this Micro QR Code.
-
-        :param optimize: Split the data into the chunks of numeric,
-            alphanumeric and byte data which make the smallest symbol. Set to
-            ``0`` or ``False`` to encode it as a single chunk.
-        """
-        self._sync_items()
-        if isinstance(data, util.QRData):
-            self._items.append(data)
-        elif optimize:
-            self._items.append(util.to_bytestring(data))
-        else:
-            self._items.append(util.QRData(data))
-        # M4 has every mode, so will do until the version is known.
-        self._keep_chunks(self._chunks_for(self._requested_version or 4))
-        self.data_cache = None
+    def _create_data(self, version: int) -> list[int]:
+        return create_data(version, self.error_correction, self.data_list)
 
     def best_fit(self, start: int | None = None) -> int:
         """
@@ -413,54 +367,26 @@ class MicroQRCode(QRCode[GenericImage]):
         if start is None:
             start = 1
         check_version(start)
-        self._sync_items()
 
-        reason = ""
+        candidates = []
         for version in range(start, 5):
             level = level_for(version, self.error_correction)
             symbol = SYMBOLS.get((version, level))
-            if symbol is None:
-                continue
-            chunks = self._chunks_for(version)
-            buffer = util.BitBuffer()
-            try:
-                write_data_list(buffer, chunks, version)
-            except exceptions.DataOverflowError as e:
-                reason = str(e)
-                continue
-            if len(buffer) <= symbol.data_bits:
-                self._keep_chunks(chunks)
-                self._set_version(version)
-                return version
-            reason = (
-                f"Data size ({len(buffer)} bits) > size available in version "
-                f"{symbol_name(version, level)} ({symbol.data_bits} bits)"
-            )
-        # Every level is one that M4 has, so there is always a reason.
-        raise exceptions.DataOverflowError(
-            f"Data too large for a Micro QR code at this error correction level. {reason}"
-        )
-
-    def make_image(self, image_factory=None, **kwargs):
-        """
-        Make an image from the Micro QR Code data.
-
-        If the data has not been compiled yet, make it first.
-
-        The modules (``body``) and the centre of the finder pattern
-        (``eye_center``) can be styled, but not its frame (``eye``): a scanner
-        finds and squares up a Micro QR Code by the outline of that one
-        pattern, so one with rounded or cut off corners often can't be read.
-        """
-        for option in ("eye", "eye_drawer"):
-            if kwargs.get(option) not in (None, "square"):
-                raise ValueError(
-                    f"A Micro QR Code can't have a styled eye frame ({option}), "
-                    "as scanners find it by the outline of its one finder "
-                    "pattern. Use eye_center and body to style it."
+            if symbol is not None:
+                candidates.append(
+                    (version, symbol_name(version, level), symbol.data_bits)
                 )
-        # Its one finder pattern, where the image factories expect three.
-        return super().make_image(image_factory, qrcode_eyes=((0, 0),), **kwargs)
+        # Every level is one that M4 has, so there is always one to say why.
+        return self._best_of(candidates, "a Micro QR code")
+
+    def _logo_warnings(self):
+        # Whatever the level: the format information is by the finder pattern,
+        # so in a symbol this small it is under an image in the middle.
+        yield (
+            "An embedded image is likely to make a Micro QR Code unreadable: "
+            "it covers part of the only copy of the format information, "
+            "which error correction doesn't restore."
+        )
 
     def makeImpl(self, test, mask_pattern):
         check_mask_pattern(mask_pattern)
@@ -470,14 +396,7 @@ class MicroQRCode(QRCode[GenericImage]):
         self.modules_count = version * 2 + 9
         self._setup_blank()
         self.setup_type_info(test, mask_pattern)
-
-        if self.data_cache is None:
-            # Split for this version, as it may not be the one last split for.
-            self._sync_items()
-            self._keep_chunks(self._chunks_for(version))
-            self.data_cache = create_data(
-                version, self.error_correction, self.data_list
-            )
+        self._compile_data(version)
         self.map_data(self.data_cache, mask_pattern)
 
     def _setup_blank(self):
@@ -520,44 +439,28 @@ class MicroQRCode(QRCode[GenericImage]):
         """
         Find the mask pattern with the highest score.
         """
-        best_score = -1
-        pattern = 0
-
-        for i in range(len(MASK_PATTERNS)):
-            self.makeImpl(False, i)
-            score = mask_score(self.modules)
-            if score > best_score:
-                best_score = score
-                pattern = i
-
-        return pattern
+        return self._lowest_penalty(
+            len(MASK_PATTERNS), lambda modules: -mask_score(modules)
+        )
 
     def map_data(self, data, mask_pattern):
-        mask_func = util.mask_func(MASK_PATTERNS[mask_pattern])
-        modules = self.modules
-        count = self.modules_count
         symbol = symbol_for(self.version, self.error_correction)
+        bits = _codeword_bits(data)
+        length = len(data) * 8
 
         # The data codewords less the bits which a four bit final one lacks,
         # then the error correction codewords.
-        digits = "".join([f"{codeword & 0xFF:08b}" for codeword in data])
-        data_count = (symbol.data_bits + 7) // 8
-        digits = digits[: symbol.data_bits] + digits[data_count * 8 :]
+        data_bytes = (symbol.data_bits + 7) // 8
+        if symbol.data_bits % 8 and len(data) >= data_bytes:
+            after = length - data_bytes * 8
+            bits = (bits >> (after + 4) << after) | (bits & ((1 << after) - 1))
+            length -= 4
 
-        # Two columns at a time from the right, up then down in turn. There is
-        # no timing pattern to step over, as a QR Code has, since it is in
-        # the column left over at the left edge.
-        places = []
-        row_range = range(count - 1, -1, -1)
-        for right in range(count - 1, 0, -2):
-            for row in row_range:
-                for col in (right, right - 1):
-                    if modules[row][col] is None:
-                        places.append((row, col))
-            row_range = row_range[::-1]
-
-        # Zeros fill any modules left over. A module is dark where its bit and
-        # the mask differ.
-        digits = digits[: len(places)].ljust(len(places), "0")
-        for (row, col), digit in zip(places, digits, strict=True):
-            modules[row][col] = (digit == "1") != mask_func(row, col)
+        _place_data(
+            self.modules,
+            _placement(self.version),
+            _walk(self.modules_count),
+            MASK_PATTERNS[mask_pattern],
+            bits,
+            length,
+        )

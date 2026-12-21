@@ -112,19 +112,23 @@ BIT_LIMIT_TABLE = [
 ]
 
 
-def BCH_type_info(data):
-    d = data << 10
-    while BCH_digit(d) - BCH_digit(G15) >= 0:
-        d ^= G15 << (BCH_digit(d) - BCH_digit(G15))
+def _bch_remainder(data, generator, shift):
+    """
+    The remainder of dividing the data, shifted up by ``shift`` bits, by the
+    generator polynomial: the BCH check bits to put below the data.
+    """
+    d = data << shift
+    while BCH_digit(d) - BCH_digit(generator) >= 0:
+        d ^= generator << (BCH_digit(d) - BCH_digit(generator))
+    return d
 
-    return ((data << 10) | d) ^ G15_MASK
+
+def BCH_type_info(data):
+    return ((data << 10) | _bch_remainder(data, G15, 10)) ^ G15_MASK
 
 
 def BCH_type_number(data):
-    d = data << 12
-    while BCH_digit(d) - BCH_digit(G18) >= 0:
-        d ^= G18 << (BCH_digit(d) - BCH_digit(G18))
-    return (data << 12) | d
+    return (data << 12) | _bch_remainder(data, G18, 12)
 
 
 def BCH_digit(data):
@@ -385,6 +389,30 @@ def chunk_data_bits(chunk: "QRData") -> int:
     if chunk.mode == MODE_KANJI:
         return len(chunk) * 13
     return -(-len(chunk) * _SIXTH_BITS.get(chunk.mode, 0) // 6)
+
+
+def fewest_bits(items, mode_sizes, indicator_bits: int) -> int:
+    """
+    A number of bits that the data can't be encoded in fewer than, with these
+    bits of the count of each mode and this many for the mode indicator. The
+    ``items`` are ``QRData`` to keep as they are, and ``bytes`` to split into
+    chunks. This takes far less time to work out than splitting and writing
+    the data.
+    """
+    bits = 0
+    to_split = []
+    for item in items:
+        if isinstance(item, QRData):
+            bits += (
+                indicator_bits + mode_sizes.get(item.mode, 0) + chunk_data_bits(item)
+            )
+        else:
+            to_split.append(item)
+    if any(to_split):
+        # At least one chunk, and so one mode and length.
+        bits += indicator_bits + min(mode_sizes.values())
+        bits += sum(map(fewest_data_bits, to_split))
+    return bits
 
 
 def _kanji_code(high: int, low: int) -> int | None:
@@ -649,6 +677,65 @@ def create_bytes(buffer: BitBuffer, rs_blocks: list[RSBlock]):
     return data
 
 
+def _write_chunks(
+    buffer: BitBuffer,
+    data_list,
+    mode_sizes: dict[int, int],
+    indicators: dict[int, int],
+    indicator_bits: int,
+    label: str,
+    lacks: str | None = None,
+) -> None:
+    """
+    Write each chunk of data to the buffer for a kind of symbol with a count
+    of fewer bits than a QR Code has: its mode (as ``indicator_bits`` of the
+    mode's ``indicators``), its length in the bits which ``mode_sizes`` has for
+    that mode, then the data.
+
+    A mode which isn't in ``mode_sizes`` is a ``TypeError``, or, if the symbol
+    (called ``label`` in the errors) has an indicator for it, a data overflow
+    which says what ``lacks`` of the modes.
+    """
+    for data in data_list:
+        size = mode_sizes.get(data.mode)
+        if size is None:
+            if lacks is None or data.mode not in indicators:
+                raise TypeError(f"Invalid mode ({data.mode})")
+            raise exceptions.DataOverflowError(
+                f"{label} can't hold this data: it has {lacks}"
+            )
+        if len(data) >> size:
+            raise exceptions.DataOverflowError(
+                f"Data too large for {label}: a chunk of "
+                f"{len(data)} characters, of at most {(1 << size) - 1}"
+            )
+        buffer.put(indicators[data.mode], indicator_bits)
+        buffer.put(len(data), size)
+        data.write(buffer)
+
+
+def _pad_buffer(buffer: BitBuffer, bit_limit: int, terminator_bits: int) -> None:
+    """
+    Fill the buffer out to ``bit_limit`` bits, or raise a data overflow if it
+    has more than that already: a terminator of ``terminator_bits`` zeros (or
+    as many as there is room for), zeros to the end of the codeword, then the
+    alternating pad codewords. A ``bit_limit`` which isn't a multiple of eight
+    ends with a shorter codeword of zeros, which is how a Micro QR Code has
+    its four bit final one.
+    """
+    if len(buffer) > bit_limit:
+        raise exceptions.DataOverflowError(
+            f"Code length overflow. Data size ({len(buffer)}) > size available ({bit_limit})"
+        )
+    buffer.put(0, min(bit_limit - len(buffer), terminator_bits))
+    buffer.put(0, min(-len(buffer) % 8, bit_limit - len(buffer)))
+    pad = PAD0
+    while bit_limit - len(buffer) >= 8:
+        buffer.put(pad, 8)
+        pad = PAD0 ^ PAD1 ^ pad
+    buffer.put(0, bit_limit - len(buffer))
+
+
 def write_data_list(buffer: BitBuffer, data_list, version: int) -> None:
     """
     Write each chunk of data to the buffer: its mode, its length in the bits
@@ -672,27 +759,8 @@ def create_data(version, error_correction, data_list):
     # Calculate the maximum number of bits for the given version.
     rs_blocks = base.rs_blocks(version, error_correction)
     bit_limit = sum(block.data_count * 8 for block in rs_blocks)
-    if len(buffer) > bit_limit:
-        raise exceptions.DataOverflowError(
-            f"Code length overflow. Data size ({len(buffer)}) > size available ({bit_limit})"
-        )
-
-    # Terminate the bits (add up to four 0s).
-    for _ in range(min(bit_limit - len(buffer), 4)):
-        buffer.put_bit(False)
-
-    # Delimit the string into 8-bit words, padding with 0s if necessary.
-    delimit = len(buffer) % 8
-    if delimit:
-        for _ in range(8 - delimit):
-            buffer.put_bit(False)
-
-    # Add special alternating padding bitstrings until buffer is full.
-    bytes_to_fill = (bit_limit - len(buffer)) // 8
-    for i in range(bytes_to_fill):
-        if i % 2 == 0:
-            buffer.put(PAD0, 8)
-        else:
-            buffer.put(PAD1, 8)
+    # Terminate the bits (add up to four 0s), delimit them into 8-bit words and
+    # add the alternating padding words until the buffer is full.
+    _pad_buffer(buffer, bit_limit, 4)
 
     return create_bytes(buffer, rs_blocks)

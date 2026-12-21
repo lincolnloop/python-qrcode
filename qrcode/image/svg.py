@@ -288,11 +288,7 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         svg = self._svg(**kwargs)
         if paint is not None:
             # A merged outline is scaled from modules to pixels by the path.
-            size = (
-                self.pixel_size // self.box_size
-                if self._merge_modules
-                else self.pixel_size
-            )
+            size = self._modules_size[0] if self._merge_modules else self.pixel_size
             if isinstance(paint, ImageColorMask):
                 from qrcode.image._svg_images import image_fill  # noqa: PLC0415
 
@@ -318,7 +314,8 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
 
     def _svg(self, tag="svg", version="1.1", **kwargs):
         dimension = self.units(self.pixel_size, text=False)
-        viewBox = kwargs.get("viewBox", f"0 0 {dimension} {dimension}")
+        height = self.units(self.pixel_height, text=False)
+        viewBox = kwargs.get("viewBox", f"0 0 {dimension} {height}")
         kwargs["viewBox"] = viewBox
         _check_xml_name(tag, "tag")
         attrib = kwargs.get("attrib")
@@ -407,16 +404,16 @@ def _outline_path(modules, border: int) -> str:
     inside the shape when there is an odd number of lines between it and the
     outside.
     """
-    size = len(modules)
-    blank = [False] * (size + 2)
+    width = len(modules[0])
+    blank = [False] * (width + 2)
     rows = [blank, *([False, *map(bool, row), False] for row in modules), blank]
     # The sides, as (x, y, is_vertical) of their left or top end. This order
     # makes the first one left of any outline the top side of its top left
     # corner.
     sides = {}
-    for y in range(size + 1):
+    for y in range(len(modules) + 1):
         above, below = rows[y], rows[y + 1]
-        for x in range(size + 1):
+        for x in range(width + 1):
             if above[x + 1] != below[x + 1]:
                 sides[x, y, False] = True
             if below[x] != below[x + 1]:

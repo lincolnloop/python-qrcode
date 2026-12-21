@@ -3,13 +3,16 @@ from __future__ import annotations
 import sys
 import warnings
 from bisect import bisect_left
-from typing import Any, Generic, NamedTuple, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Any, Generic, NamedTuple, TypeVar, cast, overload
 
 from qrcode import constants, exceptions, util
 from qrcode.image import resolve_factory
 from qrcode.image.base import MAX_MODULES, BaseImage, _external_stacklevel
 from qrcode.image.pure import PngImage
 from qrcode.image.text import TextImage
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 ModulesType = list[list[bool | None]]
 # Cache modules generated just based on the QR Code version
@@ -18,6 +21,9 @@ precomputed_qr_blanks: dict[int, ModulesType] = {}
 # of data modules in each row of the matrix, and (by mask pattern) the mask for
 # those modules as the bits of an integer.
 DataPlacement = tuple[bytes, bytes, list[int], dict[int, int]]
+# What _data_modules() takes after the matrix: its columns and rows, the column
+# which the placement starts at, and where there is a vertical timing pattern.
+Walk = tuple[int, int, int, int]
 _data_placements: dict[int, DataPlacement] = {}
 
 
@@ -114,20 +120,28 @@ def _check_mask_pattern(mask_pattern):
         raise ValueError(f"Mask pattern should be in range(8) (got {mask_pattern})")
 
 
-def _parse_error_correction(error_correction) -> int:
-    if isinstance(error_correction, str):
-        level = _ERROR_CORRECTION_NAMES.get(error_correction.upper())
+def _parse_level(value, names: dict[str, int], levels, message: str) -> int:
+    """
+    The error correction level which ``value`` is, as the name of one (in any
+    case) in ``names`` or as one of ``levels`` itself. Anything else is a
+    ``ValueError`` with the ``message``, formatted with the repr of ``value``.
+    """
+    if isinstance(value, str):
+        level = names.get(value.upper())
         if level is not None:
             return level
-    elif (
-        isinstance(error_correction, int)
-        and not isinstance(error_correction, bool)
-        and error_correction in _ERROR_CORRECTION_LEVELS
-    ):
-        return error_correction
-    raise ValueError(
-        f"Invalid error correction level (was {error_correction!r}, expected "
-        "one of 'L', 'M', 'Q', 'H' or the ERROR_CORRECT_* constants)"
+    elif isinstance(value, int) and not isinstance(value, bool) and value in levels:
+        return value
+    raise ValueError(message.format(value))
+
+
+def _parse_error_correction(error_correction) -> int:
+    return _parse_level(
+        error_correction,
+        _ERROR_CORRECTION_NAMES,
+        _ERROR_CORRECTION_LEVELS,
+        "Invalid error correction level (was {!r}, expected "
+        "one of 'L', 'M', 'Q', 'H' or the ERROR_CORRECT_* constants)",
     )
 
 
@@ -143,10 +157,17 @@ def copy_2d_array(x):
 
 
 def _setup_position_probe_pattern(
-    modules: ModulesType, count: int, row: int, col: int
+    modules: ModulesType,
+    count: int,
+    row: int,
+    col: int,
+    height: int | None = None,
 ) -> None:
+    # The rows are as many as the columns (``count``) unless ``height`` says.
+    if height is None:
+        height = count
     for r in range(-1, 8):
-        if row + r <= -1 or count <= row + r:
+        if row + r <= -1 or height <= row + r:
             continue
 
         for c in range(-1, 8):
@@ -230,18 +251,22 @@ def _setup_type_info(
     modules[count - 8][8] = not test
 
 
-def _data_modules(modules: ModulesType, count: int) -> tuple[bytes, bytes]:
+def _data_modules(
+    modules: ModulesType, width: int, height: int, first: int, timing: int = 0
+) -> tuple[bytes, bytes]:
     """
     Return the row of each unset module, and the column of each, in the order
-    that the data is placed.
+    that the data is placed: two columns at a time, from the pair with the
+    column ``first`` on the right, up then down in turn. A vertical timing
+    pattern in column ``timing`` has its own column, so the pairs at or left
+    of it are one to the left.
     """
     rows = bytearray()
     cols = bytearray()
-    row_range = range(count - 1, -1, -1)
+    row_range = range(height - 1, -1, -1)
 
-    for right in range(count - 1, 0, -2):
-        # The vertical timing pattern has a column of its own.
-        col = right - 1 if right <= 6 else right
+    for right in range(first, 0, -2):
+        col = right - 1 if right <= timing else right
         for row in row_range:
             this_row = modules[row]
             if this_row[col] is None:
@@ -274,10 +299,81 @@ def _data_placement(version: int) -> DataPlacement:
         _setup_type_info(modules, count, 0, 0)
         if version >= 7:
             _setup_type_number(modules, count, version)
-        unset = [row.count(None) for row in modules]
-        placement = (*_data_modules(modules, count), unset, {})
+        placement = _placement_of(modules, _qr_walk(count))
         _data_placements[version] = placement
     return placement
+
+
+def _qr_walk(count: int) -> Walk:
+    return count, count, count - 1, 6
+
+
+def _placement_of(modules: ModulesType, walk: Walk) -> DataPlacement:
+    """
+    Where the data goes in a matrix which has its other modules set: see
+    ``_data_placement``.
+    """
+    unset = [row.count(None) for row in modules]
+    return (*_data_modules(modules, *walk), unset, {})
+
+
+def _codeword_bits(data) -> int:
+    """
+    The codewords, the first being the highest bits, as one integer.
+    """
+    try:
+        codewords = bytes(data)
+    except ValueError:
+        # Only the low eight bits of each codeword are used.
+        codewords = bytes([codeword & 0xFF for codeword in data])
+    return int.from_bytes(codewords, "big")
+
+
+def _place_data(
+    modules: ModulesType,
+    placement: DataPlacement,
+    walk: Walk,
+    mask_pattern: int,
+    bits: int,
+    length: int,
+) -> None:
+    """
+    Set the unset modules of a matrix to the data (the ``length`` bits which
+    are ``bits``), masked with a QR Code mask pattern. ``placement`` is where
+    the data goes if the matrix is as it was made for, and otherwise it is
+    worked out again by the ``walk`` (something has set other modules, a
+    subclass, say).
+    """
+    mask_func = util.mask_func(mask_pattern)
+    rows, cols, unset, masks = placement
+    if [row.count(None) for row in modules] != unset:
+        rows, cols = _data_modules(modules, *walk)
+        masks = {}
+        if not rows:
+            return
+
+    mask = masks.get(mask_pattern)
+    if mask is None:
+        # A bit for each data module, the first to be placed at the top.
+        mask = masks[mask_pattern] = int(
+            "0"
+            + "".join(
+                [
+                    "1" if mask_func(row, col) else "0"
+                    for row, col in zip(rows, cols, strict=True)
+                ]
+            ),
+            2,
+        )
+
+    # Line the data up with the mask as one big number, zeros filling any
+    # modules left over (or dropping any data there are no modules for).
+    # A module is dark where its bit and the mask differ.
+    spare = len(rows) - length
+    bits = (bits << spare if spare >= 0 else bits >> -spare) ^ mask
+    digits = f"{bits:0{len(rows)}b}"
+    for row, col, digit in zip(rows, cols, digits, strict=True):
+        modules[row][col] = digit == "1"
 
 
 # The bits of data in the largest QR Code, at the lowest error correction.
@@ -357,19 +453,7 @@ class _AddedData:
         version, which takes far less time to work out than splitting the data
         to optimize and writing it all.
         """
-        mode_sizes = util.mode_sizes_for_version(version)
-        bits = 0
-        to_split = []
-        for item in self._items:
-            if isinstance(item, util.QRData):
-                bits += 4 + mode_sizes.get(item.mode, 0) + util.chunk_data_bits(item)
-            else:
-                to_split.append(item)
-        if any(to_split):
-            # At least one chunk, and so one mode and length.
-            bits += 4 + min(mode_sizes.values())
-            bits += sum(map(util.fewest_data_bits, to_split))
-        return bits
+        return util.fewest_bits(self._items, util.mode_sizes_for_version(version), 4)
 
 
 class ActiveWithNeighbors(NamedTuple):
@@ -503,6 +587,14 @@ class QRCode(Generic[GenericImage]):
             self.data_cache = None
         self._mask_pattern = pattern
 
+    @property
+    def modules_height(self) -> int:
+        """
+        The rows of the matrix. ``modules_count`` is its columns, and for
+        every code but a rectangular one (an rMQR Code) they are the same.
+        """
+        return self.modules_count
+
     def clear(self) -> None:
         """
         Reset the internal data.
@@ -630,16 +722,21 @@ class QRCode(Generic[GenericImage]):
         """
         Find the most efficient mask pattern.
         """
-        min_lost_point = 0
+        return self._lowest_penalty(8, util.lost_point)
+
+    def _lowest_penalty(self, patterns: int, penalty) -> int:
+        """
+        The mask pattern, of the first ``patterns`` of them, which makes the
+        matrix with the lowest penalty (the first of any with the same).
+        """
+        lowest = None
         pattern = 0
 
-        for i in range(8):
+        for i in range(patterns):
             self.makeImpl(False, i)
-
-            lost_point = util.lost_point(self.modules)
-
-            if i == 0 or min_lost_point > lost_point:
-                min_lost_point = lost_point
+            lost = penalty(self.modules)
+            if lowest is None or lowest > lost:
+                lowest = lost
                 pattern = i
 
         return pattern
@@ -661,7 +758,7 @@ class QRCode(Generic[GenericImage]):
 
         modcount = self.modules_count
         out.write("\x1b[1;47m" + (" " * (modcount * 2 + 4)) + "\x1b[0m\n")
-        for r in range(modcount):
+        for r in range(self.modules_height):
             out.write("\x1b[1;47m  \x1b[40m")
             for c in range(modcount):
                 if self.modules[r][c]:
@@ -697,6 +794,32 @@ class QRCode(Generic[GenericImage]):
         out.write(self.get_ascii(tty=tty, invert=invert))
         out.flush()
 
+    def _image_kwargs(self) -> dict[str, Any]:
+        """
+        What this kind of code tells an image factory besides its modules,
+        beyond the ``make_image()`` options (``qrcode_eyes``, the top left
+        module of each finder pattern, and ``qrcode_height``, the rows of
+        modules, for a code which isn't square and has fewer than three
+        finder patterns).
+        """
+        return {}
+
+    def _check_image_options(self, options: dict[str, Any]) -> None:
+        """
+        Raise an error for ``make_image()`` options which this kind of code
+        can't have.
+        """
+
+    def _logo_warnings(self) -> Iterator[str]:
+        """
+        Warnings about an image embedded in this kind of code.
+        """
+        if self.error_correction != constants.ERROR_CORRECT_H:
+            yield (
+                "Low error correction level with an embedded image might lead "
+                "to unreadable QR codes. Use ERROR_CORRECT_H for better results."
+            )
+
     @overload
     def make_image(self, image_factory: None = None, **kwargs) -> GenericImage: ...
 
@@ -714,6 +837,7 @@ class QRCode(Generic[GenericImage]):
 
         If the data has not been compiled yet, make it first.
         """
+        self._check_image_options(kwargs)
         _check_box_size(self.box_size)
         if self.data_cache is None:
             self.make()
@@ -735,13 +859,14 @@ class QRCode(Generic[GenericImage]):
             self.modules_count,
             self.box_size,
             qrcode_modules=self.modules,
+            **self._image_kwargs(),
             **kwargs,
         )
         for message in im.warnings_for(self):
             warnings.warn(message, stacklevel=_external_stacklevel())
 
         if im.needs_drawrect:
-            for r in range(self.modules_count):
+            for r in range(self.modules_height):
                 for c in range(self.modules_count):
                     if im.needs_context:
                         im.drawrect_context(r, c, qr=self)
@@ -776,45 +901,14 @@ class QRCode(Generic[GenericImage]):
         )
 
     def map_data(self, data, mask_pattern):
-        mask_func = util.mask_func(mask_pattern)
-        rows, cols, unset, masks = _data_placement(self.version)
-        modules = self.modules
-        if [row.count(None) for row in modules] != unset:
-            # Something has set other modules (a subclass, say), so work out
-            # where the data goes in this matrix alone.
-            rows, cols = _data_modules(modules, self.modules_count)
-            masks = {}
-            if not rows:
-                return
-
-        mask = masks.get(mask_pattern)
-        if mask is None:
-            # A bit for each data module, the first to be placed at the top.
-            mask = masks[mask_pattern] = int(
-                "0"
-                + "".join(
-                    [
-                        "1" if mask_func(row, col) else "0"
-                        for row, col in zip(rows, cols, strict=True)
-                    ]
-                ),
-                2,
-            )
-
-        # Line the data up with the mask as one big number, zeros filling any
-        # modules left over (or dropping any data there are no modules for).
-        # A module is dark where its bit and the mask differ.
-        try:
-            codewords = bytes(data)
-        except ValueError:
-            # Only the low eight bits of each codeword are used.
-            codewords = bytes([codeword & 0xFF for codeword in data])
-        bits = int.from_bytes(codewords, "big")
-        spare = len(rows) - len(data) * 8
-        bits = (bits << spare if spare >= 0 else bits >> -spare) ^ mask
-        digits = f"{bits:0{len(rows)}b}"
-        for row, col, digit in zip(rows, cols, digits, strict=True):
-            modules[row][col] = digit == "1"
+        _place_data(
+            self.modules,
+            _data_placement(self.version),
+            _qr_walk(self.modules_count),
+            mask_pattern,
+            _codeword_bits(data),
+            len(data) * 8,
+        )
 
     def get_matrix(self, border: int | None = None) -> list[list[bool]]:
         """
@@ -835,10 +929,12 @@ class QRCode(Generic[GenericImage]):
         if not border:
             return cast("list[list[bool]]", self.modules)
 
-        width = len(self.modules) + border * 2
-        if width**2 > MAX_MODULES:
+        # As wide as its first row, as an rMQR Code is wider than it is high.
+        width = len(self.modules[0]) + border * 2
+        height = len(self.modules) + border * 2
+        if width * height > MAX_MODULES:
             raise ValueError(
-                f"Matrix too large: a border of {border} makes {width} x {width} "
+                f"Matrix too large: a border of {border} makes {width} x {height} "
                 f"modules, which is more than {MAX_MODULES}. Use a smaller border, "
                 "or add one to get_matrix(border=0) yourself."
             )

@@ -173,7 +173,28 @@
   a border of 2. `qrcode.make_micro()` is the shortcut, and `qr --micro` makes
   one from the command line. Module shapes (`body`) and `eye_center` style
   one as they do a QR Code, but not `eye`: scanners find a Micro QR Code by
-  the outline of its one finder pattern. Kanji mode isn't supported.
+  the outline of its one finder pattern.
+
+- rMQR Code (Rectangular Micro QR Code, ISO/IEC 23941): `qrcode.RMQRCode` is
+  made in the same way as a `QRCode`, with `version` the name of one of the 32
+  versions (`"R7x43"` to `"R17x139"`), `error_correction` of M or H and a
+  border of 2. With no version it fits the one with the smallest area to the
+  data, or the least `"width"` with `strategy`, and `height` keeps it to
+  versions of that many rows (a `version` of another height raises
+  `ValueError`). `qrcode.make_rmqr()` is the
+  shortcut, and `qr --rmqr` makes one from the command line (`--height` sets
+  the rows). Every image
+  factory draws the rectangle: a `QRCode` has `modules_height` and an image
+  `modules_height` and `pixel_height` for its rows, which are the same as its
+  columns for every other code. Module shapes (`body`), colors and
+  `eye_center` style one, but `eye`, gradients, image masks and embedded
+  images raise `ValueError`. Of `rmqr.VERSIONS`, only the `name`, `height` and
+  `width` of each version are public.
+
+- Kanji mode, for QR, Micro QR (M3 and M4) and rMQR Codes: add
+  `QRData(data, mode=qrcode.util.MODE_KANJI)` with a `str` (encoded as Shift
+  JIS) or Shift JIS bytes. Each character takes 13 bits rather than byte
+  mode's 16. Kanji mode is never chosen automatically.
 
 - PNG and all SVG factories accept `color_mask` for solid fills and horizontal,
   vertical, radial and square gradients without Pillow.

@@ -996,3 +996,59 @@ def test_script_errors(args, message, capsys):
     with pytest.raises(SystemExit):
         main(["--micro", *args])
     assert message in capsys.readouterr().err
+
+
+def test_best_mask_pattern_first_of_equal_scores():
+    qr = qrcode.MicroQRCode(version=4)
+    qr.add_data("1")
+    scores = iter([3, 9, 9, 1])
+    with mock.patch.object(micro, "mask_score", side_effect=lambda _: next(scores)):
+        assert qr.best_mask_pattern() == 1
+
+
+def test_digits_are_not_split():
+    qr = qrcode.MicroQRCode()
+    with mock.patch.object(util, "_optimal_chunks", side_effect=AssertionError):
+        qr.add_data("1" * 35)
+        qr.make()
+    assert [(chunk.mode, len(chunk)) for chunk in qr.data_list] == [(MODE_NUMBER, 35)]
+    assert qr.symbol_name == "M4-L"
+
+
+def test_split_is_kept():
+    """
+    The split for a version is made once: best_fit() and then makeImpl()
+    use it, until the data changes.
+    """
+    qr = qrcode.MicroQRCode()
+    with mock.patch.object(util, "_optimal_chunks", wraps=util._optimal_chunks) as dp:
+        qr.add_data("HELLO World")
+        assert dp.call_count == 1
+        qr.make()
+        version = qr.version
+        splits = dp.call_count
+        assert qr.best_fit() == version
+        qr.make()
+        assert dp.call_count == splits
+        qr.add_data("more")
+        # Both of the items again, for M4 only.
+        assert list(qr._splits) == [(3, 6, 5, 5, 4)]
+        assert dp.call_count == splits + 2
+        qr.clear()
+        assert qr._splits == {}
+
+
+def test_too_much_data_is_not_split_for_each_version():
+    """
+    Versions which can't hold the fewest bits that the data takes are skipped,
+    so the data is split for M4 (by add_data()) and for the version which
+    says why it doesn't fit, and for no other.
+    """
+    qr = qrcode.MicroQRCode()
+    with mock.patch.object(util, "_optimal_chunks", wraps=util._optimal_chunks) as dp:
+        qr.add_data("Hello world 123 abc DEF 456")
+        assert dp.call_count == 1
+        with pytest.raises(DataOverflowError, match=r"Data size \(\d+ bits\) > .*M4-L"):
+            qr.best_fit()
+        # M4 has been split for already.
+        assert dp.call_count == 1

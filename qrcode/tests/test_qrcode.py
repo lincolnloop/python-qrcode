@@ -913,3 +913,15 @@ def test_qrcode_image_unknown_attribute():
     assert "StyledPilImage" not in qrcode.image.__all__
     with pytest.raises(AttributeError, match="NoSuchFactory"):
         _ = qrcode.image.NoSuchFactory
+
+
+def test_best_mask_pattern_first_of_equal_penalties():
+    qr = qrcode.QRCode()
+    qr.add_data("1")
+    with mock.patch.object(qrcode.util, "lost_point", return_value=7):
+        assert qr.best_mask_pattern() == 0
+    penalties = iter([5, 3, 3, 9, 1, 1, 8, 8])
+    with mock.patch.object(
+        qrcode.util, "lost_point", side_effect=lambda _: next(penalties)
+    ):
+        assert qr.best_mask_pattern() == 4

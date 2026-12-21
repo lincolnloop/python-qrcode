@@ -119,6 +119,50 @@ The capacities are at the lowest level. More data than the symbol holds raises `
 
 `body`, colors and `eye_center` style a Micro QR Code as they do a QR Code. `eye` raises `ValueError`, because scanners find a Micro QR Code by the outline of its one finder pattern. An embedded logo warns whatever the level: in a symbol this small it covers part of the only copy of the format information.
 
+## `qrcode.RMQRCode`
+
+```python
+qrcode.RMQRCode(
+    version: str | None = None,
+    error_correction: int | str = ERROR_CORRECT_M,
+    box_size: int = 10,
+    border: int = 2,
+    image_factory: type[BaseImage] | str | None = None,
+    *,
+    height: int | None = None,
+    strategy: str = "area",
+)
+```
+
+An [rMQR Code](../guides/facts.md#smaller-relatives) (Rectangular Micro QR Code), made with the same methods as a `QRCode`. `qrcode.make_rmqr(data, **options)` is the shortcut, as `qrcode.make()` is for a QR Code.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `version` | `None` | The name of one of the 32 versions, from `"R7x43"` (7 rows of 43 modules) to `"R17x139"`. `None` uses the best fit for the data. With a `height` as well, the version must have that height or `ValueError` is raised. |
+| `error_correction` | `ERROR_CORRECT_M` | `"M"` or `"H"`, or the constants for them. There is no `"L"` or `"Q"`. |
+| `border` | `2` | Quiet zone width in modules (spec minimum is `2`). |
+| `height` | `None` | The rows of the version fitted to the data: `7`, `9`, `11`, `13`, `15` or `17`. `None` allows any, and is the way to fill a strip or label of a fixed height. It must agree with the height of a `version` which is asked for, or `ValueError` is raised, on construction and when either is set. |
+| `strategy` | `"area"` | What the version fitted to the data has the least of: `"area"` or `"width"`. |
+
+There is one mask pattern, so no `mask_pattern`. `version` is the name of the version, and `symbol_name` adds the level, such as `"R13x43-M"`. The matrix has `modules_height` rows of `modules_count` columns, and an image has `pixel_height` as well as `pixel_size`, its width.
+
+The most digits and the most bytes each version holds at level M:
+
+| Rows | 27 wide | 43 wide | 59 wide | 77 wide | 99 wide | 139 wide |
+| --- | --- | --- | --- | --- | --- | --- |
+| 7 | – | 12 / 5 | 26 / 11 | 45 / 19 | 64 / 27 | 102 / 42 |
+| 9 | – | 26 / 11 | 47 / 20 | 71 / 30 | 97 / 40 | 147 / 61 |
+| 11 | 14 / 6 | 42 / 18 | 71 / 30 | 100 / 41 | 133 / 55 | 198 / 82 |
+| 13 | 26 / 11 | 62 / 26 | 88 / 36 | 124 / 51 | 171 / 71 | 251 / 104 |
+| 15 | – | 76 / 31 | 112 / 46 | 157 / 65 | 207 / 86 | 301 / 125 |
+| 17 | – | 90 / 37 | 131 / 54 | 183 / 76 | 236 / 98 | 361 / 150 |
+
+Level H holds about half as much. More data than the symbol holds raises `DataOverflowError`.
+
+`body`, `fill_color`, `back_color` and `eye_center` style an rMQR Code as they do a QR Code, in every image factory. `eye` raises `ValueError`, because scanners find an rMQR Code by the outline of its one finder pattern. Gradients, image masks and embedded images aren't supported yet for an rMQR Code and raise `ValueError` too; a subclass of `SolidFillColorMask` is accepted.
+
+`rmqr.VERSIONS` maps the names of the versions to `rmqr.Version` tuples. Their `name`, `height` and `width` are public; the other fields are the tables of the standard, internal and liable to change.
+
 ## `qrcode.run_example`
 
 ```python

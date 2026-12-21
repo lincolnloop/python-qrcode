@@ -14,7 +14,7 @@ from qrcode.util import (
 )
 
 
-def _bit_string(buffer: util.BitBuffer) -> str:
+def bit_string(buffer: util.BitBuffer) -> str:
     return "".join(f"{byte:08b}" for byte in buffer.buffer)[: len(buffer)]
 
 
@@ -43,8 +43,8 @@ def test_spec_examples():
 
         buffer = util.BitBuffer()
         data.write(buffer)
-        assert _bit_string(buffer) == "0110110011111" + "1101010101010"
-        assert _decode_kanji_bits(_bit_string(buffer), len(data)) == b"\x93\x5f\xe4\xaa"
+        assert bit_string(buffer) == "0110110011111" + "1101010101010"
+        assert _decode_kanji_bits(bit_string(buffer), len(data)) == b"\x93\x5f\xe4\xaa"
 
 
 @pytest.mark.parametrize(
@@ -67,7 +67,7 @@ def test_kanji_range_boundaries(raw, expected):
     assert len(data) == 1
     buffer = util.BitBuffer()
     data.write(buffer)
-    bits = _bit_string(buffer)
+    bits = bit_string(buffer)
     assert bits == f"{expected:013b}"
     assert _decode_kanji_bits(bits, 1) == raw
 
@@ -142,7 +142,7 @@ def test_qr_write_data_list_and_roundtrip(version, count_bits):
     chunk = QRData(text, mode=MODE_KANJI)
     buffer = util.BitBuffer()
     util.write_data_list(buffer, [chunk], version)
-    bits = _bit_string(buffer)
+    bits = bit_string(buffer)
 
     assert bits[:4] == "1000"
     assert int(bits[4 : 4 + count_bits], 2) == len(text)
@@ -246,7 +246,7 @@ def test_micro_qr_kanji_write_fit_and_rejection():
     # Verify M3 bitstream: 2-bit mode indicator (11) + 3-bit count (010) + 26 bits.
     buffer = util.BitBuffer()
     micro.write_data_list(buffer, qr.data_list, 3)
-    bits = _bit_string(buffer)
+    bits = bit_string(buffer)
     assert bits[:5] == "11" + "010"
     assert _decode_kanji_bits(bits[5:], 2).decode("shift_jis") == "点茗"
 

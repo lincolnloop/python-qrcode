@@ -199,7 +199,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         )
         back_color = self.color_mask.back_color
 
-        return Image.new(mode, (self.pixel_size, self.pixel_size), back_color)
+        return Image.new(mode, (self.pixel_size, self.pixel_height), back_color)
 
     def _plain_image(self, **kwargs):
         front = kwargs.get("fill_color")
@@ -221,7 +221,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
                 else colors.back_color
             )
 
-        img = Image.new(mode, (self.pixel_size, self.pixel_size), back_color)
+        img = Image.new(mode, (self.pixel_size, self.pixel_height), back_color)
         self.fill_color = fill_color
         self._idr = ImageDraw.Draw(img)
         return img

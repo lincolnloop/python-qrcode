@@ -183,7 +183,7 @@ class SvgConnectedDrawer(QRModuleDrawer):
             row += step_y
             col += step_x
             if (
-                row >= self.img.width
+                row >= self.img.modules_height
                 or col >= self.img.width
                 or not self.img.modules[row][col]
             ):

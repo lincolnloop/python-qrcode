@@ -247,7 +247,7 @@ class PngImage(BaseImage):
         header = struct.pack(
             ">IIBBBBB",
             size,
-            size,
+            self.pixel_height,
             depth,
             color_type,
             0,
@@ -473,7 +473,7 @@ class PngImage(BaseImage):
                     corners = shape.corners(
                         y > 0 and self.modules[y - 1][x],
                         x + 1 < self.width and row[x + 1],
-                        y + 1 < self.width and self.modules[y + 1][x],
+                        y + 1 < self.modules_height and self.modules[y + 1][x],
                         x > 0 and row[x - 1],
                     )
                     if corners not in tiles:

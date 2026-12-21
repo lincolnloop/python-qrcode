@@ -40,10 +40,10 @@ class TextImage(BaseImage):
     max_modules: int | None = MAX_MODULES
 
     def new_image(self, invert=False, tty=False):
-        size = self.width + self.border * 2
-        if self.max_modules is not None and size**2 > self.max_modules:
+        width, height = self._modules_size
+        if self.max_modules is not None and width * height > self.max_modules:
             raise ValueError(
-                f"Text too large: {size} x {size} modules is more than "
+                f"Text too large: {width} x {height} modules is more than "
                 f"{type(self).__name__}.max_modules ({self.max_modules}). Use a "
                 "smaller border, or set max_modules to allow it."
             )
@@ -59,6 +59,7 @@ class TextImage(BaseImage):
     def __str__(self) -> str:
         """Return the QR code as text, ending with a newline."""
         size = self.width
+        height = self.modules_height
         border = self.border
         invert = self.invert
         blocks = _BLOCKS[::-1] if invert else _BLOCKS
@@ -68,16 +69,16 @@ class TextImage(BaseImage):
             # Inverted, the border past the last row and column stays dark so
             # that the light quiet zone isn't lost against a dark background.
             # The rows and columns before the first get the terminal's own.
-            if invert and border and max(row, col) >= size + border:
+            if invert and border and (row >= height + border or col >= size + border):
                 return 1
-            if min(row, col) < 0 or max(row, col) >= size:
+            if min(row, col) < 0 or row >= height or col >= size:
                 return 0
             return int(modules[row][col])
 
         output = []
-        for row in range(-border, size + border, 2):
+        for row in range(-border, height + border, 2):
             if self.tty:
-                if row < size + border - 1:
+                if row < height + border - 1:
                     output.append(_TTY_BACKGROUND)
                 output.append(_TTY_FOREGROUND)
             output.extend(
