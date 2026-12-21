@@ -48,7 +48,7 @@ _test-matrix:
 	set -e
 	echo "Cleaning old coverage files..."
 	rm -rf .coverage* htmlcov
-	for py in 3.11 3.12 3.13 3.14; do
+	for py in 3.11 3.12 3.13 3.14 3.15; do
 		just _test-env $py pil
 		just _test-env $py png
 		just _test-env $py none
