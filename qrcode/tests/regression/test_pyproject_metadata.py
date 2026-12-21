@@ -22,7 +22,7 @@ def test_no_deprecated_license_classifier():
         data = tomllib.load(f)
 
     project = data["project"]
-    assert project["license"] == {"text": "BSD-3-Clause"}
+    assert project["license"] == "BSD-3-Clause"
     assert not any(
         classifier.startswith("License ::")
         for classifier in project.get("classifiers", [])
