@@ -385,7 +385,7 @@ def test_fit_grows_from_version():
         ("1" * 36, None, r"\(129 bits\) > size available in version M4-L \(128"),
         ("a" * 16, L, r"\(136 bits\) > size available in version M4-L"),
         ("a" * 10, Q, r"\(88 bits\) > size available in version M4-Q \(80 bits\)"),
-        ("a" * 40, None, "a chunk of 40 characters, of at most 31"),
+        ("a" * 40, None, "of at most 31 characters, and one has 40"),
     ],
 )
 def test_overflow(data, error_correction, match):
@@ -726,15 +726,15 @@ def test_mask_pattern_given():
 
 
 def test_invalid_mask_pattern():
-    with pytest.raises(ValueError, match=r"range\(4\)"):
+    with pytest.raises(ValueError, match="expected 0 to 3"):
         qrcode.MicroQRCode(mask_pattern=4)
-    with pytest.raises(ValueError, match=r"range\(4\)"):
+    with pytest.raises(ValueError, match="expected 0 to 3"):
         qrcode.MicroQRCode(mask_pattern=-1)
     with pytest.raises(TypeError, match="expected int"):
         qrcode.MicroQRCode(mask_pattern="1")
     qr = qrcode.MicroQRCode()
     qr.add_data("1")
-    with pytest.raises(ValueError, match=r"range\(4\)"):
+    with pytest.raises(ValueError, match="expected 0 to 3"):
         qr.makeImpl(False, 7)
 
 
@@ -987,8 +987,8 @@ def test_script_options(mock_isatty, capfd):
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (["--error-correction=H", "1"], "there is no level H"),
-        (["--mask-pattern=5", "1"], "range(4)"),
+        (["--error-correction=H", "1"], "has no error correction level H"),
+        (["--mask-pattern=5", "1"], "which has mask patterns 0 to 3"),
         (["a" * 16], "Data too large for a Micro QR code"),
     ],
 )

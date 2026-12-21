@@ -98,7 +98,7 @@ img = qrcode.make_rmqr(
 
 ```bash
 qr --micro "01234567" > micro.png
-qr --rmqr --height=7 "LOT 4471-B" > rmqr.png
+qr --rows=7 "LOT 4471-B" > rmqr.png
 ```
 
 See [Command Line](../reference/cli.md) for `--error-correction` and the other options.

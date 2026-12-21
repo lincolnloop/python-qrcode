@@ -176,10 +176,9 @@ class BaseImage(abc.ABC):
             and self.pixel_size * self.pixel_height > self.max_pixels
         ):
             raise ValueError(
-                f"Image too large: {self.pixel_size} x {self.pixel_height} pixels "
-                f"is more than {type(self).__name__}.max_pixels "
-                f"({self.max_pixels}). Use a smaller box_size or border, or "
-                "set max_pixels to allow it."
+                f"Image too large: {self.pixel_size} x {self.pixel_height} pixels, "
+                f"where {type(self).__name__} makes at most {self.max_pixels:,} "
+                "(its max_pixels). Use a smaller box size or border."
             )
         self.modules = kwargs.pop("qrcode_modules")
         # The top left module of each finder pattern, as (row, column). A QR

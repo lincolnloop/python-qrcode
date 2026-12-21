@@ -234,7 +234,7 @@ def test_micro_qr_kanji_write_fit_and_rejection():
     # M3 character count indicator is 3 bits (max 7); 8 characters overflows it.
     qr = qrcode.MicroQRCode(version=3)
     qr.add_data(QRData("点" * 8, mode=MODE_KANJI))
-    with pytest.raises(DataOverflowError, match="8 characters, of at most 7"):
+    with pytest.raises(DataOverflowError, match="at most 7 characters, and one has 8"):
         qr.make(fit=False)
 
     # Best fit picks M3-L for up to 6 Kanji and M4-L for 7..9 Kanji.

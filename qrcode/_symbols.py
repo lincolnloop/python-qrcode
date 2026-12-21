@@ -95,8 +95,12 @@ class VersionChunksQRCode(QRCode[GenericImage]):
                     f"Data size ({bits} bits) > size available in version "
                     f"{name} ({bit_limit} bits)"
                 )
+        # A Micro QR Code with no level asked for has tried them all.
+        level = (
+            "" if self.error_correction is None else " at this error correction level"
+        )
         raise exceptions.DataOverflowError(
-            f"Data too large for {kind} at this error correction level. {reason}"
+            f"Data too large for {kind}{level}. {reason}"
         )
 
     def _compile_data(self, version) -> None:

@@ -112,7 +112,7 @@ def check_mask_pattern(mask_pattern):
             f"Invalid mask pattern (was {type(mask_pattern)}, expected int)"
         )
     if mask_pattern < 0 or mask_pattern > 3:
-        raise ValueError(f"Mask pattern should be in range(4) (got {mask_pattern})")
+        raise ValueError(f"Invalid mask pattern (was {mask_pattern}, expected 0 to 3)")
 
 
 def parse_error_correction(error_correction) -> int | None:

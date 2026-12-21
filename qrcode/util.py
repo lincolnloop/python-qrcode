@@ -736,8 +736,8 @@ def _write_chunks(
             )
         if len(data) >> size:
             raise exceptions.DataOverflowError(
-                f"Data too large for {label}: a chunk of "
-                f"{len(data)} characters, of at most {(1 << size) - 1}"
+                f"{label} holds chunks of at most {(1 << size) - 1} "
+                f"characters, and one has {len(data)}"
             )
         buffer.put(indicators[data.mode], indicator_bits)
         buffer.put(len(data), size)
@@ -755,7 +755,7 @@ def _pad_buffer(buffer: BitBuffer, bit_limit: int, terminator_bits: int) -> None
     """
     if len(buffer) > bit_limit:
         raise exceptions.DataOverflowError(
-            f"Code length overflow. Data size ({len(buffer)}) > size available ({bit_limit})"
+            f"Code length overflow. Data size ({len(buffer)} bits) > size available ({bit_limit} bits)"
         )
     buffer.put(0, min(bit_limit - len(buffer), terminator_bits))
     buffer.put(0, min(-len(buffer) % 8, bit_limit - len(buffer)))

@@ -643,7 +643,7 @@ def test_terminator_cut_short():
         0b10001000,
     ]
     with pytest.raises(
-        DataOverflowError, match=r"Data size \(30\) > size available \(24\)"
+        DataOverflowError, match=r"Data size \(30 bits\) > size available \(24 bits\)"
     ):
         rmqr.create_data(version, H, [QRData("abc")])
 
@@ -742,7 +742,7 @@ def test_fit_grows_from_version():
         (
             "a" * 600,
             {},
-            "version R17x139: a chunk of 600 characters, of at most 255",
+            "version R17x139 holds chunks of at most 255 characters, and one has 600",
         ),
         (
             "9" * 103,
@@ -1402,16 +1402,24 @@ def test_script(mock_isatty, capfd, args, kwargs, symbol):
     assert capfd.readouterr().out == qr.get_ascii(tty=True)
 
 
-@pytest.mark.parametrize("flag", [[], ["--micro"]])
-def test_script_height_needs_rmqr(flag, capsys):
+def test_script_height_with_micro_is_an_error(capsys):
     with pytest.raises(SystemExit):
-        main([*flag, "--height=7", "1"])
-    assert "--height is only for --rmqr" in capsys.readouterr().err
+        main(["--micro", "--rows=7", "1"])
+    assert "--rows is for an rMQR Code" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("flag", [[], ["--rmqr"]])
+@mock.patch("os.isatty", return_value=True)
+def test_script_height_implies_rmqr(mock_isatty, capfd, flag):
+    main([*flag, "--rows=9", "1"])
+    qr = qrcode.RMQRCode(height=9)
+    qr.add_data("1")
+    assert capfd.readouterr().out == qr.get_ascii(tty=True)
 
 
 @mock.patch("os.isatty", return_value=True)
 def test_script_height(mock_isatty, capfd):
-    main(["--rmqr", "--height=13", "--border=0", "1"])
+    main(["--rmqr", "--rows=13", "--border=0", "1"])
     qr = qrcode.RMQRCode(height=13, border=0)
     qr.add_data("1")
     assert qr.symbol_name == "R13x27-M"
@@ -1430,11 +1438,11 @@ def test_script_output(tmp_path):
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (["--error-correction=L", "1"], "there is no level L or Q"),
-        (["--mask-pattern=0", "1"], "only one mask pattern"),
-        (["--micro", "1"], "Use either --micro or --rmqr, not both"),
-        (["--height=8", "1"], "Invalid rMQR height"),
-        (["--height=7", "9" * 103], "an rMQR code of height 7"),
+        (["--error-correction=L", "1"], "only error correction levels M and H"),
+        (["--mask-pattern=0", "1"], "it has one mask pattern"),
+        (["--micro", "1"], "not allowed with argument --rmqr"),
+        (["--rows=8", "1"], "argument --rows: invalid choice"),
+        (["--rows=7", "9" * 103], "an rMQR code of height 7"),
         (["9" * 362], "Data too large for an rMQR code"),
     ],
 )
@@ -1485,7 +1493,7 @@ def test_kanji_count_overflows():
     # R7x43 counts Kanji in 2 bits, so at most 3 characters.
     qr = qrcode.RMQRCode(version="R7x43")
     qr.add_data(QRData("点" * 4, mode=MODE_KANJI))
-    with pytest.raises(DataOverflowError, match="4 characters, of at most 3"):
+    with pytest.raises(DataOverflowError, match="at most 3 characters, and one has 4"):
         qr.make(fit=False)
 
 

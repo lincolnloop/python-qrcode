@@ -117,7 +117,7 @@ def _check_mask_pattern(mask_pattern):
             f"Invalid mask pattern (was {type(mask_pattern)}, expected int)"
         )
     if mask_pattern < 0 or mask_pattern > 7:
-        raise ValueError(f"Mask pattern should be in range(8) (got {mask_pattern})")
+        raise ValueError(f"Invalid mask pattern (was {mask_pattern}, expected 0 to 7)")
 
 
 def _parse_level(value, names: dict[str, int], levels, message: str) -> int:
@@ -811,7 +811,7 @@ class QRCode(Generic[GenericImage]):
         if self.error_correction != constants.ERROR_CORRECT_H:
             yield (
                 "Low error correction level with an embedded image might lead "
-                "to unreadable QR codes. Use ERROR_CORRECT_H for better results."
+                "to unreadable QR codes. Use error correction level H for better results."
             )
 
     @overload

@@ -1,15 +1,26 @@
+import importlib.util
 import io
 import os
 import subprocess
 import sys
+from pathlib import Path
 from unittest import mock
 
 import pytest
 
 import qrcode
 from qrcode.compat.etree import ET
-from qrcode.console_scripts import commas, main
+from qrcode.console_scripts import commas, main, make_parser
 from qrcode.image import pure
+from qrcode.image.svg import SvgPathImage
+
+DOC = Path(__file__).parents[2] / "doc"
+
+
+class LooseImage(SvgPathImage):
+    """A factory of one's own, which doesn't say which options it takes."""
+
+    accepted_options = None
 
 
 def bad_read():
@@ -38,7 +49,8 @@ def test_piped(mock_stdout_isatty, mock_isatty):
 @mock.patch("os.isatty", return_value=True)
 def test_stdin(mock_isatty, capfd):
     with mock.patch("sys.stdin") as mock_stdin:
-        mock_stdin.buffer.read.return_value = "testtext"
+        mock_stdin.fileno.side_effect = OSError
+        mock_stdin.buffer.read.return_value = b"testtext"
         main([])
         assert mock_stdin.buffer.read.called
     assert capfd.readouterr().out == tty_text()
@@ -47,7 +59,8 @@ def test_stdin(mock_isatty, capfd):
 @mock.patch("os.isatty", return_value=True)
 def test_stdin_py3_unicodedecodeerror(mock_isatty, capfd):
     with mock.patch("sys.stdin") as mock_stdin:
-        mock_stdin.buffer.read.return_value = "testtext"
+        mock_stdin.fileno.side_effect = OSError
+        mock_stdin.buffer.read.return_value = b"testtext"
         mock_stdin.read.side_effect = bad_read
         # sys.stdin.read() will raise an error...
         with pytest.raises(UnicodeDecodeError):
@@ -76,10 +89,18 @@ def test_mask_pattern_default(mock_qrcode, mock_isatty):
     assert mock_qrcode.call_args.kwargs["mask_pattern"] is None
 
 
-def test_mask_pattern_out_of_range(capsys):
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("8", "--mask-pattern=8 is too high: use 0 to 7"),
+        ("-1", "expected a whole number of 0 or more, got '-1'"),
+        ("x", "expected a whole number of 0 or more, got 'x'"),
+    ],
+)
+def test_mask_pattern_out_of_range(capsys, value, message):
     with pytest.raises(SystemExit):
-        main(["testtext", "--mask-pattern", "8"])
-    assert "Mask pattern should be in range(8)" in capsys.readouterr()[1]
+        main(["testtext", f"--mask-pattern={value}"])
+    assert message in capsys.readouterr().err
 
 
 def test_factory():
@@ -95,13 +116,110 @@ def test_factory_not_an_image_factory(capsys):
     with pytest.raises(SystemExit):
         main(["testtext", "--factory", "qrcode.QRCode"])
 
-    assert "Invalid image factory" in capsys.readouterr().err
+    assert "--factory=qrcode.QRCode is not an image factory class" in (
+        capsys.readouterr().err
+    )
 
 
-@mock.patch.object(sys, "argv", ["qr", "testtext", "output"])
-def test_sys_argv():
-    pytest.importorskip("PIL", reason="Requires PIL")
+@mock.patch.object(sys, "argv", ["qr", "testtext", "--factory=svg"])
+def test_sys_argv(capfdbinary):
     main()
+    assert b"<svg" in capfdbinary.readouterr().out
+
+
+def test_more_than_one_data_argument_is_an_error(capsys):
+    # Unquoted words would otherwise silently lose all but the first.
+    with pytest.raises(SystemExit):
+        main(["hello", "world"])
+    assert "Got 2 data arguments" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit):
+        main(["hello", "--border=1", "world"])
+    assert "unrecognized arguments: world" in capsys.readouterr().err
+
+
+def test_options_on_both_sides_of_the_data(capfdbinary):
+    main(["--factory=svg", "testtext", "--border=1"])
+    root = ET.fromstring(capfdbinary.readouterr().out)
+    size = modules_with_border(1, 10)
+    assert root.get("viewBox") == f"0 0 {size} {size}"
+
+
+def test_no_data_with_stdin_a_terminal_is_an_error(capsys):
+    with mock.patch("sys.stdin") as mock_stdin, mock.patch("os.isatty") as isatty:
+        isatty.side_effect = lambda fd: fd is mock_stdin.fileno.return_value
+        with pytest.raises(SystemExit):
+            main([])
+        assert not mock_stdin.buffer.read.called
+    assert "No data" in capsys.readouterr().err
+
+
+def test_no_data_and_no_stdin_is_an_error(capsys, monkeypatch):
+    # sys.stdin is None under pythonw.
+    monkeypatch.setattr(sys, "stdin", None)
+    with pytest.raises(SystemExit):
+        main(["--factory=svg"])
+    assert "No data" in capsys.readouterr().err
+
+
+def test_lowercase_error_correction(tmp_path):
+    out = tmp_path / "code.svg"
+    main(["testtext", "--error-correction=h", f"--output={out}"])
+    expected = qrcode.make(
+        "testtext", error_correction="H", image_factory="svg-path"
+    ).to_bytes()
+    assert out.read_bytes() == expected
+
+
+def test_bad_error_correction(capsys):
+    with pytest.raises(SystemExit):
+        main(["testtext", "--error-correction=X"])
+    assert "invalid choice: 'X'" in capsys.readouterr().err
+
+
+def test_output_dash_is_stdout(tmp_path, monkeypatch, capfdbinary):
+    monkeypatch.chdir(tmp_path)
+    main(["testtext", "--factory=svg", "--output=-"])
+    assert b"<svg" in capfdbinary.readouterr().out
+    assert not (tmp_path / "-").exists()
+
+
+@pytest.mark.parametrize("name", ["missing/code.png", "."])
+def test_unwritable_output_is_an_error(tmp_path, capsys, name):
+    out = tmp_path / name
+    with pytest.raises(SystemExit):
+        main(["testtext", "--factory=png", f"--output={out}"])
+    assert f"Can't write {out}" in capsys.readouterr().err
+
+
+@mock.patch("qrcode.console_scripts._isatty", return_value=True)
+def test_binary_output_to_a_terminal_is_an_error(mock_isatty, capfdbinary):
+    with pytest.raises(SystemExit):
+        main(["testtext", "--factory=png"])
+    captured = capfdbinary.readouterr()
+    assert captured.out == b""
+    assert b"Won't write image data to a terminal" in captured.err
+
+
+@mock.patch("qrcode.console_scripts._isatty", return_value=True)
+def test_svg_output_to_a_terminal(mock_isatty, capfdbinary):
+    main(["testtext", "--factory=svg"])
+    assert b"<svg" in capfdbinary.readouterr().out
+
+
+def test_unknown_factory_shortcut_lists_the_shortcuts(capsys):
+    with pytest.raises(SystemExit):
+        main(["testtext", "--factory=nope"])
+    err = capsys.readouterr().err
+    assert "Unknown image factory 'nope'" in err
+    assert "svg-path" in err
+
+
+def test_errors_show_a_short_usage(capsys):
+    with pytest.raises(SystemExit):
+        main(["testtext", "--box-size=0"])
+    err = capsys.readouterr().err
+    assert err.startswith("usage: qr [options] [--] [data]\nqr: error: ")
 
 
 def test_output(tmp_path):
@@ -141,13 +259,15 @@ def test_factory_drawer_bad_pil(capsys):
     pytest.importorskip("PIL", reason="Requires PIL")
     with pytest.raises(SystemExit):
         main(["testtext", "--factory", "pil", "--factory-drawer", "nope"])
-    assert "nope factory drawer not found" in capsys.readouterr()[1]
+    assert "Unknown --body=nope for --factory=pil: use circle," in (
+        capsys.readouterr().err
+    )
 
 
 def test_factory_drawer_bad(capsys):
     with pytest.raises(SystemExit):
         main(["testtext", "--factory", "svg", "--factory-drawer", "sobad"])
-    assert "sobad factory drawer not found" in capsys.readouterr()[1]
+    assert "Unknown --body=sobad for --factory=svg" in capsys.readouterr().err
 
 
 def test_factory_drawer(capfdbinary, tmp_path):
@@ -166,7 +286,7 @@ def test_bad_factory_drawer_preserves_output(tmp_path, capsys):
     out.write_bytes(b"existing")
     with pytest.raises(SystemExit):
         main(["testtext", "--factory=svg", "--factory-drawer=sobad", f"--output={out}"])
-    assert "sobad factory drawer not found" in capsys.readouterr().err
+    assert "Unknown --body=sobad" in capsys.readouterr().err
     assert out.read_bytes() == b"existing"
 
 
@@ -232,9 +352,9 @@ def test_border_applies_to_ascii_output(capsys):
 @pytest.mark.parametrize(
     ("option", "message"),
     [
-        ("--box-size=0", "Invalid box size"),
-        ("--box-size=-3", "Invalid box size"),
-        ("--border=-1", "Invalid border"),
+        ("--box-size=0", "--box-size: expected a whole number of 1 or more"),
+        ("--box-size=-3", "--box-size: expected a whole number of 1 or more"),
+        ("--border=-1", "--border: expected a whole number of 0 or more"),
     ],
 )
 def test_invalid_box_size_or_border_is_an_error(capsys, option, message):
@@ -391,7 +511,9 @@ def test_output_suffix_the_factory_cannot_write(tmp_path, capsys):
     out = tmp_path / "code.pdf"
     with pytest.raises(SystemExit):
         main(["testtext", "--factory=png", f"--output={out}"])
-    assert "PngImage only writes PNG" in capsys.readouterr().err
+    assert (
+        "the png factory doesn't write PDF files. Use another file name or factory."
+    ) in capsys.readouterr().err
     assert not out.exists()
 
 
@@ -405,3 +527,287 @@ def test_double_dash_ends_the_options(tmp_path):
     assert not other.exists()
     expected = qrcode.make(data, image_factory="svg-path").to_bytes()
     assert out.read_bytes() == expected
+
+
+def test_renamed_options_keep_their_old_names(tmp_path):
+    old = tmp_path / "old.svg"
+    new = tmp_path / "new.svg"
+    main(["testtext", "--factory-drawer=circle", "--optimize=0", f"--output={old}"])
+    main(["testtext", "--body=circle", "--no-optimize", "-o", str(new)])
+    assert old.read_bytes() == new.read_bytes()
+
+    old = tmp_path / "old.art"
+    new = tmp_path / "new.art"
+    main(["testtext", "--ascii", f"--output={old}"])
+    main(["testtext", "--text", f"--output={new}"])
+    assert old.read_bytes() == new.read_bytes()
+    assert "█" in new.read_text(encoding="utf-8")
+
+
+def test_renamed_options_are_hidden_from_the_help():
+    help_text = make_parser().format_help()
+    for old in ("--factory-drawer", "--ascii", "--optimize "):
+        assert old not in help_text
+    for new in ("--body", "--text", "--no-optimize", "-o", "--output"):
+        assert new in help_text
+
+
+def test_text_with_another_factory_is_an_error(capsys):
+    with pytest.raises(SystemExit):
+        main(["testtext", "--text", "--factory=svg"])
+    assert "--text can't be used with --factory=svg" in capsys.readouterr().err
+
+
+def test_text_with_the_text_factory_ignores_the_suffix(tmp_path):
+    out = tmp_path / "code.png"
+    main(["testtext", "--text", "--factory=text", f"--output={out}"])
+    qr = qrcode.QRCode()
+    qr.add_data("testtext")
+    assert out.read_text(encoding="utf-8") == qr.get_ascii()
+
+
+def test_svg_suffix_the_factory_cannot_write(tmp_path, capsys):
+    pytest.importorskip("PIL", reason="Requires PIL")
+    out = tmp_path / "code.svg"
+    with pytest.raises(SystemExit):
+        main(["testtext", "--factory=pil", f"--output={out}"])
+    assert (
+        "the pil factory doesn't write SVG files. Leave out --factory, or use an "
+        "SVG one such as svg-path."
+    ) in capsys.readouterr().err
+
+
+def test_txt_suffix_the_factory_cannot_write(tmp_path, capsys):
+    out = tmp_path / "code.txt"
+    with pytest.raises(SystemExit):
+        main(["testtext", "--factory=svg", f"--output={out}"])
+    assert "doesn't write TEXT files. Leave out --factory." in capsys.readouterr().err
+
+
+def test_default_factory_is_named_in_errors(capsys):
+    with pytest.raises(SystemExit):
+        main(["testtext", "--body=nope", "--output=code.png"])
+    name = "pil" if importlib.util.find_spec("PIL") else "png"
+    assert f"Unknown --body=nope for --factory={name}" in capsys.readouterr().err
+
+
+def test_inferred_factory_is_named_in_errors(capsys, tmp_path):
+    with pytest.raises(SystemExit):
+        main(["testtext", "--body=nope", f"--output={tmp_path / 'code.svg'}"])
+    assert "for --factory=svg-path" in capsys.readouterr().err
+
+
+def test_factory_which_does_not_list_its_options(capfdbinary):
+    main(["testtext", f"--factory={__name__}.LooseImage", "--fill-color=red"])
+    assert b'fill="red"' in capfdbinary.readouterr().out
+
+
+def test_manpage_is_current():
+    # The --body help names pil only when Pillow is there, as for just man.
+    pytest.importorskip("PIL", reason="Requires PIL")
+    script = DOC / "make_manpage.py"
+    if not script.exists():  # pragma: no cover
+        pytest.skip("No doc folder, as in an installed package")
+    spec = importlib.util.spec_from_file_location("make_manpage", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    page = module.manpage(make_parser())
+    assert (DOC / "qr.1").read_text(encoding="utf-8") == page, (
+        "doc/qr.1 is out of date: run just man"
+    )
+    assert "\\-\\-rows" in page
+    assert "factory\\-drawer" not in page
+
+
+def test_qr_version_is_kept(tmp_path):
+    out = tmp_path / "code.svg"
+    main(["testtext", "--qr-version=5", f"--output={out}"])
+    qr = qrcode.QRCode(version=5, image_factory="svg-path")
+    qr.add_data("testtext")
+    qr.make(fit=False)
+    assert out.read_bytes() == qr.make_image().to_bytes()
+
+
+@pytest.mark.parametrize(
+    ("version", "cls", "kwargs"),
+    [
+        ("M3", qrcode.MicroQRCode, {"version": 3}),
+        ("m3", qrcode.MicroQRCode, {"version": 3}),
+        ("r13x43", qrcode.RMQRCode, {"version": "R13x43"}),
+    ],
+)
+def test_qr_version_picks_the_kind_of_code(tmp_path, version, cls, kwargs):
+    out = tmp_path / "code.svg"
+    main(["1", f"--qr-version={version}", f"--output={out}"])
+    qr = cls(image_factory="svg-path", **kwargs)
+    qr.add_data("1")
+    assert out.read_bytes() == qr.make_image().to_bytes()
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--qr-version=41"], "--qr-version=41 isn't a version: use 1 to 40"),
+        (["--qr-version=0"], "--qr-version=0 isn't a version: use 1 to 40"),
+        (["--qr-version=banana"], "use 1 to 40, M1 to M4, or an rMQR version"),
+        (["--micro", "--qr-version=5"], "isn't a Micro QR version: use M1 to M4"),
+        (["--rmqr", "--qr-version=M2"], "is a Micro QR version, not --rmqr"),
+        (["--rmqr", "--qr-version=3"], "isn't an rMQR version: give its name"),
+        (["--micro", "--qr-version=R7x43"], "is an rMQR version, not --micro"),
+        (["--rows=9", "--qr-version=R9x43"], "Give --rows or --qr-version"),
+        (["--qr-version=1", "x" * 60], "The data doesn't fit --qr-version=1: "),
+        (["--qr-version=M1", "abc"], "doesn't fit --qr-version=M1: Micro QR"),
+    ],
+)
+def test_qr_version_errors(capsys, args, message):
+    if len(args) == 1:
+        args = [*args, "testtext"]
+    with pytest.raises(SystemExit):
+        main(args)
+    assert message in capsys.readouterr().err
+
+
+def test_eye_styles(tmp_path):
+    out = tmp_path / "code.svg"
+    main(["testtext", "--eye=rounded", "--eye-center=circle", f"--output={out}"])
+    expected = qrcode.make(
+        "testtext", image_factory="svg-path", eye="rounded", eye_center="circle"
+    ).to_bytes()
+    assert out.read_bytes() == expected
+
+
+def test_micro_eye_center(tmp_path):
+    out = tmp_path / "code.svg"
+    main(["1", "--micro", "--eye-center=circle", f"--output={out}"])
+    qr = qrcode.MicroQRCode(image_factory="svg-path")
+    qr.add_data("1")
+    assert out.read_bytes() == qr.make_image(eye_center="circle").to_bytes()
+
+
+@pytest.mark.parametrize("kind", ["--micro", "--rmqr"])
+def test_eye_frame_of_a_small_code_is_an_error(capsys, kind):
+    with pytest.raises(SystemExit):
+        main(["1", kind, "--eye=rounded"])
+    assert f"--eye can't be used with {kind}" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("option", ["--eye=rounded", "--logo=logo.png"])
+def test_text_factory_has_no_eyes_or_logo(capsys, option):
+    with pytest.raises(SystemExit):
+        main(["testtext", "--factory=text", option])
+    name = option.split("=")[0]
+    assert f"--factory=text doesn't take {name}" in capsys.readouterr().err
+
+
+@pytest.fixture
+def logo(tmp_path):
+    path = tmp_path / "logo.png"
+    qrcode.make("logo", image_factory="png").save(path)
+    return path
+
+
+def test_logo_defaults_to_level_h(tmp_path, logo, capsys):
+    out = tmp_path / "code.svg"
+    main(["testtext", f"--logo={logo}", f"--output={out}"])
+    expected = qrcode.make(
+        "testtext",
+        image_factory="svg-path",
+        error_correction="H",
+        embedded_image_path=str(logo),
+    ).to_bytes()
+    assert out.read_bytes() == expected
+    assert not capsys.readouterr().err
+
+
+def test_logo_warnings_are_the_scripts_own(tmp_path, logo, capsys):
+    out = tmp_path / "code.svg"
+    main(["testtext", f"--logo={logo}", "--error-correction=L", f"--output={out}"])
+    err = capsys.readouterr().err
+    assert err.startswith("qr: warning: Low error correction level")
+    assert "warnings.warn" not in err
+
+
+def test_logo_on_an_rmqr_code_is_an_error(capsys, logo):
+    with pytest.raises(SystemExit):
+        main(["1", "--rmqr", f"--logo={logo}"])
+    assert "--logo can't be used with --rmqr" in capsys.readouterr().err
+
+
+def test_missing_logo_is_an_error(tmp_path, capsys):
+    missing = tmp_path / "missing.png"
+    with pytest.raises(SystemExit):
+        main(["testtext", f"--logo={missing}", f"--output={tmp_path / 'x.svg'}"])
+    assert f"Can't read --logo={missing}: " in capsys.readouterr().err
+
+
+def test_invert(capsys):
+    main(["testtext", "--text", "--invert"])
+    qr = qrcode.QRCode()
+    qr.add_data("testtext")
+    assert capsys.readouterr().out == qr.get_ascii(invert=True)
+
+
+def test_invert_is_only_for_text(capsys):
+    with pytest.raises(SystemExit):
+        main(["testtext", "--factory=png", "--invert"])
+    assert "--factory=png doesn't take --invert" in capsys.readouterr().err
+
+
+def test_options_for_the_default_factory(tmp_path):
+    out = tmp_path / "code.png"
+    main(["testtext", "--fill-color=#1d3557", f"--output={out}"])
+    expected = qrcode.make("testtext", fill_color="#1d3557").to_bytes()
+    assert out.read_bytes() == expected
+
+
+@pytest.mark.parametrize(
+    ("piped", "data"),
+    [
+        (b"testtext\n", b"testtext"),
+        (b"testtext\r\n", b"testtext"),
+        (b"testtext\n\n", b"testtext\n"),
+        (b"testtext\r", b"testtext\r"),
+        (b"testtext", b"testtext"),
+    ],
+)
+def test_stdin_loses_one_trailing_newline(capfdbinary, piped, data):
+    with mock.patch("sys.stdin") as mock_stdin:
+        mock_stdin.fileno.side_effect = OSError
+        mock_stdin.buffer.read.return_value = piped
+        main(["--factory=svg"])
+    expected = qrcode.make(data, image_factory="svg").to_bytes()
+    assert capfdbinary.readouterr().out == expected
+
+
+def test_data_argument_keeps_its_newline(capfdbinary):
+    main(["testtext\n", "--factory=svg"])
+    expected = qrcode.make(b"testtext\n", image_factory="svg").to_bytes()
+    assert capfdbinary.readouterr().out == expected
+
+
+def test_logo_ratio(tmp_path, logo):
+    out = tmp_path / "code.svg"
+    main(["testtext", f"--logo={logo}", "--logo-ratio=0.2", f"--output={out}"])
+    expected = qrcode.make(
+        "testtext",
+        image_factory="svg-path",
+        error_correction="H",
+        embedded_image_path=str(logo),
+        embedded_image_ratio=0.2,
+    ).to_bytes()
+    assert out.read_bytes() == expected
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--logo-ratio=0.3"], "--logo-ratio is for --logo"),
+        (["--logo-ratio=0"], "expected a number more than 0 and at most 1, got '0'"),
+        (["--logo-ratio=1.5"], "got '1.5'"),
+        (["--logo-ratio=big"], "got 'big'"),
+    ],
+)
+def test_logo_ratio_errors(capsys, args, message):
+    with pytest.raises(SystemExit):
+        main(["testtext", *args])
+    assert message in capsys.readouterr().err

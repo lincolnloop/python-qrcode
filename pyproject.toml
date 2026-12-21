@@ -30,7 +30,7 @@ classifiers = [
 ]
 requires-python = ">=3.11"
 dependencies = [
-  "colorama; sys_platform == 'win32'",
+  "colorama >=0.4.6; sys_platform == 'win32'",
 ]
 
 

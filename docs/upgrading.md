@@ -27,6 +27,9 @@ Use Python 3.11+ and Pillow 13.0.0+ for `qrcode[pil]` or `qrcode[all]`. Wheels n
 | `error_correction="0"` | `error_correction="M"` |
 | `embeded_image_path="logo.png"` | `embedded_image_path="logo.png"` |
 | `qr --factory=pymaging` | `qr --factory=png` |
+| `qr --factory-drawer=circle` | `qr --body=circle` |
+| `qr --ascii` | `qr --text` |
+| `qr --optimize=0` | `qr --no-optimize` |
 | `except KeyError` for unknown drawers | `except ValueError` |
 | `img.to_string()` (SVG) | `str(img)` or `img.to_bytes()` |
 
@@ -103,7 +106,12 @@ img.get_image().set("height", size)
 
 ### CLI changes
 
-- `qr --factory-drawer` combined with `--output` now exits with an error when the selected factory has no drawer aliases (matching its behavior without `--output`).
+- `qr --factory-drawer` (now `--body`) combined with `--output` now exits with an error when the selected factory has no drawer aliases (matching its behavior without `--output`).
+- Data piped into `qr` loses one trailing newline, so `echo "$url" | qr` no longer encodes the newline. Give the data as an argument to keep one.
+- `qr hello world` is an error: quote data with spaces. With no data and stdin a terminal, `qr` exits with an error rather than waiting.
+- `qr` won't write PNG or other binary image data to a terminal: use `--output` or redirect stdout.
+- `qr --text` (or `--ascii`) with a `--factory` other than `text` is an error, where `--text` was ignored.
+- `--box-size`, `--border` and `--mask-pattern` are checked by the script, and the errors name the options, so scripts which match the old error messages need updating.
 - `qr --ascii --output` now writes UTF-8 with LF line endings on all platforms (previously CRLF on Windows).
 
 ### Removed deprecations and unused symbols

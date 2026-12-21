@@ -21,7 +21,8 @@ def test_module_help():
     assert result.returncode == 0
 
     # Check that the help output contains expected information
-    assert "qr - Convert stdin" in result.stdout
+    assert "usage: qr [options]" in result.stdout
+    assert "Convert stdin" in result.stdout
     assert "--output" in result.stdout
     assert "--factory" in result.stdout
 

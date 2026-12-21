@@ -115,7 +115,7 @@ def test_cli_factory_text(capsys):
 def test_cli_factory_text_rejects_colors(capsys):
     with pytest.raises(SystemExit):
         main(["text", "--factory=text", "--fill-color=red"])
-    assert "unexpected arguments: fill_color" in capsys.readouterr().err
+    assert "--factory=text doesn't take --fill-color" in capsys.readouterr().err
 
 
 def test_cli_txt_suffix_writes_text(tmp_path):
@@ -127,10 +127,10 @@ def test_cli_txt_suffix_writes_text(tmp_path):
 def test_cli_factory_text_to_an_image_suffix_is_an_error(tmp_path, capsys):
     with pytest.raises(SystemExit):
         main(["text", "--factory=text", f"--output={tmp_path / 'code.png'}"])
-    assert "only writes TEXT" in capsys.readouterr().err
+    assert "the text factory doesn't write PNG files" in capsys.readouterr().err
 
 
 def test_cli_factory_text_has_no_drawers(capsys):
     with pytest.raises(SystemExit):
         main(["text", "--factory=text", "--factory-drawer=circle"])
-    assert "no drawer aliases" in capsys.readouterr().err
+    assert "--factory=text doesn't take --body" in capsys.readouterr().err

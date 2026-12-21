@@ -155,7 +155,7 @@ def test_embedded_image_and_error_correction(tmp_path):
 
     message = (
         "Low error correction level with an embedded image might lead to unreadable QR codes. "
-        "Use ERROR_CORRECT_H for better results."
+        "Use error correction level H for better results."
     )
 
     with pytest.warns(match=message) as warned:

@@ -113,8 +113,30 @@
   writing the wrong format under that name. Pass `format=` to keep the old
   behavior.
 
-- `qr --factory-drawer` with `--output` is now an error when the factory has no
-  drawers, as it already was without `--output`. ([#449])
+- `qr --factory-drawer` (now `--body`) with `--output` is now an error when the
+  factory has no drawers, as it already was without `--output`. ([#449])
+
+- `qr` reads its options with `argparse` rather than `optparse`, and turns
+  down input it used to accept or act on oddly:
+
+  - More than one data argument is an error, where every word but the first
+    was dropped. Quote data with spaces: `qr "hello world"`.
+  - With no data argument and stdin a terminal, `qr` exits with an error
+    rather than waiting for input with no prompt.
+  - Data from stdin loses one trailing newline (`\n` or `\r\n`), so
+    `echo "$url" | qr` encodes the URL alone. Give the data as an argument to
+    encode a newline at the end.
+  - It won't write PNG or other binary image data to a terminal: use
+    `--output` or redirect stdout. SVG and text are still printed.
+  - `--micro` with `--rmqr` gives argparse's error for options which can't be
+    used together, and errors show a one-line usage rather than the whole
+    description.
+  - `--text` (`--ascii`) with a `--factory` other than `text` is an error,
+    where it was ignored.
+  - The errors name the `qr` options rather than the library's arguments:
+    `--box-size`, `--border` and `--mask-pattern` are checked by the script,
+    as are the error correction levels and mask patterns a Micro QR or rMQR
+    Code has, and the options a factory takes.
 
 - `BaseImage` is now an abstract base class, so a factory which doesn't define
   `new_image()` and `save()` raises `TypeError` when it is made, rather than
@@ -167,10 +189,28 @@
 
 **Added:**
 
+- `qr --output=-` writes to stdout, rather than to a file named `-`, `-o` is
+  short for `--output`, and `qr --error-correction` takes a lowercase level too.
+
+- `qr --qr-version` makes a given version rather than the smallest which fits:
+  `1` to `40`, `M1` to `M4` (a Micro QR Code) or an rMQR name such as `R13x43`.
+  `qr --eye` and `--eye-center` style the finder patterns, `qr --logo` puts an
+  image in the middle (with error correction H unless another is given, and
+  `--logo-ratio` for its size), and
+  `qr --invert` swaps the blocks of text output. Warnings, such as that a logo
+  may make the code hard to read, are shown as `qr: warning: ...`.
+
+- `qr --body`, `qr --text` and `qr --no-optimize`, the new names of
+  `--factory-drawer`, `--ascii` and `--optimize=0`. The old names still work,
+  but are left out of the help.
+
+- The `qr(1)` man page in `doc/qr.1` is made from the script's options
+  (`just man`), with a test which fails when it is out of date.
+
 - `body="soft"` draws modules as squares with slightly rounded exposed corners
   (`RoundedModuleDrawer(radius_ratio=0.5)` with Pillow), and `eye="soft"` gives
   the eyes matching corners. It works on PNG, Pillow and SVG images and as
-  `qr --factory-drawer=soft`.
+  `qr --body=soft`.
 
 - Micro QR Code (versions M1 to M4): `qrcode.MicroQRCode` is made in the same
   way as a `QRCode`, with `version` from 1 to 4, `error_correction` of `None`
@@ -187,8 +227,8 @@
   data, or the least `"width"` with `strategy`, and `height` keeps it to
   versions of that many rows (a `version` of another height raises
   `ValueError`). `qrcode.make_rmqr()` is the
-  shortcut, and `qr --rmqr` makes one from the command line (`--height` sets
-  the rows). Every image
+  shortcut, and `qr --rmqr` makes one from the command line (`--rows`
+  sets its height). Every image
   factory draws the rectangle: a `QRCode` has `modules_height` and an image
   `modules_height` and `pixel_height` for its rows, which are the same as its
   columns for every other code. Module shapes (`body`), colors and
@@ -232,7 +272,7 @@
 - A `TextImage` factory (`"text"`) for the Unicode half-block output of
   `get_ascii()`, which it now renders, with `invert` and `tty` options. It
   saves UTF-8 text, so `to_bytes()` and `save("qr.txt")` work, and the `qr`
-  command uses it for terminal output and `--ascii`, and picks it for a `.txt`
+  command uses it for terminal output and `--text`, and picks it for a `.txt`
   `--output`. Other factories now refuse to save to a `.txt` path.
 - `to_bytes()` and `to_data_uri()` on `BaseImage` (available on all image
   factories), plus `modules_count` on `BaseImage`.
@@ -260,7 +300,7 @@
   takes the fewest bits, for the version it ends up in, rather than by looking
   for runs of at least 20 characters. Many codes come out smaller, and none
   larger; some come out the same size with different data chunks, and so look
-  different. `optimize` (`--optimize` for the `qr` command) still turns this off
+  different. `optimize` (`--no-optimize` for the `qr` command) still turns this off
   when `0`. Any other number turns it on, as it no longer sets a minimum run
   length, and its default is now `True`. Pass `optimize=0` or your own `QRData`
   chunks to keep a particular encoding.
@@ -290,6 +330,13 @@
   which overrides `put_bit()` should override `put()` too.
 
 **Fixed:**
+
+- `qr --output` to a missing folder or a directory gives an error, not a
+  traceback.
+
+- `qr` no longer fails to start under Cygwin, where it imported colorama, which
+  is only installed on Windows. On Windows it now uses colorama's
+  `just_fix_windows_console()`, so colorama 0.4.6 or later is required.
 
 - Choosing the mask pattern now scores a 1:1:3:1:1 pattern once, as ISO/IEC
   18004 does, rather than twice when it has light modules on both sides, and
