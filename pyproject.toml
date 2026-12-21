@@ -104,6 +104,10 @@ exclude_lines = [
 ]
 skip_covered = true
 
+[tool.pytest.ini_options]
+# Only the package's tests: specs/ (git-ignored) holds third-party code.
+testpaths = ["qrcode"]
+
 [tool.ruff]
 target-version = "py311"
 exclude = ["migrations"]
