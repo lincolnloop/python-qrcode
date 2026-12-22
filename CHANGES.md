@@ -10,6 +10,11 @@
   `VerticalGradientColorMask`. The old names still work, with a
   `DeprecationWarning`.
 
+**Fixed:**
+
+- `qr --text` can be captured with an `io.StringIO` as `sys.stdout`, rather than
+  raising `TypeError`. (fsamod in [#458])
+
 
 ## 9.0rc2 (22 December 2026)
 
@@ -792,3 +797,4 @@
 [#451]: https://github.com/lincolnloop/python-qrcode/pull/451
 [#454]: https://github.com/lincolnloop/python-qrcode/pull/454
 [#455]: https://github.com/lincolnloop/python-qrcode/pull/455
+[#458]: https://github.com/lincolnloop/python-qrcode/pull/458
