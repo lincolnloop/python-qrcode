@@ -117,9 +117,19 @@ img = qrcode.make("https://github.com/lincolnloop/python-qrcode", body="circle",
 
 rMQR codes don't support this yet: their alignment patterns are drawn with the `body` shape.
 
+## Eye color
+
+Set `eye_color` to give the eyes a color of their own: the three large corner squares, or the only one on a [Micro QR or rMQR Code](small-codes.md). It works with `fill_color` and with a [color mask](#color-masks):
+
+```python
+img = qrcode.make("https://github.com/lincolnloop/python-qrcode", fill_color="#1d3557", eye_color="#c1121f")
+```
+
+The color must be opaque: a translucent or transparent one raises `ValueError`. The light parts of the eyes keep the background color, and alignment patterns keep the color of the rest of the code. Keep the eyes about as dark as the body: scanners find a code by them, and pale ones are read less reliably.
+
 ## Color masks
 
-Use `fill_color` and `back_color` for [plain colors](../index.md#custom-colors). For gradients, replace both with `color_mask` — combining a `color_mask` with `fill_color` or `back_color` raises `ValueError`. The gradient spans the whole QR code, including its eyes.
+Use `fill_color` and `back_color` for [plain colors](../index.md#custom-colors). For gradients, replace both with `color_mask` — combining a `color_mask` with `fill_color` or `back_color` raises `ValueError`. The gradient spans the whole QR code, including its eyes, unless they have an [`eye_color`](#eye-color).
 
 ```python
 import qrcode

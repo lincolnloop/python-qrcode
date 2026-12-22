@@ -12,11 +12,17 @@
   `"bevel"`). A custom factory with its own `draw_eye()` is now called for
   these 5×5 patterns too.
 
-**Other changes:**
+**New features:**
 
+- `eye_color` (and `qr --eye-color`) paints the eyes, the large corner squares,
+  in an opaque colour of their own, over a `fill_color` or a `color_mask`.
+  Alignment patterns keep the colour of the rest of the code. It works with
+  PNG, Pillow and SVG images.
 - `QRCode.capacity()` tells you how much more data fits, so data too big for one
   code can be cut up without catching `DataOverflowError`. `MicroQRCode` and
   `RMQRCode` have it too.
+
+**Other changes:**
 
 - `make(fit=False)` no longer overflows, or wastes room, by splitting the data
   for a different version from the one it is making.

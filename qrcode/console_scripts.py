@@ -55,6 +55,7 @@ RMQR_HEIGHTS = (7, 9, 11, 13, 15, 17)
 IMAGE_OPTIONS = {
     "fill_color": "--fill-color",
     "back_color": "--back-color",
+    "eye_color": "--eye-color",
     "body": "--body",
     "eye": "--eye",
     "eye_center": "--eye-center",
@@ -280,6 +281,14 @@ def make_parser() -> argparse.ArgumentParser:
         help="Background color (e.g. 'white', 'transparent', '#f1faee'). "
         "Ignored for implicit text output (terminal, --text, .txt); "
         "rejected with --factory=text.",
+    )
+    image.add_argument(
+        "--eye-color",
+        metavar="COLOR",
+        help="An opaque color for the eyes, the large corner squares (a Micro QR "
+        "or rMQR Code has one). They match the rest of the code unless given. "
+        "Ignored for implicit text output (terminal, --text, .txt); rejected "
+        "with --factory=text.",
     )
 
     output = parser.add_argument_group("output options")

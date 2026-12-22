@@ -42,6 +42,7 @@ In a terminal, `qr` prints Unicode blocks. Redirect output or use `--output` to 
 | `--mask-pattern=PATTERN` | *(auto)* | Pin mask pattern `0`–`7` (`0`–`3` with `--micro`) instead of choosing the best-scoring pattern. An rMQR Code has only one, so this is an error with `--rmqr`. |
 | `--fill-color=COLOR` | *(factory default)* | Foreground color for the QR modules (e.g. `black`, `#1d3557`). Ignored for implicit text output (TTY, `--text`, `.txt`); rejected with `--factory=text`. |
 | `--back-color=COLOR` | *(factory default)* | Background color (e.g. `white`, `transparent`, `#f1faee`). Ignored for implicit text output (TTY, `--text`, `.txt`); rejected with `--factory=text`. |
+| `--eye-color=COLOR` | *(same as the rest)* | An opaque color for the large corner squares, the eyes. Ignored for implicit text output (TTY, `--text`, `.txt`); rejected with `--factory=text`. |
 | `--no-optimize` | *(off)* | Encode data as a single chunk rather than optimal numeric/alphanumeric/byte chunks. |
 | `--text` | `false` | Write Unicode block art even when `stdout` is redirected or `--output` is set, whatever its suffix. An error with any `--factory` but `text`. |
 | `--invert` | `false` | Swap the solid and empty blocks of text output, for light text on a dark background. Terminal output is always light on dark. |

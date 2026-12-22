@@ -84,6 +84,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
     needs_processing = False
     max_pixels = qrcode.image.base.MAX_IMAGE_PIXELS
     color_mask: QRColorMask
+    eye_color: tuple[int, ...] | None = None
     default_drawer_class = SquareModuleDrawer
     drawer_aliases: qrcode.image.base.DrawerAliases = {
         "square": (SquareModuleDrawer, {}),
@@ -100,6 +101,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
             "color_mask",
             "fill_color",
             "back_color",
+            "eye_color",
             "embedded_image",
             "embedded_image_path",
             "embedded_image_ratio",
@@ -148,23 +150,24 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         return PilImage._solid_colors(kwargs)
 
     @staticmethod
+    def _rgb(color) -> tuple[int, ...]:
+        if isinstance(color, int):
+            # Read a number the way Pillow (and so PilImage) does.
+            return Image.new("RGB", (1, 1), color).getpixel((0, 0))
+        if not isinstance(color, str):
+            return tuple(color)
+        if color.lower() == "transparent":
+            return (255, 255, 255, 0)
+        return ImageColor.getrgb(color)
+
+    @staticmethod
     def _solid_colors(kwargs) -> SolidFillColorMask:
         if "fill_color" not in kwargs and "back_color" not in kwargs:
             return SolidFillColorMask()
 
-        def rgb(color):
-            if isinstance(color, int):
-                # Read a number the way Pillow (and so PilImage) does.
-                return Image.new("RGB", (1, 1), color).getpixel((0, 0))
-            if not isinstance(color, str):
-                return tuple(color)
-            if color.lower() == "transparent":
-                return (255, 255, 255, 0)
-            return ImageColor.getrgb(color)
-
         def color(name, default):
             value = kwargs.get(name)
-            return rgb(default if value is None else value)
+            return PilImage._rgb(default if value is None else value)
 
         front = color("fill_color", "black")
         back = color("back_color", "white")
@@ -178,6 +181,12 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
             yield from logo_warnings(qr)
 
     def new_image(self, **kwargs):
+        eye_color = kwargs.get("eye_color")
+        if eye_color is not None:
+            self.eye_color = self._rgb(eye_color)
+            if len(self.eye_color) == 4 and self.eye_color[3] != 255:
+                raise ValueError(f"eye_color must be opaque (was {eye_color!r})")
+
         if (
             not self.needs_context
             and type(self.module_drawer) is SquareModuleDrawer
@@ -185,6 +194,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
             and type(self.alignment_drawer) is SquareModuleDrawer
             and kwargs.get("color_mask") is None
             and self.embedded_image is None
+            and self.eye_color is None
         ):
             return self._plain_image(**kwargs)
 
@@ -317,10 +327,30 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         self._img.paste(self.paint_color, (x, y, x + size, y + size), mask)
 
     def process(self):
+        # Keep the eyes as drawn, to colour them apart from the rest.
+        eyes = self._cut_eyes() if self.eye_color is not None else []
         self.color_mask.apply_mask(self._img)
+        for eye, corner in eyes:
+            self._img.paste(eye, corner)
         # Checked here too, for subclasses which override draw_embedded_image().
         if self.embedded_image:
             self.draw_embedded_image()
+
+    def _cut_eyes(self):
+        """Each eye painted in ``eye_color``, and where it goes in the image."""
+        back = tuple(self.color_mask.back_color)
+        # As opaque as the background is able to be.
+        front = (*self.eye_color[:3], 255)[: len(back)]
+        paint = SolidFillColorMask(back_color=back, front_color=front)
+        paint.paint_color = self.paint_color
+        size = 7 * self.box_size
+        eyes = []
+        for row, col in self.eye_positions:
+            x, y = self.pixel_box(row, col)[0]
+            eye = self._img.crop((x, y, x + size, y + size))
+            paint.apply_mask(eye)
+            eyes.append((eye, (x, y)))
+        return eyes
 
     def draw_embedded_image(self):
         if not self.embedded_image:

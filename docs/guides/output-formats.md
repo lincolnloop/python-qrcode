@@ -47,7 +47,7 @@ The built-in PNG and SVG factories use temporary files for desktop previews; use
 
 The default factory is `PngImage` unless Pillow is installed, in which case it’s `PilImage`. Both smooth custom shapes and accept hex colors and RGB or RGBA tuples.
 
-For solid colors, the built-in `"png"` writer keeps plain squares at 1 bit per pixel. For curves and fractional gaps, it samples a 4 × 4 grid per pixel and stores 16 shades in a 4-bit PNG. This also works with transparent backgrounds. Set `antialias=False` for smaller, two-color files or processes such as engraving.
+For solid colors, the built-in `"png"` writer keeps plain squares at 1 bit per pixel. For curves and fractional gaps, it samples a 4 × 4 grid per pixel and stores 16 shades in a 4-bit PNG. This also works with transparent backgrounds. Set `antialias=False` for smaller, two-color files or processes such as engraving. An [`eye_color`](styling.md#eye-color) different from the fill adds its own shades, in an 8-bit PNG.
 
 [Gradients](styling.md#color-masks), [image masks](styling.md#image-masks) and [logos](styling.md#embedded-logos) use RGB or RGBA with 8 bits per channel. Select `image_factory="png"` to use the built-in reader for PNG artwork even when Pillow is installed.
 

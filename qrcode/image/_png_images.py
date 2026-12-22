@@ -407,15 +407,14 @@ def paint_rows(img):
         for row in img._gradient_lines(img.gradient):
             yield row[1:]
         return
-    if not mask:
-        fg = bytes(img.fill_color)
-        from qrcode.image.pure import _palette  # noqa: PLC0415
-
-        colors = (
-            [bytes(c[:n]) for c in _palette(img.back_color, img.fill_color)]
-            if img.antialias
-            else [bg, fg[:n]]
-        )
+    # The colors by coverage: of the fill, unless a mask paints instead, then
+    # of any eye color.
+    colors = [] if mask else [bytes(c[:n]) for c in img._shades(img.fill_color)]
+    eyes = (
+        [bytes(c[:n]) for c in img._shades(img.eye_color)[1:]] if img.eye_color else []
+    )
+    colors += eyes
+    full = 15 if img.antialias else 1
     blend = lru_cache(maxsize=1024)(_over)
     previous = None
     for y in range(size):
@@ -430,7 +429,11 @@ def paint_rows(img):
             else:
                 step = 1 if img.antialias else 15
                 pixels = b"".join(
-                    blend(bg, source[4 * x : 4 * x + 4], a * step) if a else bg
+                    eyes[a - full - 1]
+                    if a > full
+                    else blend(bg, source[4 * x : 4 * x + 4], a * step)
+                    if a
+                    else bg
                     for x, a in enumerate(levels, edge)
                 )
             result = quiet + pixels + quiet

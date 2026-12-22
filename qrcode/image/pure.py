@@ -118,6 +118,7 @@ class PngImage(BaseImage):
             "embedded_image_ratio",
             "fill_color",
             "back_color",
+            "eye_color",
             "compress_level",
             "antialias",
             "body",
@@ -135,6 +136,8 @@ class PngImage(BaseImage):
     # with the body shape.
     alignment: EyeDrawer | None = None
     alignment_body = False
+    # The colour of the finder patterns, if other than the fill.
+    eye_color: tuple[int, int, int, int] | None = None
 
     def _repr_png_(self) -> bytes:
         """PNG data for notebook displays."""
@@ -156,6 +159,7 @@ class PngImage(BaseImage):
         eye_center=None,
         eye_drawer=None,
         alignment=None,
+        eye_color=None,
     ):
         body = _style_option("body", body, "module_drawer", module_drawer)
         if body is not None and (not isinstance(body, str) or body not in BODY_SHAPES):
@@ -213,6 +217,13 @@ class PngImage(BaseImage):
                 self.gradient = paint
         self.fill_color = BLACK if fill_color is None else to_rgba(fill_color)
         self.back_color = WHITE if back_color is None else to_rgba(back_color)
+        if eye_color is not None:
+            rgba = to_rgba(eye_color)
+            if rgba[3] != 255:
+                raise ValueError(f"eye_color must be opaque (was {eye_color!r})")
+            # The same as the fill needs nothing more than the fill does.
+            if self.gradient or self.mask or rgba != self.fill_color:
+                self.eye_color = rgba
         if self.gradient or self.mask or self.logo:
             self.greyscale = False
             self.channels = (
@@ -220,7 +231,9 @@ class PngImage(BaseImage):
             )
             return
         # Black on white is the common case, and greyscale needs no palette.
-        self.greyscale = (self.fill_color, self.back_color) == (BLACK, WHITE)
+        self.greyscale = self.eye_color is None and (
+            (self.fill_color, self.back_color) == (BLACK, WHITE)
+        )
 
     def warnings_for(self, qr):
         if self.logo:
@@ -250,14 +263,14 @@ class PngImage(BaseImage):
         elif self.greyscale:
             color_chunks = b""
         else:
-            colors = (
-                tuple(_palette(self.back_color, self.fill_color))
-                if self.antialias
-                else (self.back_color, self.fill_color)
-            )
+            colors = self._shades(self.fill_color)
+            if self.eye_color:
+                # Its own shades, past those of the fill.
+                depth = 8
+                colors += self._shades(self.eye_color)[1:]
             palette = bytes(channel for color in colors for channel in color[:3])
             color_chunks = chunk(b"PLTE", palette)
-            if self.back_color[3] < 255 or self.fill_color[3] < 255:
+            if any(color[3] < 255 for color in colors):
                 alpha = bytes(color[3] for color in colors)
                 color_chunks += chunk(b"tRNS", alpha)
         # Width, height, bit depth, color type,
@@ -287,6 +300,12 @@ class PngImage(BaseImage):
             )
         )
 
+    def _shades(self, color) -> tuple:
+        """The colors from the background to ``color``, by coverage."""
+        if self.antialias:
+            return tuple(_palette(self.back_color, color))
+        return (self.back_color, color)
+
     def scanlines(self) -> bytes:
         """
         Return all uncompressed PNG scanlines.
@@ -308,6 +327,9 @@ class PngImage(BaseImage):
             return
         if self.gradient:
             yield from self._gradient_lines(self.gradient)
+            return
+        if self.eye_color:
+            yield from self._indexed_lines()
             return
         # In greyscale, 0 is black. In the palette, 0 is the background.
         full = b"f" if self.antialias else b"1"
@@ -346,7 +368,45 @@ class PngImage(BaseImage):
                 yield scanline(quiet + bits + end) + repeats
         yield from border_rows()
 
+    def _indexed_lines(self) -> Iterator[bytes]:
+        """Stream rows of a palette index for each pixel."""
+        edge = self.border * self.box_size
+        quiet = bytes(edge)
+        blank = b"\0" + bytes(self.pixel_size)
+        for _ in range(edge):
+            yield blank
+        for coverage in self._coverage():
+            yield b"\0" + quiet + coverage + quiet
+        for _ in range(edge):
+            yield blank
+
     def _coverage(self):
+        """
+        Yield the coverage of each pixel in each row inside the quiet zone. In
+        an eye with its own color, it is past the values for the fill.
+        """
+        if not self.eye_color:
+            yield from self._shape_coverage()
+            return
+        # The value for full coverage in the fill color.
+        full = 15 if self.antialias else 1
+        shift = bytes([0, *range(full + 1, 2 * full + 1), *bytes(255 - full)])
+        size = 7 * self.box_size
+        for y, coverage in enumerate(self._shape_coverage()):
+            row = y // self.box_size
+            lefts = [
+                left * self.box_size
+                for top, left in self.eye_positions
+                if 0 <= row - top < 7
+            ]
+            if lefts:
+                line = bytearray(coverage)
+                for x in lefts:
+                    line[x : x + size] = line[x : x + size].translate(shift)
+                coverage = bytes(line)  # noqa: PLW2901
+            yield coverage
+
+    def _shape_coverage(self):
         """Yield binary or 4-bit coverage for each row inside the quiet zone."""
         box = self.box_size
         off = b"0" * box
@@ -388,10 +448,10 @@ class PngImage(BaseImage):
                     color = (*rgb, round(opacity))
                 else:
                     color = bg
-            if self.antialias:
-                yield tuple(bytes(c[: self.channels]) for c in _palette(bg, color))
-            else:
-                yield (bytes(bg[: self.channels]), bytes(color[: self.channels]))
+            colors = self._shades(color)
+            if self.eye_color:
+                colors += self._shades(self.eye_color)[1:]
+            yield tuple(bytes(c[: self.channels]) for c in colors)
 
     def _gradient_lines(self, gradient: _Gradient):
         """Stream RGB or RGBA rows, including a solid quiet zone."""

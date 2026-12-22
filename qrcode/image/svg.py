@@ -154,6 +154,32 @@ def _format_svg_color(color) -> tuple[str | None, str | None]:
     return f"#{r:02x}{g:02x}{b:02x}", None
 
 
+# A CSS color with an alpha value: "#rgba", "#rrggbbaa", the fourth of four
+# comma separated values, or the value after a slash.
+_CSS_ALPHA = re.compile(
+    r"#(?:[0-9a-f]{3}([0-9a-f])|[0-9a-f]{6}([0-9a-f]{2}))"
+    r"|[a-z]+\((?:[^,/]+,){3}([^,/]+)\)|[a-z]+\([^,/]+/([^,/]+)\)"
+)
+
+
+def _is_opaque(color: str) -> bool:
+    """Whether a CSS color is opaque, as far as its text tells."""
+    color = color.strip().lower()
+    if color == "none":
+        return False
+    match = _CSS_ALPHA.fullmatch(color)
+    if not match:
+        return True
+    if digits := match[1] or match[2]:
+        return not digits.strip("f")
+    alpha = (match[3] or match[4]).strip()
+    try:
+        value = float(alpha.removesuffix("%"))
+    except ValueError:
+        return True
+    return value >= (100 if alpha.endswith("%") else 1)
+
+
 def _gradient_fill(svg, gradient: _Gradient, size: int) -> str:
     """One paint server for the whole QR, including separate module elements."""
     prefix = "qr-" + uuid.uuid4().hex
@@ -231,6 +257,7 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
     _back_color: str | None = None
     _back_opacity: str | None = None
     _back_color_set = False
+    _eye_fill: str | None = None
     default_drawer_class: type[QRModuleDrawer] = svg_drawers.SvgSquareDrawer
     drawer_aliases: qrcode.image.base.DrawerAliases = svg_drawers.body_aliases(
         svg_drawers.SvgSquareDrawer, svg_drawers.SvgCircleDrawer
@@ -240,6 +267,7 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
             "attrib",
             "fill_color",
             "back_color",
+            "eye_color",
             "color_mask",
             "embedded_image",
             "embedded_image_path",
@@ -342,12 +370,22 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         fill_color=None,
         back_color=None,
         color_mask=None,
+        eye_color=None,
         embedded_image=None,
         embedded_image_path=None,
         embedded_image_ratio=0.25,
         **kwargs,
     ):
         validate_ratio(embedded_image_ratio)
+        if eye_color is not None:
+            color, opacity = _format_svg_color(eye_color)
+            if color is None or opacity is not None or not _is_opaque(color):
+                raise ValueError(f"eye_color must be opaque (was {eye_color!r})")
+            self._eye_fill = color
+            # The shapes of the eyes, kept apart to be given their own fill.
+            self._eye_elements: list[ET.Element] = []
+            self._eye_subpaths: list[str] = []
+            self.needs_processing = True
         if embedded_image is not None or embedded_image_path is not None:
             from qrcode.image._svg_images import image_uri  # noqa: PLC0415
 
@@ -388,7 +426,30 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         if self._logo is not None:
             yield from logo_warnings(qr)
 
+    def drawrect_context(self, row, col, qr):
+        if self._eye_fill is None or not self.is_eye(row, col):
+            super().drawrect_context(row, col, qr)
+            return
+        # A drawer adds elements or parts of a path, so move whichever are new.
+        subpaths = getattr(self, "_subpaths", [])
+        elements, paths = len(self._img), len(subpaths)
+        super().drawrect_context(row, col, qr)
+        self._eye_elements += self._img[elements:]
+        del self._img[elements:]
+        self._eye_subpaths += subpaths[paths:]
+        del subpaths[paths:]
+
+    def _add_eyes(self):
+        if self._eye_fill is None or not self._eye_elements:
+            return
+        group = ET.SubElement(
+            self._img, "g", {"fill": self._eye_fill, "fill-opacity": "1"}
+        )
+        group.extend(self._eye_elements)
+        self._eye_elements = []
+
     def process(self):
+        self._add_eyes()
         if self._logo is not None:
             from qrcode.image._svg_images import add_image  # noqa: PLC0415
 
@@ -447,8 +508,8 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         # with the text of each row and column worked out once.
         drawers = (self.module_drawer, self.eye_drawer, self.alignment_drawer)
         if (
-            type(self).drawrect_context
-            is not qrcode.image.base.BaseImageWithDrawer.drawrect_context
+            self._eye_fill is not None
+            or type(self).drawrect_context is not SvgFragmentImage.drawrect_context
             or any(type(d) is not svg_drawers.SvgSquareDrawer for d in drawers)
         ):
             return False
@@ -673,8 +734,13 @@ class SvgPathImage(SvgImage):
             attrib["fill"] = self._fill_color
         if self._fill_opacity is not None:
             attrib["fill-opacity"] = self._fill_opacity
+        eyes = "".join(self._eye_subpaths) if self._eye_fill is not None else ""
         if self._merge_modules:
-            attrib["d"] = _outline_path(self.modules, self.border)
+            modules = self.modules
+            if self._eye_fill is not None:
+                eye_modules, modules = self._split_eyes()
+                eyes = _outline_path(eye_modules, self.border)
+            attrib["d"] = _outline_path(modules, self.border)
             # The outlines cross where modules touch at a corner.
             attrib["fill-rule"] = "evenodd"
             # They are in modules, which keeps the numbers short.
@@ -685,7 +751,25 @@ class SvgPathImage(SvgImage):
         self.path = ET.Element(ET.QName("path"), attrib)
         self._subpaths = []
         self._img.append(self.path)
+        if eyes:
+            eye_attrib = {
+                **self.path.attrib,
+                "d": eyes,
+                "fill": self._eye_fill,
+                "fill-opacity": "1",
+            }
+            self._img.append(ET.Element(ET.QName("path"), eye_attrib))
         super().process()
+
+    def _split_eyes(self):
+        """The dark modules in the eyes, and those which aren't."""
+        eyes = [[False] * self.width for _ in self.modules]
+        rest = [list(row) for row in self.modules]
+        for top, left in self.eye_positions:
+            for row in range(top, top + 7):
+                eyes[row][left : left + 7] = rest[row][left : left + 7]
+                rest[row][left : left + 7] = [False] * 7
+        return eyes, rest
 
 
 class SvgFillImage(SvgImage):

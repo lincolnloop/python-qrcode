@@ -138,7 +138,7 @@ A [Micro QR Code](../guides/small-codes.md), made with the same methods as a `QR
 
 The capacities are at the lowest level. More data than the symbol holds raises `DataOverflowError`.
 
-`body`, colors and `eye_center` style a Micro QR Code as they do a QR Code. `eye` raises `ValueError`, because scanners find a Micro QR Code by the outline of its one finder pattern. An embedded logo warns whatever the level: in a symbol this small it covers part of the only copy of the format information.
+`body`, colors (`eye_color` too) and `eye_center` style a Micro QR Code as they do a QR Code. `eye` raises `ValueError`, because scanners find a Micro QR Code by the outline of its one finder pattern. An embedded logo warns whatever the level: in a symbol this small it covers part of the only copy of the format information.
 
 ## `qrcode.RMQRCode`
 
@@ -180,7 +180,7 @@ The most digits and the most bytes each version holds at level M:
 
 Level H holds about half as much. More data than the symbol holds raises `DataOverflowError`.
 
-`body`, `fill_color`, `back_color` and `eye_center` style an rMQR Code as they do a QR Code, in every image factory. `eye` raises `ValueError`, because scanners find an rMQR Code by the outline of its one finder pattern. Gradients, image masks and embedded images aren't supported yet for an rMQR Code and raise `ValueError` too; a subclass of `SolidFillColorMask` is accepted.
+`body`, `fill_color`, `back_color`, `eye_color` and `eye_center` style an rMQR Code as they do a QR Code, in every image factory. `eye` raises `ValueError`, because scanners find an rMQR Code by the outline of its one finder pattern. Gradients, image masks and embedded images aren't supported yet for an rMQR Code and raise `ValueError` too; a subclass of `SolidFillColorMask` is accepted.
 
 `rmqr.VERSIONS` maps the names of the versions to `rmqr.Version` tuples. Their `name`, `height` and `width` are public; the other fields are the tables of the standard, internal and liable to change.
 
@@ -241,13 +241,15 @@ For PNG, Pillow and SVG images, [custom eyes](../guides/styling.md#custom-eyes) 
 
 [Alignment patterns](../guides/styling.md#alignment-patterns) follow `eye` and `eye_center`. `alignment` styles them separately with `"square"`, `"rounded"`, `"soft"`, `"squircle"`, `"leaf"` or `"bevel"`, or `"body"` to draw them with the data modules. An rMQR Code raises `ValueError` for a style other than `"body"`.
 
+[`eye_color`](../guides/styling.md#eye-color) paints the eyes in one opaque color, over `fill_color` or a `color_mask`. A translucent or transparent color raises `ValueError`.
+
 `PilImage` delegates unknown attribute lookups (such as `.size`, `.mode`, `.convert()`, and `.resize()`) to its underlying `PIL.Image.Image`. Accessing `.height` emits a `UserWarning` because `.height` returns pixels from Pillow while `.width` returns QR modules; use `img.pixel_size`, `img.size`, or `img.get_image().height` instead.
 
 | Class | Shortcut | Module | Accepted `make_image()` kwargs |
 | --- | --- | --- | --- |
-| `PngImage` *(alias `PyPNGImage`)* | `"png"` | `qrcode.image.pure` | `color_mask`, `body`, `eye`, `eye_center`, `alignment`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, [`antialias`](../guides/output-formats.md#png) (default `True`), `compress_level` (0–9, default 6) |
-| `PilImage` | `"pil"` | `qrcode.image.pil` | `body`, `eye`, `eye_center`, `alignment`, `color_mask`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `embedded_image_resample` |
-| `SvgFragmentImage` | `"svg-fragment"` | `qrcode.image.svg` | `color_mask`, `body`, `eye`, `eye_center`, `alignment`, `fill_color`, `back_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `attrib`, plus any non-underscore string root SVG attribute with a valid XML name (e.g., `width`, `height`, `viewBox`) |
+| `PngImage` *(alias `PyPNGImage`)* | `"png"` | `qrcode.image.pure` | `color_mask`, `body`, `eye`, `eye_center`, `alignment`, `fill_color`, `back_color`, `eye_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, [`antialias`](../guides/output-formats.md#png) (default `True`), `compress_level` (0–9, default 6) |
+| `PilImage` | `"pil"` | `qrcode.image.pil` | `body`, `eye`, `eye_center`, `alignment`, `color_mask`, `fill_color`, `back_color`, `eye_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `embedded_image_resample` |
+| `SvgFragmentImage` | `"svg-fragment"` | `qrcode.image.svg` | `color_mask`, `body`, `eye`, `eye_center`, `alignment`, `fill_color`, `back_color`, `eye_color`, `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `attrib`, plus any non-underscore string root SVG attribute with a valid XML name (e.g., `width`, `height`, `viewBox`) |
 | `SvgImage` / `SvgFillImage` | `"svg"` / `"svg-fill"` | `qrcode.image.svg` | Same as `SvgFragmentImage` |
 | `SvgPathImage` / `SvgPathFillImage` | `"svg-path"` / `"svg-path-fill"` | `qrcode.image.svg` | Same as `SvgFragmentImage` |
 | `TextImage` | `"text"` | `qrcode.image.text` | [`invert`, `tty`](../guides/output-formats.md#terminal-raw-matrix) |
