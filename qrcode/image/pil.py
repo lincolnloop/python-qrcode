@@ -358,7 +358,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         total_width, _ = self._img.size
         total_width = int(total_width)
         _, logo_width = logo_box(total_width, self.box_size, self.embedded_image_ratio)
-        region = self.embedded_image
+        region = self.embedded_image.convert("RGBA")
         width = height = logo_width
         if region.width > region.height:
             height = max(1, round(width * region.height / region.width))
@@ -366,10 +366,10 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
             width = max(1, round(height * region.width / region.height))
         region = region.resize((width, height), self.embedded_image_resample)
         logo_position = ((total_width - width) // 2, (total_width - height) // 2)
-        if "A" in region.getbands():
+        if self._img.mode == "RGBA":
             self._img.alpha_composite(region, logo_position)
         else:
-            self._img.paste(region, logo_position)
+            self._img.paste(region, logo_position, region)
 
     def show(self, *args, **kwargs) -> None:
         """Delegate to Pillow, including its optional window title."""

@@ -3,7 +3,11 @@
 ## 9.0rc4 (unreleased)
 
 
-- Nothing changed yet.
+**Fixed:**
+
+- With Pillow, palette, GIF and tRNS logos keep their transparency, and `LA`
+  and `PA` logos no longer raise `ValueError: images do not match`. Palette and
+  1-bit logos now follow `embedded_image_resample`.
 
 
 ## 9.0rc3 (23 December 2026)
