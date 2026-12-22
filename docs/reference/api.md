@@ -78,11 +78,32 @@ for name in ("first", "second"):
 | `make_image(image_factory=None, **kwargs)` | Render and return a `BaseImage` wrapper. Automatically calls `make()` if needed. Raises `TypeError` for arguments not accepted by built-in factories. |
 | `clear()` | Reset encoded data and modules while keeping configured options (`version`, `error_correction`, `box_size`, `border`, `mask_pattern`, `image_factory`). |
 | `best_fit(start=None) -> int` | Compute and set the smallest version (`>= start`) that fits the data. Raises `DataOverflowError` if data exceeds version 40. |
+| `capacity(mode=util.MODE_8BIT_BYTE, version=None) -> int` | How much more data fits. See [Capacity](#capacity). |
 | `best_mask_pattern() -> int` | Evaluate all 8 mask patterns under ISO 18004 penalty rules and return the best index (`0`–`7`). |
 | `get_matrix(border=None) -> list[list[bool]]` | Return the full QR code as a 2D list of booleans (`True` = dark). Uses `self.border` by default; pass `border=0` to omit the quiet zone without mutating `self.border`. Raises `ValueError` for more than a million modules, border included. |
 | `get_ascii(tty=False, invert=False) -> str` | Return the QR code as Unicode half-block characters. `tty=True` adds ANSI colors (implies `invert=True`). |
 | `print_ascii(out=None, tty=False, invert=False)` | Write `get_ascii()` to `out` (defaults to `sys.stdout`). Raises `OSError` if `tty=True` and `out` is not a TTY. |
 | `print_tty(out=None)` | Render using ANSI background escape sequences. Requires a TTY. |
+
+### Capacity
+
+`capacity()` tells you how much more fits after what you have already added, so you can cut up data which is too big for one code:
+
+```python
+qr = qrcode.QRCode(version=10, error_correction="M")
+qr.add_data("1/3|")  # your own header
+part = data[: qr.capacity()]  # data is bytes
+qr.add_data(part)
+qr.make(fit=False)
+```
+
+- It counts bytes, so measure a `str` by its UTF-8 length. For other counts pass `mode=` `util.MODE_NUMBER`, `util.MODE_ALPHA_NUM` or `util.MODE_KANJI`. Kanji are only that compact when added as `util.QRData(text, mode=util.MODE_KANJI)`; a plain `str` is stored as UTF-8 bytes.
+- It is what will fit whatever the data is, added in one `add_data()` call (each further call can take a few more bits). Bytes with runs of digits or of uppercase can be stored more compactly, so more of them may fit.
+- It counts in the `version` argument (a name such as `"R13x43"` for rMQR), else the version the code was given, else the largest. The version which `make()` chooses for the data doesn't count.
+- For a code given no version, `qr.capacity(version=qr.best_fit())` is the room left before the code gets bigger. `best_fit()` sets the version, so for a code which was given one, use `qr.capacity()`.
+- It is `0` if what has been added doesn't fit.
+
+`make()` moves to a bigger version when the data outgrows the one you gave; `make(fit=False)` keeps the current version and raises `DataOverflowError` instead. With no version given, use `make()`. `MicroQRCode` and `RMQRCode` have `capacity()` too.
 
 ## `qrcode.MicroQRCode`
 

@@ -403,6 +403,16 @@ def chunk_data_bits(chunk: "QRData") -> int:
     return -(-len(chunk) * _SIXTH_BITS.get(chunk.mode, 0) // 6)
 
 
+def _chars_in_bits(mode: int, bits: int) -> int:
+    """
+    The most characters (bytes, for byte data) of this mode which these bits
+    hold, leaving out the mode and length of their chunk.
+    """
+    if mode == MODE_KANJI:
+        return bits // 13
+    return bits * 6 // _SIXTH_BITS[mode]
+
+
 def _data_bits(chunks, mode_sizes, indicator_bits, write, version) -> int:
     """Measure ordinary chunks directly, leaving custom encodings and
     validation errors to the same writer used to compile the symbol.

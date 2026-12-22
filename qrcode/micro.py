@@ -350,6 +350,14 @@ class MicroQRCode(VersionChunksQRCode[GenericImage]):
         symbol_for(version, self.error_correction)
         return symbol_name(version, level_for(version, self.error_correction))
 
+    def _largest_version(self):
+        # M4 has every mode and level, and holds the most.
+        return 4
+
+    def _bit_limit(self, version: int) -> int:
+        # Raises for a version which lacks the level.
+        return symbol_for(version, self.error_correction).data_bits
+
     def _count_sizes(self, version: int) -> tuple[dict[int, int], int]:
         return MODE_SIZES[version], version - 1
 

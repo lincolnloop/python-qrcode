@@ -428,8 +428,7 @@ class RMQRCode(VersionChunksQRCode[GenericImage]):
     @version.setter
     def version(self, value: str | None) -> None:
         if value is not None:
-            value = _check_version(value)
-        _check_height_of_version(value, self.height)
+            value = self._parse_version(value)
         self._requested_version = value
         self._set_version(value)  # type: ignore[arg-type]
 
@@ -519,6 +518,20 @@ class RMQRCode(VersionChunksQRCode[GenericImage]):
             candidates,
             "an rMQR code" + (f" of height {self.height}" if self.height else ""),
         )  # type: ignore[return-value]
+
+    def _parse_version(self, version: str) -> str:
+        version = _check_version(version)
+        _check_height_of_version(version, self.height)
+        return version
+
+    def _largest_version(self):
+        # The last holds the most of those of the height, as in best_fit().
+        return _candidates(self.strategy, self.height, None, self.error_correction)[-1][
+            0
+        ]
+
+    def _bit_limit(self, version: str) -> int:
+        return data_count(VERSIONS[version], self.error_correction) * 8
 
     def best_mask_pattern(self) -> int:
         """

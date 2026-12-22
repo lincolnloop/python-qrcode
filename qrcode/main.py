@@ -480,8 +480,7 @@ class QRCode(Generic[GenericImage]):
     @version.setter
     def version(self, value) -> None:
         if value is not None:
-            value = int(value)
-            self._check_version(value)
+            value = self._parse_version(value)
         self._requested_version = value
         self._set_version(value)
 
@@ -609,6 +608,74 @@ class QRCode(Generic[GenericImage]):
         if self.data_cache is None:
             self.make()
 
+    def capacity(
+        self, mode: int = util.MODE_8BIT_BYTE, version: int | str | None = None
+    ) -> int:
+        """
+        How much more data fits, after what has already been added, at this
+        error correction level. This is 0 if that doesn't fit.
+
+        This much of any data will fit, added in one ``add_data()`` call. Bytes
+        with runs of digits or of uppercase can be stored more compactly, so
+        more of them may fit.
+
+        :param mode: ``util.MODE_8BIT_BYTE`` counts bytes (of a ``str``, as
+            UTF-8). ``util.MODE_NUMBER``, ``util.MODE_ALPHA_NUM`` and
+            ``util.MODE_KANJI`` count characters of that mode.
+        :param version: The version to count in (its name, for an rMQR Code).
+            If ``None``, the one this code was given, or else the largest. A
+            version which ``make()`` or ``best_fit()`` chose for the data
+            doesn't count. For a code given no version, ``qr.best_fit()`` here
+            gives the room left before it gets bigger.
+        """
+        if mode not in util.MODE_SIZE_SMALL:
+            raise TypeError(f"Invalid mode ({mode})")
+        if version is None:
+            version = self._requested_version
+        else:
+            version = self._parse_version(version)
+        if version is None:
+            version = self._largest_version()
+        self._sync_items()
+        return self._room_in(version, mode)
+
+    def _parse_version(self, version):
+        version = int(version)
+        self._check_version(version)
+        return version
+
+    def _largest_version(self):
+        """The version which holds the most."""
+        return 40
+
+    def _bit_limit(self, version) -> int:
+        return util.BIT_LIMIT_TABLE[self.error_correction][version]
+
+    def _write_chunks(self, buffer: util.BitBuffer, chunks, version) -> None:
+        util.write_data_list(buffer, chunks, version)
+
+    def _room_in(self, version, mode: int) -> int:
+        bit_limit = self._bit_limit(version)
+        mode_sizes, indicator_bits = self._count_sizes(version)
+        if mode not in mode_sizes:
+            return 0
+        if util.fewest_bits(self._items, mode_sizes, indicator_bits) > bit_limit:
+            # Too much however it is split, so it isn't split or written,
+            # which takes time for a lot.
+            return 0
+        try:
+            used = util._data_bits(
+                self._chunks_for(version),
+                mode_sizes,
+                indicator_bits,
+                self._write_chunks,
+                version,
+            )
+        except exceptions.DataOverflowError:
+            return 0
+        bits = bit_limit - used - indicator_bits - mode_sizes[mode]
+        return util._chars_in_bits(mode, max(0, bits))
+
     def _fit_start(self):
         return self._version
 
@@ -647,6 +714,9 @@ class QRCode(Generic[GenericImage]):
             self.setup_type_number(test)
 
         if self.data_cache is None:
+            # Split for this version, as it may not be the one last split for.
+            self._sync_items()
+            self._keep_chunks(self._chunks_for(self.version))
             self.data_cache = util.create_data(
                 self.version, self.error_correction, self.data_list
             )

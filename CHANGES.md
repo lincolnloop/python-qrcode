@@ -14,6 +14,13 @@
 
 **Other changes:**
 
+- `QRCode.capacity()` tells you how much more data fits, so data too big for one
+  code can be cut up without catching `DataOverflowError`. `MicroQRCode` and
+  `RMQRCode` have it too.
+
+- `make(fit=False)` no longer overflows, or wastes room, by splitting the data
+  for a different version from the one it is making.
+
 - The `qr` script no longer fails when qrcode is run from source without being
   installed, where `--version` prints `unknown`. The version is only looked up
   when asked for, so every other run is a little quicker.
