@@ -13,6 +13,7 @@ nav = [
   { "Get Started" = "index.md" },
   { "Guides" = [
     { "Output Formats" = "guides/output-formats.md" },
+    { "On the Web" = "guides/web.md" },
     { "Styling & Logos" = "guides/styling.md" },
     { "Micro QR & rMQR" = "guides/small-codes.md" },
     { "Example Gallery" = "guides/gallery.md" },

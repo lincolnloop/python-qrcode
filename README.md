@@ -108,6 +108,7 @@ Full guides, copy-paste recipes, and API references live in the **[documentation
 
 - **[Example Gallery](https://lincolnloop.github.io/python-qrcode/guides/gallery/)** — copy a design and its Python recipe
 - **[Output Formats](https://lincolnloop.github.io/python-qrcode/guides/output-formats/)** — PNG, Pillow, compact SVG paths, HTML `to_data_uri()`, and terminal output
+- **[On the Web](https://lincolnloop.github.io/python-qrcode/guides/web/)** — serve codes from Django, Flask, FastAPI and others
 - **[Styling & Logos](https://lincolnloop.github.io/python-qrcode/guides/styling/)** — module shapes, corner eyes, gradients, image masks, and center logos
 - **[How QR Codes Work](https://lincolnloop.github.io/python-qrcode/guides/facts/)** — finder patterns, versions, data modes, error correction, and masks
 - **[Python API Reference](https://lincolnloop.github.io/python-qrcode/reference/api/)** & **[CLI Reference](https://lincolnloop.github.io/python-qrcode/reference/cli/)**

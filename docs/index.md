@@ -133,6 +133,18 @@ Save a PNG or SVG, embed a data URI, or print to the terminal.
 <div class="atelier-bento__card" markdown>
 
 <div class="atelier-art atelier-bento__art" aria-hidden="true">
+--8<-- "web.svg"
+</div>
+
+### [On the web](guides/web.md)
+
+Serve codes from Django, Flask, FastAPI, or any other framework.
+
+</div>
+
+<div class="atelier-bento__card" markdown>
+
+<div class="atelier-art atelier-bento__art" aria-hidden="true">
 --8<-- "styling.svg"
 </div>
 

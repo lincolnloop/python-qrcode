@@ -21,7 +21,8 @@ Use `qrcode.make(data)` for PNG. For other formats, set `image_factory` to a sho
 | PNG, JPEG, WebP, GIF | `"pil"` | Edit with Pillow or use artwork in other raster formats |
 | [SVG](#svg) | `"svg-path"` | Compact vector graphics |
 | SVG rectangles | `"svg"` | Edit individual modules |
-| Inline SVG | `"svg-fragment"` | Embed in HTML without an XML declaration |
+| [Inline SVG](web.md) | `"svg-path-fill"` | Embed in HTML with `str(img)`, on a white background |
+| SVG rectangles, no XML declaration | `"svg-fragment"` | Add individual modules to another SVG or XML document |
 | [Unicode text](#terminal-raw-matrix) | `"text"` | Terminal display and UTF-8 `.txt` files |
 
 Use `"svg-path-fill"` or `"svg-fill"` for a white background.
@@ -173,7 +174,7 @@ svg_text = str(img)  # without the XML declaration
 
 ## Bytes & HTML
 
-Every image factory provides `to_bytes()` for web responses and `to_data_uri()` for inline `<img src>` or CSS `url()`:
+Every image factory provides `to_bytes()` for web responses and `to_data_uri()` for inline `<img src>` or CSS `url()`. See [On the Web](web.md) for Django, Flask and FastAPI examples.
 
 ```python
 import qrcode
@@ -192,7 +193,7 @@ html = f'<img src="{img.to_data_uri()}" alt="QR code">'
 
 - **PNG data URIs are the smallest** — less than half the size of `SvgPathImage` and a small fraction of `SvgImage`.
 - Pillow factories accept `format=` (e.g., `img.to_data_uri(format="WEBP")`).
-- Email clients usually block `data:` URIs; attach the image and reference it via `cid:` instead.
+- Email clients usually block `data:` URIs; [attach the image](web.md#email) and reference it via `cid:` instead.
 
 ## Terminal & raw matrix
 
