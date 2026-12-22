@@ -696,6 +696,8 @@ def _ensure_stdout_can_print_blocks() -> None:
 
     Windows uses the ANSI code page for redirected output, which lacks them.
     """
+    if sys.stdout.encoding is None:
+        return
     try:
         "\u2588\u2580\u2584".encode(sys.stdout.encoding)
     except UnicodeEncodeError:

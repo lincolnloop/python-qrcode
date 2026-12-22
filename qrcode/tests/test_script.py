@@ -247,6 +247,14 @@ def test_ascii_output_with_non_utf8_locale(tmp_path):
     assert "█" in out.read_text(encoding="utf-8")
 
 
+def test_text_to_stringio():
+    with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+        main(["--text", "testtext"])
+    qr = qrcode.QRCode()
+    qr.add_data("testtext")
+    assert out.getvalue() == qr.get_ascii()
+
+
 def test_ascii_redirected_stdout_that_cannot_encode_blocks(tmp_path, monkeypatch):
     # Windows uses the ANSI code page, such as cp1252, for redirected stdout.
     out = tmp_path / "test.txt"
