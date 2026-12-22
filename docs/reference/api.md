@@ -311,10 +311,15 @@ Pass either a string (`"L"`, `"M"`, `"Q"`, `"H"`, case-insensitive) or a constan
 
 ## Exceptions
 
-| Exception | Base class | When raised |
-| --- | --- | --- |
-| `qrcode.exceptions.ViewerError` | `RuntimeError` | `BaseImage.show()` (`PngImage`, SVG, or custom factories) could not find a graphical display, failed to launch a viewer, or was called on a factory with an unsupported `kind`. Not raised by `PilImage.show()`, which delegates to Pillow. |
-| `qrcode.exceptions.DataOverflowError` | `ValueError` | Encoded data does not fit in the requested `version` (with `fit=False`) or exceeds version 40 at the selected error correction level. |
+<div class="method-list" markdown>
+
+`qrcode.exceptions.ViewerError`
+:   A `RuntimeError`, raised when `BaseImage.show()` (`PngImage`, SVG, or custom factories) could not find a graphical display, failed to launch a viewer, or was called on a factory with an unsupported `kind`. Not raised by `PilImage.show()`, which delegates to Pillow.
+
+`qrcode.exceptions.DataOverflowError`
+:   A `ValueError`, raised when the encoded data does not fit in the requested `version` (with `fit=False`) or exceeds version 40 at the selected error correction level.
+
+</div>
 
 ## Image factories & `BaseImage`
 
