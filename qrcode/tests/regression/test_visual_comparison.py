@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import io
 import re
+import xml.etree.ElementTree as ET
 from decimal import Decimal
 
 import pytest
 
 import qrcode
-from qrcode.compat.etree import ET
 from qrcode.image import pure, svg
 from qrcode.tests.test_qrcode_pure_png import read_png
 from qrcode.tests.test_svg_path import path_matrix

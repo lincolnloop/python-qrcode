@@ -3,6 +3,7 @@ import io
 import os
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from importlib import metadata
 from pathlib import Path
 from unittest import mock
@@ -10,7 +11,6 @@ from unittest import mock
 import pytest
 
 import qrcode
-from qrcode.compat.etree import ET
 from qrcode.console_scripts import commas, main, make_parser
 from qrcode.image import pure
 from qrcode.image.svg import SvgPathImage

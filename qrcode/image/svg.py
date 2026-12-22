@@ -5,12 +5,12 @@ import math
 import re
 import uuid
 import warnings
+import xml.etree.ElementTree as ET
 from decimal import Decimal
 from itertools import compress
 from typing import TYPE_CHECKING, Literal, overload
 
 import qrcode.image.base
-from qrcode.compat.etree import ET
 from qrcode.image.base import _external_stacklevel, _format_or_kind
 from qrcode.image.styles.colormasks import ImageColorMask, _Gradient, _mask_colors
 from qrcode.image.styles.embedded import logo_box, logo_warnings, validate_ratio
@@ -35,8 +35,8 @@ def _check_xml_name(name, kind: str) -> None:
     """
     Raise ``ValueError`` for a tag or attribute name which isn't an XML name.
 
-    lxml does this itself, but ``xml.etree`` writes a name as it is given, so
-    markup in a name would be markup in the image.
+    ``xml.etree`` writes a name as it is given, so markup in a name would be
+    markup in the image.
     """
     text = name.text if isinstance(name, ET.QName) else name
     # A qualified name is "{namespace}name", and the namespace gets escaped.
@@ -66,9 +66,9 @@ def _plain_markup(root) -> str | None:
     string text. That is all an image has unless it was changed, so it can be
     written without ``xml.etree`` working out the namespaces and writing each
     piece through a text wrapper, which takes most of the time for a square
-    for each module. lxml writes quickly itself.
+    for each module.
     """
-    if ET.__name__ != "xml.etree.ElementTree" or _get_writer is None:
+    if _get_writer is None:
         return None
     parts: list[str] = []
     add = parts.append

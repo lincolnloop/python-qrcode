@@ -1,8 +1,8 @@
 import abc
+import xml.etree.ElementTree as ET
 from decimal import Decimal
 from typing import TYPE_CHECKING, NamedTuple
 
-from qrcode.compat.etree import ET
 from qrcode.image.styles.body import BODY_SHAPES, GAP_RATIO
 from qrcode.image.styles.moduledrawers.base import QRModuleDrawer
 

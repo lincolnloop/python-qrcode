@@ -4,6 +4,7 @@ module. These tests read the path back into a matrix of modules.
 """
 
 import re
+import xml.etree.ElementTree as ET
 from decimal import Decimal
 from itertools import accumulate
 from operator import xor
@@ -11,7 +12,6 @@ from operator import xor
 import pytest
 
 import qrcode
-from qrcode.compat.etree import ET
 from qrcode.console_scripts import main
 from qrcode.image import svg
 from qrcode.image.styles.moduledrawers.svg import (

@@ -2,10 +2,11 @@
 Behaviour of the 8.2 release which later changes broke before 8.3.
 """
 
+import xml.etree.ElementTree as ET
+
 import pytest
 
 import qrcode
-from qrcode.compat.etree import ET
 from qrcode.image import svg
 from qrcode.image.base import BaseImageWithDrawer
 from qrcode.image.styles.moduledrawers.base import QRModuleDrawer

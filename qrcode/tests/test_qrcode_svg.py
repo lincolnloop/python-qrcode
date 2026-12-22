@@ -89,7 +89,7 @@ def test_svg_unknown_drawer_alias():
 
 
 def test_svg_colors_tuples_and_transparency():
-    from qrcode.compat.etree import ET
+    import xml.etree.ElementTree as ET
 
     # RGB and RGBA tuples on SvgPathImage
     img = qrcode.make(
@@ -228,7 +228,7 @@ def test_svg_save_svg_suffixes(tmp_path, name):
 
 
 def _etree_output(img):
-    """What xml.etree (or lxml) writes for the image's tree itself."""
+    """What xml.etree writes for the image's tree itself."""
     text = svg.ET.tostring(img.get_image(), encoding="unicode")
     stream = io.BytesIO()
     svg.ET.ElementTree(img.get_image()).write(

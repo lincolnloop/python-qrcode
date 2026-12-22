@@ -2,6 +2,12 @@
 
 ## 9.0rc3 (unreleased)
 
+**Backwards incompatible changes:**
+
+- SVG images are always made with the standard library's `xml.etree`. They used
+  `lxml` if it happened to be installed, which was no faster, and gave slightly
+  different files. Code which adds `lxml` elements to `img.get_image()` needs to
+  make them with `xml.etree.ElementTree`. The `qrcode.compat` package is gone.
 
 **Deprecated:**
 

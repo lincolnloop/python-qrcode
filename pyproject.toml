@@ -161,5 +161,6 @@ lint.ignore = [
   "PLC0415", # Import not at top of a file
   "PT011", # pytest.raises is too broad
   "S101", # Use of 'assert' detected
+  "S314", # The XML parsed is what qrcode just wrote
   "S603", # `subprocess` call: check for execution of untrusted input
 ]

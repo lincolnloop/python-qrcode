@@ -228,7 +228,7 @@ def svg_of(qr, factory, **options):
 def elements(markup):
     from xml.etree import ElementTree as ET
 
-    return [(el.tag.rpartition("}")[2], el) for el in ET.fromstring(markup).iter()]  # noqa: S314
+    return [(el.tag.rpartition("}")[2], el) for el in ET.fromstring(markup).iter()]
 
 
 @pytest.mark.parametrize("factory", ["svg", "svg-fill", "svg-fragment"])

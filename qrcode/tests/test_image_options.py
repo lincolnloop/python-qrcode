@@ -4,10 +4,11 @@
 https://github.com/lincolnloop/python-qrcode/issues/333
 """
 
+import xml.etree.ElementTree as ET
+
 import pytest
 
 import qrcode
-from qrcode.compat.etree import ET
 from qrcode.image import svg
 from qrcode.image.pure import PyPNGImage
 
@@ -239,10 +240,6 @@ def test_svg_accepts_qualified_and_punctuated_names(image_factory):
     assert root.get("{http://www.w3.org/1999/xlink}title") == "code"
 
 
-@pytest.mark.skipif(
-    ET.__name__ != "xml.etree.ElementTree",
-    reason="lxml takes a prefix only from a qualified name",
-)
 @pytest.mark.parametrize("image_factory", SVG_FACTORIES)
 def test_svg_accepts_prefixed_names(image_factory):
     img = make_image(

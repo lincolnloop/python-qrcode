@@ -86,6 +86,8 @@ SVGs no longer emit fixed `width` and `height` attributes on `<svg>`, leaving `v
 
 SVG factories now also raise `ValueError` if a `tag`, root attribute keyword name, or `attrib` key is not a valid XML name.
 
+SVGs are always made with the standard library's `xml.etree`, even if `lxml` is installed. If you add elements to `img.get_image()`, make them with `xml.etree.ElementTree` rather than `lxml`.
+
 To keep a fixed size:
 
 ```python
@@ -125,6 +127,7 @@ img.get_image().set("height", size)
 | `embeded_image`, `embeded_image_path`, `embeded_image_ratio`, `embeded_image_resample` | `embedded_image`, `embedded_image_path`, `embedded_image_ratio`, `embedded_image_resample` |
 | `PymagingImage` / `qr --factory=pymaging` | `PngImage` / `qr --factory=png` |
 | `qrcode.LUT` module | *(internal; error-correction polynomials are computed and cached on demand)* |
+| `qrcode.compat.etree` | `xml.etree.ElementTree` |
 | `BitBuffer.get()` | *(internal unused helper)* |
 | `BaseImage.check_kind(transform=...)` | *(unused parameter)* |
 

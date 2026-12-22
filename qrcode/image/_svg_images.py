@@ -3,9 +3,9 @@
 import base64
 import io
 import uuid
+import xml.etree.ElementTree as ET
 from xml.parsers import expat
 
-from qrcode.compat.etree import ET
 from qrcode.image.styles.embedded import MAX_ARTWORK_BYTES
 
 

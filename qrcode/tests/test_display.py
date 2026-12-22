@@ -1,10 +1,10 @@
 import subprocess
+import xml.etree.ElementTree as ET
 from unittest.mock import Mock
 
 import pytest
 
 import qrcode
-from qrcode.compat.etree import ET
 from qrcode.exceptions import ViewerError
 from qrcode.image import _display
 
