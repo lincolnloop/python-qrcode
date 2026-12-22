@@ -133,13 +133,13 @@ Use `fill_color` and `back_color` for [plain colors](../index.md#custom-colors).
 
 ```python
 import qrcode
-from qrcode.image.styles.colormasks import HorizontalGradiantColorMask
+from qrcode.image.styles.colormasks import HorizontalGradientColorMask
 
 img = qrcode.make(
     "Hello",
     image_factory="svg-path",
     body="rounded",
-    color_mask=HorizontalGradiantColorMask(
+    color_mask=HorizontalGradientColorMask(
         left_color=(21, 52, 81),
         right_color=(217, 72, 43),
     ),
@@ -168,13 +168,13 @@ Masks in `qrcode.image.styles.colormasks` accept RGB or RGBA tuples. An RGBA bac
 | Class | Parameters & defaults |
 | --- | --- |
 | `SolidFillColorMask` | `back_color=(255, 255, 255)`, `front_color=(0, 0, 0)` |
-| `RadialGradiantColorMask` | `back_color=(255, 255, 255)`, `center_color=(0, 0, 0)`, `edge_color=(0, 0, 255)` |
-| `SquareGradiantColorMask` | `back_color=(255, 255, 255)`, `center_color=(0, 0, 0)`, `edge_color=(0, 0, 255)` |
-| `HorizontalGradiantColorMask` | `back_color=(255, 255, 255)`, `left_color=(0, 0, 0)`, `right_color=(0, 0, 255)` |
-| `VerticalGradiantColorMask` | `back_color=(255, 255, 255)`, `top_color=(0, 0, 0)`, `bottom_color=(0, 0, 255)` |
+| `RadialGradientColorMask` | `back_color=(255, 255, 255)`, `center_color=(0, 0, 0)`, `edge_color=(0, 0, 255)` |
+| `SquareGradientColorMask` | `back_color=(255, 255, 255)`, `center_color=(0, 0, 0)`, `edge_color=(0, 0, 255)` |
+| `HorizontalGradientColorMask` | `back_color=(255, 255, 255)`, `left_color=(0, 0, 0)`, `right_color=(0, 0, 255)` |
+| `VerticalGradientColorMask` | `back_color=(255, 255, 255)`, `top_color=(0, 0, 0)`, `bottom_color=(0, 0, 255)` |
 
 !!! note "Spelling"
-    Gradient classes keep the original `Gradiant` spelling for compatibility.
+    Before 9.0 these classes were spelled `Gradiant`, as in `RadialGradiantColorMask`. The old names still work, with a `DeprecationWarning`.
 
 ## Image masks
 

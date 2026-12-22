@@ -94,10 +94,10 @@ def main():
                 "color_mask": mask((255, 255, 255), (29, 53, 87), (10, 123, 119)),
             }
             for name, mask in (
-                ("horizontal", colormasks.HorizontalGradiantColorMask),
-                ("vertical", colormasks.VerticalGradiantColorMask),
-                ("radial", colormasks.RadialGradiantColorMask),
-                ("square", colormasks.SquareGradiantColorMask),
+                ("horizontal", colormasks.HorizontalGradientColorMask),
+                ("vertical", colormasks.VerticalGradientColorMask),
+                ("radial", colormasks.RadialGradientColorMask),
+                ("square", colormasks.SquareGradientColorMask),
             )
         }
     if args.svg_images:

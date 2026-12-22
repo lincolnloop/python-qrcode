@@ -679,7 +679,7 @@ img.save("solidfill-mask.png")
 
 ### Radial gradient
 
-<p class="atelier-exhibit__meta">PNG · <code>RadialGradiantColorMask</code></p>
+<p class="atelier-exhibit__meta">PNG · <code>RadialGradientColorMask</code></p>
 
 <div class="atelier-exhibit__actions">
   <button type="button" class="atelier-exhibit__btn atelier-exhibit__btn--primary" data-exhibit-inspect>Recipe</button>
@@ -691,13 +691,13 @@ img.save("solidfill-mask.png")
 
 ```python
 import qrcode
-from qrcode.image.styles.colormasks import RadialGradiantColorMask
+from qrcode.image.styles.colormasks import RadialGradientColorMask
 
 img = qrcode.make(
     "https://github.com/lincolnloop/python-qrcode",
     image_factory="png",
     body="rounded",
-    color_mask=RadialGradiantColorMask(
+    color_mask=RadialGradientColorMask(
         center_color=(21, 52, 81),
         edge_color=(217, 72, 43),
     ),
@@ -719,7 +719,7 @@ img.save("styled-gradient.png")
 
 ### Square gradient
 
-<p class="atelier-exhibit__meta">PNG · <code>SquareGradiantColorMask</code></p>
+<p class="atelier-exhibit__meta">PNG · <code>SquareGradientColorMask</code></p>
 
 <div class="atelier-exhibit__actions">
   <button type="button" class="atelier-exhibit__btn atelier-exhibit__btn--primary" data-exhibit-inspect>Recipe</button>
@@ -731,13 +731,13 @@ img.save("styled-gradient.png")
 
 ```python
 import qrcode
-from qrcode.image.styles.colormasks import SquareGradiantColorMask
+from qrcode.image.styles.colormasks import SquareGradientColorMask
 
 img = qrcode.make(
     "https://github.com/lincolnloop/python-qrcode",
     image_factory="png",
     body="rounded",
-    color_mask=SquareGradiantColorMask(
+    color_mask=SquareGradientColorMask(
         center_color=(21, 52, 81),
         edge_color=(217, 72, 43),
     ),
@@ -759,7 +759,7 @@ img.save("square-gradient.png")
 
 ### Horizontal gradient
 
-<p class="atelier-exhibit__meta">PNG · <code>HorizontalGradiantColorMask</code></p>
+<p class="atelier-exhibit__meta">PNG · <code>HorizontalGradientColorMask</code></p>
 
 <div class="atelier-exhibit__actions">
   <button type="button" class="atelier-exhibit__btn atelier-exhibit__btn--primary" data-exhibit-inspect>Recipe</button>
@@ -771,13 +771,13 @@ img.save("square-gradient.png")
 
 ```python
 import qrcode
-from qrcode.image.styles.colormasks import HorizontalGradiantColorMask
+from qrcode.image.styles.colormasks import HorizontalGradientColorMask
 
 img = qrcode.make(
     "https://github.com/lincolnloop/python-qrcode",
     image_factory="png",
     body="rounded",
-    color_mask=HorizontalGradiantColorMask(
+    color_mask=HorizontalGradientColorMask(
         left_color=(21, 52, 81),
         right_color=(217, 72, 43),
     ),
@@ -799,7 +799,7 @@ img.save("horizontal-gradient.png")
 
 ### Vertical gradient
 
-<p class="atelier-exhibit__meta">PNG · <code>VerticalGradiantColorMask</code></p>
+<p class="atelier-exhibit__meta">PNG · <code>VerticalGradientColorMask</code></p>
 
 <div class="atelier-exhibit__actions">
   <button type="button" class="atelier-exhibit__btn atelier-exhibit__btn--primary" data-exhibit-inspect>Recipe</button>
@@ -811,13 +811,13 @@ img.save("horizontal-gradient.png")
 
 ```python
 import qrcode
-from qrcode.image.styles.colormasks import VerticalGradiantColorMask
+from qrcode.image.styles.colormasks import VerticalGradientColorMask
 
 img = qrcode.make(
     "https://github.com/lincolnloop/python-qrcode",
     image_factory="png",
     body="rounded",
-    color_mask=VerticalGradiantColorMask(
+    color_mask=VerticalGradientColorMask(
         top_color=(21, 52, 81),
         bottom_color=(217, 72, 43),
     ),

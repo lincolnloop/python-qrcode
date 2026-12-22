@@ -322,7 +322,8 @@ body {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.35rem 0 0.5rem;
+  /* The list clips its contents: leave room for the active pill's outline */
+  padding: 0.35rem 2px 0.5rem;
   margin-left: 0;
 }
 
@@ -330,6 +331,12 @@ body {
   height: auto;
   padding-left: 0;
   padding-right: 0;
+}
+
+/* The pill marks the active tab, so drop the theme's underline */
+.md-tabs__item--active,
+.md-tabs[hidden] .md-tabs__item--active {
+  border-bottom: 0;
 }
 
 .md-tabs__link {
@@ -360,12 +367,14 @@ body {
   box-shadow: var(--atelier-shadow-xs), 0 0 0 1px var(--atelier-border);
 }
 
+/* Two diagonal modules, as in the corner of the mark */
 .md-tabs__item--active .md-tabs__link::before {
   content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background-color: var(--atelier-coral);
+  width: 8px;
+  height: 8px;
+  background:
+    linear-gradient(var(--atelier-coral) 0 0) 0 0 / 4px 4px no-repeat,
+    linear-gradient(var(--atelier-coral) 0 0) 100% 100% / 4px 4px no-repeat;
   flex-shrink: 0;
 }
 
@@ -2501,4 +2510,25 @@ body {
 .md-banner code {
   background-color: var(--atelier-surface);
   color: var(--atelier-ink);
+}
+
+/* Options and parameters: names on one line, with the default underneath */
+.md-typeset .option-table :is(td:first-child, code) {
+  white-space: nowrap;
+}
+
+.md-typeset .option-table small {
+  color: var(--atelier-ink-soft);
+  opacity: 1;
+}
+
+/* Methods: each signature on its own line, with the description underneath */
+.md-typeset .method-list dt {
+  margin-top: 1.4em;
+}
+
+.md-typeset .method-list dd {
+  margin: 0.4em 0 0;
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--atelier-border);
 }

@@ -7,7 +7,7 @@ import qrcode
 pytest.importorskip("PIL.Image", reason="PIL is not installed")
 
 from qrcode.image.pil import PilImage
-from qrcode.image.styles.colormasks import RadialGradiantColorMask, SolidFillColorMask
+from qrcode.image.styles.colormasks import RadialGradientColorMask, SolidFillColorMask
 from qrcode.image.styles.moduledrawers.pil import CircleModuleDrawer
 
 COLORS = [
@@ -45,7 +45,7 @@ def test_solid_fill_colors_every_module(front, back):
 
 def test_gradient_on_a_black_background():
     dark, light = module_colors(
-        RadialGradiantColorMask(
+        RadialGradientColorMask(
             back_color=(0, 0, 0),
             center_color=(255, 255, 255),
             edge_color=(0, 255, 0),

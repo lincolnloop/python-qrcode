@@ -9,11 +9,11 @@ import pytest
 import qrcode
 from qrcode.console_scripts import main
 from qrcode.image.styles.colormasks import (
-    HorizontalGradiantColorMask,
+    HorizontalGradientColorMask,
     ImageColorMask,
-    RadialGradiantColorMask,
-    SquareGradiantColorMask,
-    VerticalGradiantColorMask,
+    RadialGradientColorMask,
+    SquareGradientColorMask,
+    VerticalGradientColorMask,
 )
 from qrcode.image.svg import _outline_path
 
@@ -23,10 +23,10 @@ BLUE = (0, 0, 200)
 WHITE = (255, 255, 255)
 RASTER = ["png", "pil"]
 GRADIENTS = [
-    RadialGradiantColorMask,
-    SquareGradiantColorMask,
-    HorizontalGradiantColorMask,
-    VerticalGradiantColorMask,
+    RadialGradientColorMask,
+    SquareGradientColorMask,
+    HorizontalGradientColorMask,
+    VerticalGradientColorMask,
 ]
 SVG = ["svg", "svg-fill", "svg-fragment", "svg-path", "svg-path-fill"]
 
@@ -102,7 +102,7 @@ def test_raster_eyes_are_solid_over_a_color_mask(factory, mask):
     )
 
 
-@pytest.mark.parametrize("mask", [RadialGradiantColorMask, image_mask])
+@pytest.mark.parametrize("mask", [RadialGradientColorMask, image_mask])
 def test_png_color_mask_without_antialiasing(mask):
     assert_only_eyes_differ(
         make_qr, "png", color_mask=mask(), body="circle", antialias=False
@@ -321,7 +321,7 @@ def test_svg_path_splits_the_modules(cls):
 @pytest.mark.parametrize("factory", SVG)
 def test_svg_eyes_over_a_gradient(factory):
     markup = svg_of(
-        make_qr(), factory, eye_color="red", color_mask=RadialGradiantColorMask()
+        make_qr(), factory, eye_color="red", color_mask=RadialGradientColorMask()
     )
 
     assert 'fill="red"' in markup

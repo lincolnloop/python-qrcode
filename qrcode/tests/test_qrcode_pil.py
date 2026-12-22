@@ -120,16 +120,16 @@ def test_render_styled_with_drawer(drawer):
         colormasks.SolidFillColorMask(),
         colormasks.SolidFillColorMask(back_color=WHITE, front_color=RED),
         colormasks.SolidFillColorMask(back_color=(255, 0, 255, 255), front_color=RED),
-        colormasks.RadialGradiantColorMask(
+        colormasks.RadialGradientColorMask(
             back_color=WHITE, center_color=BLACK, edge_color=RED
         ),
-        colormasks.SquareGradiantColorMask(
+        colormasks.SquareGradientColorMask(
             back_color=WHITE, center_color=BLACK, edge_color=RED
         ),
-        colormasks.HorizontalGradiantColorMask(
+        colormasks.HorizontalGradientColorMask(
             back_color=WHITE, left_color=RED, right_color=BLACK
         ),
-        colormasks.VerticalGradiantColorMask(
+        colormasks.VerticalGradientColorMask(
             back_color=WHITE, top_color=RED, bottom_color=BLACK
         ),
         colormasks.ImageColorMask(

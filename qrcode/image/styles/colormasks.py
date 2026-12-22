@@ -1,5 +1,24 @@
 import math
+import warnings
 from typing import NamedTuple
+
+# The gradient masks were misspelled before 9.0.
+_RENAMED = {
+    f"{kind}GradiantColorMask": f"{kind}GradientColorMask"
+    for kind in ("Radial", "Square", "Horizontal", "Vertical")
+}
+
+
+def __getattr__(name: str):
+    new_name = _RENAMED.get(name)
+    if new_name is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    warnings.warn(
+        f"{name} is deprecated, use {new_name} instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return globals()[new_name]
 
 
 class QRColorMask:
@@ -133,7 +152,7 @@ class SolidFillColorMask(QRColorMask):
         return self.front_color
 
 
-class RadialGradiantColorMask(QRColorMask):
+class RadialGradientColorMask(QRColorMask):
     """
     Fills in the foreground with a radial gradient from the center to the edge
     """
@@ -156,7 +175,7 @@ class RadialGradiantColorMask(QRColorMask):
         )
 
 
-class SquareGradiantColorMask(QRColorMask):
+class SquareGradientColorMask(QRColorMask):
     """
     Fills in the foreground with a square gradient from the center to the edge
     """
@@ -179,7 +198,7 @@ class SquareGradiantColorMask(QRColorMask):
         )
 
 
-class HorizontalGradiantColorMask(QRColorMask):
+class HorizontalGradientColorMask(QRColorMask):
     """
     Fills in the foreground with a gradient sweeping from the left to the right
     """
@@ -197,7 +216,7 @@ class HorizontalGradiantColorMask(QRColorMask):
         return self.interp_color(self.left_color, self.right_color, x / width)
 
 
-class VerticalGradiantColorMask(QRColorMask):
+class VerticalGradientColorMask(QRColorMask):
     """
     Fills in the foreground with a gradient sweeping from the top to the bottom
     """
@@ -297,13 +316,13 @@ def _mask_colors(mask, fill_color, back_color, *, allow_image=False):
         return None, rgba(mask.back_color), mask
     if _is_plain(mask, SolidFillColorMask):
         return rgba(mask.front_color), rgba(mask.back_color), None
-    if _is_plain(mask, HorizontalGradiantColorMask):
+    if _is_plain(mask, HorizontalGradientColorMask):
         kind, start, end = "horizontal", mask.left_color, mask.right_color
-    elif _is_plain(mask, VerticalGradiantColorMask):
+    elif _is_plain(mask, VerticalGradientColorMask):
         kind, start, end = "vertical", mask.top_color, mask.bottom_color
-    elif _is_plain(mask, RadialGradiantColorMask):
+    elif _is_plain(mask, RadialGradientColorMask):
         kind, start, end = "radial", mask.center_color, mask.edge_color
-    elif _is_plain(mask, SquareGradiantColorMask):
+    elif _is_plain(mask, SquareGradientColorMask):
         kind, start, end = "square", mask.center_color, mask.edge_color
     else:
         raise TypeError("Unsupported color_mask. Custom masks require Pillow.")

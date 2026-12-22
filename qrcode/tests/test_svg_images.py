@@ -6,7 +6,7 @@ import subprocess
 import pytest
 
 import qrcode
-from qrcode.image.styles.colormasks import HorizontalGradiantColorMask, ImageColorMask
+from qrcode.image.styles.colormasks import HorizontalGradientColorMask, ImageColorMask
 
 FACTORIES = ("svg", "svg-fill", "svg-fragment", "svg-path", "svg-path-fill")
 LOGO = b"""<?xml version="1.0"?>
@@ -116,7 +116,7 @@ def test_svg_logo_with_gradient_and_warning():
             "QR",
             image_factory="svg-path",
             embedded_image=LOGO,
-            color_mask=HorizontalGradiantColorMask(),
+            color_mask=HorizontalGradientColorMask(),
         )
     assert warnings[0].filename == __file__
     assert img.get_image().find("defs/linearGradient") is not None
