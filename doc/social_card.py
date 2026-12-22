@@ -3,7 +3,7 @@
 Draw the docs' social card: the image a link to them shows in Slack, on
 Mastodon and elsewhere, 1200 x 630.
 
-    uv run python docs/social_card.py FONTS
+    uv run python doc/social_card.py FONTS
 
 FONTS is a folder with the docs' fonts from Google Fonts, as ``DMSans.ttf``
 and ``Fraunces.ttf`` (their variable versions).
@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import qrcode
 from qrcode.image.svg import _outline_path
 
-OUT = Path(__file__).parent / "assets/images/social-card.png"
+OUT = Path(__file__).parents[1] / "docs/assets/images/social-card.png"
 URL = "https://lincolnloop.github.io/python-qrcode/"
 ADDRESS = "lincolnloop.github.io/python-qrcode"
 

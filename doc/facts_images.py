@@ -2,14 +2,14 @@
 """
 Draw the images for docs/guides/facts.md.
 
-    uv run python docs/facts_images.py
+    uv run python doc/facts_images.py
 """
 
 from pathlib import Path
 
 import qrcode
 
-OUT = Path(__file__).parent / "assets/images/facts"
+OUT = Path(__file__).parents[1] / "docs/assets/images/facts"
 URL = "https://github.com/lincolnloop/python-qrcode"
 BORDER = 2
 

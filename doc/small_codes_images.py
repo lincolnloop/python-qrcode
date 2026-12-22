@@ -2,7 +2,7 @@
 """
 Draw the Micro QR and rMQR images for the docs.
 
-    uv run python docs/small_codes_images.py
+    uv run python doc/small_codes_images.py
 """
 
 from pathlib import Path
@@ -11,7 +11,7 @@ from PIL import Image
 
 import qrcode
 
-OUT = Path(__file__).parent / "assets/images"
+OUT = Path(__file__).parents[1] / "docs/assets/images"
 URL = "https://github.com/lincolnloop/python-qrcode"
 NAVY = (21, 52, 81)
 WHITE = (255, 255, 255)
