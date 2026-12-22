@@ -15,6 +15,9 @@
 - `qr --text` can be captured with an `io.StringIO` as `sys.stdout`, rather than
   raising `TypeError`. (fsamod in [#458])
 
+- SVG output from `qr` can be captured the same way, and PNG output, which
+  isn't text, gives a clear error rather than an `AttributeError`.
+
 
 ## 9.0rc2 (22 December 2026)
 

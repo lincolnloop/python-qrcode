@@ -255,6 +255,24 @@ def test_text_to_stringio():
     assert out.getvalue() == qr.get_ascii()
 
 
+@pytest.mark.parametrize("factory", ["svg", "svg-path", "svg-fragment"])
+def test_svg_to_stringio(factory):
+    with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+        main([f"--factory={factory}", "testtext"])
+    img = qrcode.make("testtext", image_factory=factory)
+    assert out.getvalue() == img.to_bytes().decode()
+
+
+def test_png_to_stringio(capsys):
+    with (
+        mock.patch("sys.stdout", new_callable=io.StringIO) as out,
+        pytest.raises(SystemExit),
+    ):
+        main(["--factory=png", "testtext"])
+    assert out.getvalue() == ""
+    assert "Can't write image data to a text stream" in capsys.readouterr().err
+
+
 def test_ascii_redirected_stdout_that_cannot_encode_blocks(tmp_path, monkeypatch):
     # Windows uses the ANSI code page, such as cp1252, for redirected stdout.
     out = tmp_path / "test.txt"

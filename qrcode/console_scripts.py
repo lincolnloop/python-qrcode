@@ -510,8 +510,14 @@ def _run(opts, raise_error) -> None:
             "stdout to a file"
         )
     sys.stdout.flush()
-    sys.stdout.buffer.write(output)
-    sys.stdout.buffer.flush()
+    buffer = getattr(sys.stdout, "buffer", None)
+    if buffer is not None:
+        buffer.write(output)
+        buffer.flush()
+    elif _is_text(output):  # A text-only stream, such as an io.StringIO.
+        sys.stdout.write(output.decode())
+    else:
+        raise_error("Can't write image data to a text stream: use --output")
 
 
 def _symbol_option_errors(opts) -> Iterable[str]:
