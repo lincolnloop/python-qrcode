@@ -128,6 +128,7 @@ img.get_image().set("height", size)
 | `PymagingImage` / `qr --factory=pymaging` | `PngImage` / `qr --factory=png` |
 | `qrcode.LUT` module | *(internal; error-correction polynomials are computed and cached on demand)* |
 | `qrcode.compat.etree` | `xml.etree.ElementTree` |
+| `qrcode.constants.PIL_AVAILABLE` | `importlib.util.find_spec("PIL") is not None` |
 | `BitBuffer.get()` | *(internal unused helper)* |
 | `BaseImage.check_kind(transform=...)` | *(unused parameter)* |
 

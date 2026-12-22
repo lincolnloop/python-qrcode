@@ -9,6 +9,9 @@
   different files. Code which adds `lxml` elements to `img.get_image()` needs to
   make them with `xml.etree.ElementTree`. The `qrcode.compat` package is gone.
 
+- Removed `qrcode.constants.PIL_AVAILABLE`, which qrcode no longer used. Use
+  `importlib.util.find_spec("PIL") is not None`.
+
 **Deprecated:**
 
 - The misspelled `Gradiant` color masks. Use `RadialGradientColorMask`,
