@@ -2511,3 +2511,24 @@ body {
   background-color: var(--atelier-surface);
   color: var(--atelier-ink);
 }
+
+/* Options and parameters: names on one line, with the default underneath */
+.md-typeset .option-table :is(td:first-child, code) {
+  white-space: nowrap;
+}
+
+.md-typeset .option-table small {
+  color: var(--atelier-ink-soft);
+  opacity: 1;
+}
+
+/* Methods: each signature on its own line, with the description underneath */
+.md-typeset .method-list dt {
+  margin-top: 1.4em;
+}
+
+.md-typeset .method-list dd {
+  margin: 0.4em 0 0;
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--atelier-border);
+}
