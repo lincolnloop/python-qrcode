@@ -1,6 +1,6 @@
 # Changelog
 
-## 9.0rc2 (unreleased)
+## 9.0rc2 (22 December 2026)
 
 **Backwards incompatible changes:**
 
