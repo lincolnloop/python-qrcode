@@ -14,7 +14,7 @@ from qrcode.console_scripts import main
 from qrcode.exceptions import DataOverflowError
 from qrcode.image.pure import PngImage
 from qrcode.image.styles.colormasks import (
-    HorizontalGradiantColorMask,
+    HorizontalGradientColorMask,
     SolidFillColorMask,
 )
 from qrcode.image.svg import SvgImage, SvgPathImage
@@ -1330,10 +1330,10 @@ def test_color_masks(factory):
     qr = made("12345", image_factory=factory)
     with pytest.raises(
         ValueError,
-        match=r"can't have a HorizontalGradiantColorMask: gradients and image "
+        match=r"can't have a HorizontalGradientColorMask: gradients and image "
         r"masks aren't supported yet for an rMQR Code",
     ):
-        qr.make_image(color_mask=HorizontalGradiantColorMask())
+        qr.make_image(color_mask=HorizontalGradientColorMask())
     mask = SolidFillColorMask(front_color=(120, 0, 40), back_color=(255, 250, 240))
     colored = qr.make_image(color_mask=mask).to_bytes()
     assert (

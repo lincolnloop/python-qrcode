@@ -18,10 +18,10 @@ TRANSPARENT = (255, 255, 255, 0)
 @pytest.mark.parametrize(
     ("mask_class", "colors"),
     [
-        (colormasks.RadialGradiantColorMask, ("center_color", "edge_color")),
-        (colormasks.SquareGradiantColorMask, ("center_color", "edge_color")),
-        (colormasks.HorizontalGradiantColorMask, ("left_color", "right_color")),
-        (colormasks.VerticalGradiantColorMask, ("top_color", "bottom_color")),
+        (colormasks.RadialGradientColorMask, ("center_color", "edge_color")),
+        (colormasks.SquareGradientColorMask, ("center_color", "edge_color")),
+        (colormasks.HorizontalGradientColorMask, ("left_color", "right_color")),
+        (colormasks.VerticalGradientColorMask, ("top_color", "bottom_color")),
     ],
 )
 def test_gradient_on_a_transparent_background(mask_class, colors):

@@ -31,6 +31,7 @@ Use Python 3.11+ and Pillow 13.0.0+ for `qrcode[pil]` or `qrcode[all]`. Wheels n
 | `qr --ascii` | `qr --text` |
 | `qr --optimize=0` | `qr --no-optimize` |
 | `except KeyError` for unknown drawers | `except ValueError` |
+| `RadialGradiantColorMask` (and `Square`, `Horizontal`, `Vertical`) | `RadialGradientColorMask` (and so on) |
 | `img.to_string()` (SVG) | `str(img)` or `img.to_bytes()` |
 
 `PilImage` now handles plain and styled images. The deprecated `StyledPilImage` class and `"styled-pil"` shortcut still work and retain RGB output for plain codes. With `"pil"`, plain black and white codes use 1-bit output. Call `img.convert("RGB")` if you need RGB pixels.

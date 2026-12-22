@@ -8,7 +8,7 @@ import pytest
 import qrcode
 from qrcode.image._png_images import decode, resize
 from qrcode.image.pure import chunk
-from qrcode.image.styles.colormasks import HorizontalGradiantColorMask, ImageColorMask
+from qrcode.image.styles.colormasks import HorizontalGradientColorMask, ImageColorMask
 
 LOGO = Path(__file__).resolve().parents[2] / "docs/assets/images/logo.png"
 
@@ -74,9 +74,9 @@ def test_mask_and_logo():
 
 
 def test_gradient_logo():
-    plain = make(color_mask=HorizontalGradiantColorMask()).to_bytes()
+    plain = make(color_mask=HorizontalGradientColorMask()).to_bytes()
     logo = make(
-        color_mask=HorizontalGradiantColorMask(), embedded_image=LOGO.read_bytes()
+        color_mask=HorizontalGradientColorMask(), embedded_image=LOGO.read_bytes()
     ).to_bytes()
     a, b = decode(plain, None), decode(logo, None)
     assert a[:38] == b[:38]

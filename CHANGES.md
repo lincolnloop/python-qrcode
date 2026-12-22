@@ -3,7 +3,12 @@
 ## 9.0rc3 (unreleased)
 
 
-- Nothing changed yet.
+**Deprecated:**
+
+- The misspelled `Gradiant` color masks. Use `RadialGradientColorMask`,
+  `SquareGradientColorMask`, `HorizontalGradientColorMask` and
+  `VerticalGradientColorMask`. The old names still work, with a
+  `DeprecationWarning`.
 
 
 ## 9.0rc2 (22 December 2026)

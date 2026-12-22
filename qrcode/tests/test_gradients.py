@@ -12,10 +12,10 @@ import qrcode
 from qrcode.image.styles import colormasks as masks
 
 GRADIENTS = (
-    masks.HorizontalGradiantColorMask,
-    masks.VerticalGradiantColorMask,
-    masks.RadialGradiantColorMask,
-    masks.SquareGradiantColorMask,
+    masks.HorizontalGradientColorMask,
+    masks.VerticalGradientColorMask,
+    masks.RadialGradientColorMask,
+    masks.SquareGradientColorMask,
 )
 SVG = ("svg", "svg-fill", "svg-path", "svg-path-fill", "svg-fragment")
 DATA = "https://github.com/lincolnloop/python-qrcode"
@@ -72,7 +72,7 @@ def test_svg_paint_servers(factory, gradient):
     defs = root.find("defs")
     assert defs is not None
     ids = {node.get("id") for node in defs}
-    assert len(ids) == (5 if gradient is masks.SquareGradiantColorMask else 1)
+    assert len(ids) == (5 if gradient is masks.SquareGradientColorMask else 1)
     target = img.path if factory.startswith("svg-path") else root
     assert target.get("fill") in {f"url(#{name})" for name in ids}
     assert all(
@@ -207,3 +207,19 @@ def test_sharp_gradient_preserves_module_coverage(gradient):
         .point(lambda c: 255 if c == 255 else 0)
     )
     assert mask.tobytes() == image.open(io.BytesIO(plain)).convert("L").tobytes()
+
+
+@pytest.mark.parametrize("gradient", GRADIENTS)
+def test_misspelled_names_are_deprecated(gradient):
+    new = gradient.__name__
+    old = new.replace("Gradient", "Gradiant")
+    with pytest.warns(
+        DeprecationWarning, match=f"{old} is deprecated, use {new}"
+    ) as caught:
+        assert getattr(masks, old) is gradient
+    assert caught[0].filename == __file__
+
+
+def test_unknown_mask_name():
+    with pytest.raises(AttributeError, match="no attribute 'MissingColorMask'"):
+        _ = masks.MissingColorMask
