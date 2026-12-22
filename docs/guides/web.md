@@ -209,7 +209,7 @@ The examples take the domain from the request's `Host` header. Tell your framewo
 
 ### Limit visitors' input
 
-If visitors do supply the data, cap its length. Long data is slow to encode, and makes a code too dense to scan easily. Data which can't fit at all raises `DataOverflowError`, a `ValueError`.
+If visitors do supply the data, cap its length. Long data is slow to encode, and makes a code too dense to scan easily. Data which can't fit at all raises `qrcode.DataOverflowError`, a `ValueError`.
 
 ```python
 import qrcode

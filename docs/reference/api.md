@@ -316,8 +316,8 @@ Pass either a string (`"L"`, `"M"`, `"Q"`, `"H"`, case-insensitive) or a constan
 `qrcode.exceptions.ViewerError`
 :   A `RuntimeError`, raised when `BaseImage.show()` (`PngImage`, SVG, or custom factories) could not find a graphical display, failed to launch a viewer, or was called on a factory with an unsupported `kind`. Not raised by `PilImage.show()`, which delegates to Pillow.
 
-`qrcode.exceptions.DataOverflowError`
-:   A `ValueError`, raised when the encoded data does not fit in the requested `version` (with `fit=False`) or exceeds version 40 at the selected error correction level.
+`qrcode.DataOverflowError`
+:   A `ValueError`, also importable from `qrcode.exceptions`, raised when the encoded data does not fit in the requested `version` (with `fit=False`) or exceeds version 40 at the selected error correction level.
 
 </div>
 
@@ -375,11 +375,11 @@ All built-in factories inherit from `qrcode.image.base.BaseImage` and are re-exp
 
 ### Built-in factories
 
-`"png"`, `"pil"` and all SVG factories support [body shapes](../guides/styling.md#module-shapes). Set `body` to `"square"` (default), `"circle"`, `"gapped-square"`, `"gapped-circle"`, `"rounded"`, `"horizontal-bars"` or `"vertical-bars"`. `PngImage` accepts only string aliases for `body`, `eye`, and `eye_center`, whereas `PilImage` and SVG factories also accept module drawer instances for `body` and `eye`. Pillow uses its fast 1-bit mode for plain black and white squares.
+`"png"`, `"pil"` and all SVG factories support [body shapes](../guides/styling.md#module-shapes). Set `body` to `"square"` (default), `"circle"`, `"gapped-square"`, `"gapped-circle"`, `"rounded"`, `"soft"`, `"horizontal-bars"` or `"vertical-bars"`. `PngImage` accepts only string aliases for `body`, `eye`, and `eye_center`, whereas `PilImage` and SVG factories also accept module drawer instances for `body` and `eye`. Pillow uses its fast 1-bit mode for plain black and white squares.
 
 PNG, Pillow and SVG accept [solid and gradient color masks](../guides/styling.md#color-masks). Use `color_mask` in place of `fill_color` and `back_color` — combining a non-`None` `color_mask` with `fill_color` or `back_color` raises `ValueError` (`color_mask=None` is treated as no color mask). All three support [image masks](../guides/styling.md#image-masks) and [logos](../guides/styling.md#embedded-logos). See [supported artwork](../guides/styling.md#artwork-for-masks-and-logos) for input formats and limits. Custom masks require Pillow.
 
-For PNG, Pillow and SVG images, [custom eyes](../guides/styling.md#custom-eyes) accept `"square"`, `"rounded"`, `"squircle"`, `"leaf"` and `"bevel"` for the frame and center. `eye` sets both. `eye_center` overrides the center alone and requires a named `eye` style (or `eye=None`, not a drawer instance). `"circle"`, `"cushion"` and `"extra-rounded"` are available only through `eye_center` for these markers. Use `body="circle"` for dotted data modules on supported factories.
+For PNG, Pillow and SVG images, [custom eyes](../guides/styling.md#custom-eyes) accept `"square"`, `"rounded"`, `"soft"`, `"squircle"`, `"leaf"` and `"bevel"` for the frame and center. `eye` sets both. `eye_center` overrides the center alone and requires a named `eye` style (or `eye=None`, not a drawer instance). `"circle"`, `"cushion"` and `"extra-rounded"` are available only through `eye_center` for these markers. Use `body="circle"` for dotted data modules on supported factories.
 
 [Alignment patterns](../guides/styling.md#alignment-patterns) follow `eye` and `eye_center`. `alignment` styles them separately with `"square"`, `"rounded"`, `"soft"`, `"squircle"`, `"leaf"` or `"bevel"`, or `"body"` to draw them with the data modules. An rMQR Code raises `ValueError` for a style other than `"body"`.
 

@@ -12,6 +12,10 @@
 - Removed `qrcode.constants.PIL_AVAILABLE`, which qrcode no longer used. Use
   `importlib.util.find_spec("PIL") is not None`.
 
+**New features:**
+
+- `DataOverflowError` can be imported from `qrcode`.
+
 **Deprecated:**
 
 - The misspelled `Gradiant` color masks. Use `RadialGradientColorMask`,
