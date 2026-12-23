@@ -82,6 +82,50 @@ def test_embedded_image_proportions(size, expected_box):
     assert ImageChops.difference(plain, with_logo).getbbox() == expected_box
 
 
+@pytest.mark.parametrize("back_color", ["white", "transparent"])
+@pytest.mark.parametrize(
+    ("mode", "options"),
+    [
+        ("P", {}),
+        ("LA", {}),
+        ("L", {"transparency": 255}),
+        ("RGB", {"transparency": (255, 255, 255)}),
+    ],
+)
+def test_embedded_image_transparency(mode, options, back_color):
+    # With version 1 and the default border, the logo fills a 90px square.
+    logo = Image.new("RGBA", (90, 90), (255, 255, 255, 0))
+    logo.paste("black", (30, 30, 60, 60))
+    stream = io.BytesIO()
+    logo.convert(mode).save(stream, format="PNG", **options)
+    qr = qrcode.QRCode(version=1, box_size=10, error_correction=qrcode.ERROR_CORRECT_H)
+    qr.add_data("QR")
+    plain = qr.make_image(image_factory=PilImage, back_color=back_color)
+    expected = plain.get_image().convert("RGBA")
+    expected.alpha_composite(logo, (100, 100))
+
+    img = qr.make_image(
+        image_factory=PilImage, back_color=back_color, embedded_image=Image.open(stream)
+    )
+
+    # Premultiplied, as the color of a clear pixel doesn't show.
+    actual = img.get_image().convert("RGBA").convert("RGBa")
+    assert actual.tobytes() == expected.convert("RGBa").tobytes()
+
+
+@pytest.mark.parametrize("mode", ["P", "1"])
+def test_embedded_image_resample_of_palette_images(mode):
+    # Pillow resizes these modes with NEAREST whatever the filter.
+    logo = Image.linear_gradient("L").convert(mode)
+    images = [
+        qrcode.make(
+            "QR", error_correction="H", embedded_image=logo, embedded_image_resample=r
+        )
+        for r in (Image.Resampling.NEAREST, Image.Resampling.LANCZOS)
+    ]
+    assert images[0].tobytes() != images[1].tobytes()
+
+
 def test_render_styled_with_embedded_image_path(tmp_path):
     tmpfile = str(tmp_path / "test.png")
     embedded_img = Image.new("RGB", (10, 10), color="red")
