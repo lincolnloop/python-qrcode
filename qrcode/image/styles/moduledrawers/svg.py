@@ -162,8 +162,7 @@ class SvgConnectedDrawer(QRModuleDrawer):
         shape = self.shape
         if shape.join_x != shape.join_y:
             # One path per run avoids hairline seams at fractional zoom.
-            if not (is_active.W if shape.join_x else is_active.N):
-                self._bar(box[0])
+            self._bar(box[0])
             return
         corners = shape.corners(is_active.N, is_active.E, is_active.S, is_active.W)
         if corners not in self.paths:
@@ -174,28 +173,49 @@ class SvgConnectedDrawer(QRModuleDrawer):
 
     def _bar(self, origin):
         x, y = origin
-        box = self.img.box_size
-        row, col = y // box - self.img.border, x // box - self.img.border
+        img = self.img
+        box = img.box_size
+        row, col = y // box - img.border, x // box - img.border
         horizontal = self.shape.join_x
         step_y, step_x = (0, 1) if horizontal else (1, 0)
+
+        def neighbor(row, col):
+            """Whether a module is dark, and whether this drawer draws it."""
+            dark = (
+                0 <= row < img.modules_height
+                and 0 <= col < img.width
+                and bool(img.modules[row][col])
+            )
+            return dark, dark and img._drawer_for(row, col) is self
+
+        joined_before, ours = neighbor(row - step_y, col - step_x)
+        if ours:
+            # The path of the first module in the run covers this one.
+            return
         length = 0
         while True:
             row += step_y
             col += step_x
-            if (
-                row >= self.img.modules_height
-                or col >= self.img.width
-                or not self.img.modules[row][col]
-            ):
+            joined_after, ours = neighbor(row, col)
+            if not ours:
                 break
             length += box
         rx, ry = self.shape.width * box / 2, self.shape.height * box / 2
+        # An end which meets a module of another drawer, such as one in an
+        # alignment pattern, is straight and reaches the edge.
+        along = rx if horizontal else ry
+        before = along if joined_before else 0
+        length += before + (along if joined_after else 0)
         arc = f"a{rx:g},{ry:g} 0 0 1 "
         if horizontal:
-            path = f"M{x + rx:g},{y + box / 2 - ry:g}h{length}{arc}0,{2 * ry:g}h{-length}{arc}0,{-2 * ry:g}z"
+            end = f"v{2 * ry:g}" if joined_after else f"{arc}0,{2 * ry:g}"
+            start = "" if joined_before else f"{arc}0,{-2 * ry:g}"
+            path = f"M{x + rx - before:g},{y + box / 2 - ry:g}h{length:g}{end}h{-length:g}{start}z"
         else:
-            path = f"M{x + box / 2 + rx:g},{y + ry:g}v{length}{arc}{-2 * rx:g},0v{-length}{arc}{2 * rx:g},0z"
-        self.img._add_shape_path(path)
+            end = f"h{-2 * rx:g}" if joined_after else f"{arc}{-2 * rx:g},0"
+            start = "" if joined_before else f"{arc}{2 * rx:g},0"
+            path = f"M{x + box / 2 + rx:g},{y + ry - before:g}v{length:g}{end}v{-length:g}{start}z"
+        img._add_shape_path(path)
 
     def _path(self, corners):
         # Start at the top midpoint. Each quadrant is an arc or two lines.

@@ -13,6 +13,10 @@
   than raising `OSError`. The image is now `RGB`, not `RGBA`, unless the colours
   of the code are themselves transparent. (Reported by M-Colley in [#460])
 
+- The SVG `horizontal-bars` and `vertical-bars` bodies draw the modules straight
+  after an alignment pattern, which were left out unless the pattern was drawn
+  with the body too. Bars now reach the alignment patterns they touch.
+
 - 16-bit greyscale logos and image colour masks are scaled to 8 bits by the
   Pillow factory, rather than coming out almost entirely white. So are those
   passed to the `png` factory as a Pillow image.
