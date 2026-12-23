@@ -500,6 +500,26 @@ def test_save_format_from_suffix(tmp_path, body, name, expected):
     assert out.read_bytes().startswith(expected)
 
 
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("code.eps", b"%!PS-Adobe"),
+        ("code.ps", b"%!PS-Adobe"),
+        ("code.dds", b"DDS "),
+        ("code.qoi", b"qoif"),
+        ("code.sgi", b"\x01\xda"),
+    ],
+)
+def test_save_black_and_white_without_bilevel_support(tmp_path, name, expected):
+    """Pillow can't write mode "1", which plain codes use, in these formats."""
+    img = qrcode.make("test", image_factory="pil")
+    assert img.mode == "1"
+    out = tmp_path / name
+    img.save(out)
+    assert out.read_bytes().startswith(expected)
+    assert img.mode == "1"
+
+
 @pytest.mark.parametrize("body", ["square", "rounded"])
 @pytest.mark.parametrize("name", ["code", "code.qr", "code.png"])
 def test_save_png_without_known_suffix(tmp_path, body, name):
