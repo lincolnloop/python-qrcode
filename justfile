@@ -10,7 +10,7 @@ default:
 #   just test                                  -> run all test matrices + coverage
 #   just test quick                            -> quick test with current Python (no coverage)
 #   just test [3.11|3.12|...]                  -> run specific python version (all variants)
-#   just test [3.11|...] [pil|png|none]        -> run specific python and variant
+#   just test [3.11|...] [pil|none]            -> run specific python and variant
 test *ARGS='':
 	#!/usr/bin/env bash
 	set -euo pipefail
@@ -29,7 +29,6 @@ test *ARGS='':
 		elif [[ "$ARG" =~ ^3\.[0-9]+$ ]]; then
 			 # Run all variants for this python version
 			 just _test-env "$ARG" pil
-			 just _test-env "$ARG" png
 			 just _test-env "$ARG" none
 		else
 			 echo "Unknown argument: $ARG"
@@ -50,7 +49,6 @@ _test-matrix:
 	rm -rf .coverage* htmlcov
 	for py in 3.11 3.12 3.13 3.14 3.15; do
 		just _test-env $py pil
-		just _test-env $py png
 		just _test-env $py none
 	done
 
@@ -62,7 +60,7 @@ _test-env PYTHON VARIANT:
 	# Isolated, so the only image library installed is the variant's own.
 	RUN=(uv run --quiet --isolated --python {{ PYTHON }} --no-default-groups --group test)
 	case "{{ VARIANT }}" in
-		pil|png) RUN+=(--extra "{{ VARIANT }}") ;;
+		pil) RUN+=(--extra pil) ;;
 		none) ;;
 		*) echo "Unknown variant: {{ VARIANT }}"; exit 1 ;;
 	esac
