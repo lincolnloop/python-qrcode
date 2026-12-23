@@ -208,6 +208,25 @@ def test_write_data_list(version):
     assert (buffer.buffer, len(buffer)) == (expected.buffer, len(expected))
 
 
+@pytest.mark.parametrize("kind", [bytearray, memoryview])
+@pytest.mark.parametrize("optimize", [True, False])
+def test_bytes_like_data(kind, optimize):
+    """Bytes-like data is encoded as its bytes, not as its repr."""
+    data = b"ABC123\x00\xff" * 3
+    expected = qrcode.QRCode()
+    expected.add_data(data, optimize=optimize)
+    qr = qrcode.QRCode()
+    qr.add_data(kind(data), optimize=optimize)
+    assert b"".join(chunk.data for chunk in qr.data_list) == data
+    assert qr.get_matrix() == expected.get_matrix()
+
+
+@pytest.mark.parametrize("kind", [bytearray, memoryview])
+def test_bytes_like_kanji_data(kind):
+    data = "漢字".encode("shift_jis")
+    assert util.QRData(kind(data), mode=util.MODE_KANJI).data == data
+
+
 def test_create_data_rejects_an_invalid_mode():
     data = util.QRData("abc")
     data.mode = 3

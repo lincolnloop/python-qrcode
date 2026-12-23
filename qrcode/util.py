@@ -472,8 +472,10 @@ def _kanji_code(high: int, low: int) -> int | None:
 def to_bytestring(data):
     """
     Convert data to a (utf-8 encoded) byte-string if it isn't a byte-string
-    already.
+    already. Other bytes-like objects are copied as they are.
     """
+    if isinstance(data, (bytearray, memoryview)):
+        return bytes(data)
     if not isinstance(data, bytes):
         data = str(data).encode("utf-8")
     return data
@@ -507,6 +509,8 @@ class QRData:
         """
         if mode == MODE_KANJI:
             if check_data:
+                if isinstance(data, (bytearray, memoryview)):
+                    data = bytes(data)
                 if not isinstance(data, bytes):
                     try:
                         data = str(data).encode("shift_jis")
