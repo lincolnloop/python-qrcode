@@ -11,6 +11,21 @@ def validate_ratio(ratio):
         )
 
 
+def eight_bit(image):
+    """
+    Scale a 16-bit grey Pillow image to 8 bits, and return any other as it is.
+
+    Pillow's own conversion clips every level above 255 to white.
+    """
+    if not image.mode.startswith("I;16"):
+        return image
+    grey = image.convert("I").point(lambda v: v * (1 / 257) + 0.5).convert("L")
+    transparent = grey.info.get("transparency")
+    if transparent is not None:
+        grey.info["transparency"] = (transparent + 128) // 257
+    return grey
+
+
 def logo_box(size, box_size, ratio):
     """Centre a square with its edges on module boundaries."""
     target = int(size * ratio)

@@ -13,6 +13,10 @@
   than raising `OSError`. The image is now `RGB`, not `RGBA`, unless the colours
   of the code are themselves transparent. (Reported by M-Colley in [#460])
 
+- 16-bit greyscale logos and image colour masks are scaled to 8 bits by the
+  Pillow factory, rather than coming out almost entirely white. So are those
+  passed to the `png` factory as a Pillow image.
+
 - Saving to a suffix which Pillow reads but can't write, such as `.psd`, raises
   the documented `ValueError` rather than a `KeyError`.
 

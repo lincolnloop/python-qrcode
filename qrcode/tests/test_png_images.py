@@ -290,6 +290,33 @@ def test_pillow_image(mode):
     )
 
 
+@pytest.mark.parametrize("factory", ["pil", "png"])
+@pytest.mark.parametrize("mode", ["I;16", "I;16B"])
+@pytest.mark.parametrize("transparent", [None, 0, 65535])
+def test_pillow_image_16bit_grey(factory, mode, transparent):
+    """Pillow clips 16-bit greys to white, where they should be scaled."""
+    Image = pytest.importorskip("PIL.Image")
+    levels = [x * 65535 // 89 for x in range(90)]
+    order = ">" if mode == "I;16B" else "<"
+    deep = Image.frombytes(mode, (90, 90), struct.pack(f"{order}90H", *levels) * 90)
+    grey = Image.frombytes("L", (90, 90), bytes((v + 128) // 257 for v in levels) * 90)
+    if transparent is not None:
+        deep.info["transparency"] = transparent
+        grey.info["transparency"] = transparent // 257
+
+    def render(image):
+        return qrcode.make(
+            "data",
+            image_factory=factory,
+            error_correction="H",
+            embedded_image=image,
+            color_mask=ImageColorMask(color_mask_image=image),
+        ).to_bytes()
+
+    assert render(deep) == render(grey)
+    assert deep.mode == mode
+
+
 def test_pillow_image_size_limit():
     Image = pytest.importorskip("PIL.Image")
     with pytest.raises(ValueError, match="Invalid PNG artwork size"):

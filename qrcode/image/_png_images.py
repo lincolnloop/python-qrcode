@@ -5,7 +5,7 @@ import struct
 import zlib
 from functools import lru_cache
 
-from qrcode.image.styles.embedded import MAX_ARTWORK_BYTES, logo_box
+from qrcode.image.styles.embedded import MAX_ARTWORK_BYTES, eight_bit, logo_box
 
 # Reading a pixel here takes far longer than it does in Pillow, and artwork
 # is drawn smaller than this.
@@ -25,7 +25,7 @@ def _pillow_rows(image):
     """RGBA rows of a Pillow image, which has its pixels decoded already."""
     w, h = image.size
     _check_size(w, h)
-    data = image.convert("RGBA").tobytes()
+    data = eight_bit(image).convert("RGBA").tobytes()
     stride = 4 * w
     return [data[y : y + stride] for y in range(0, len(data), stride)]
 

@@ -15,7 +15,12 @@ from qrcode.image.base import (
 )
 from qrcode.image.styles.body import SOFT_RADIUS
 from qrcode.image.styles.colormasks import QRColorMask, SolidFillColorMask
-from qrcode.image.styles.embedded import logo_box, logo_warnings, validate_ratio
+from qrcode.image.styles.embedded import (
+    eight_bit,
+    logo_box,
+    logo_warnings,
+    validate_ratio,
+)
 from qrcode.image.styles.moduledrawers.pil import (
     CircleModuleDrawer,
     GappedCircleModuleDrawer,
@@ -355,7 +360,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         total_width, _ = self._img.size
         total_width = int(total_width)
         _, logo_width = logo_box(total_width, self.box_size, self.embedded_image_ratio)
-        region = self.embedded_image.convert("RGBA")
+        region = eight_bit(self.embedded_image).convert("RGBA")
         width = height = logo_width
         if region.width > region.height:
             height = max(1, round(width * region.height / region.width))

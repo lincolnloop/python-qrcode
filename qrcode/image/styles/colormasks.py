@@ -2,6 +2,8 @@ import math
 import warnings
 from typing import NamedTuple
 
+from qrcode.image.styles.embedded import eight_bit
+
 # The gradient masks were misspelled before 9.0.
 _RENAMED = {
     f"{kind}GradiantColorMask": f"{kind}GradientColorMask"
@@ -256,10 +258,10 @@ class ImageColorMask(QRColorMask):
 
         self.paint_color = styledPilImage.paint_color
         if self.color_mask_image is not None:
-            source = self.color_mask_image.convert(image.mode)
+            source = eight_bit(self.color_mask_image).convert(image.mode)
         else:
             with Image.open(self.color_mask_path) as original:
-                source = original.convert(image.mode)
+                source = eight_bit(original).convert(image.mode)
         self.color_img = source.resize(image.size)
 
     def get_fg_pixel(self, image, x, y):
