@@ -113,6 +113,19 @@ def test_embedded_image_transparency(mode, options, back_color):
     assert actual.tobytes() == expected.convert("RGBa").tobytes()
 
 
+@pytest.mark.parametrize("mode", ["RGBA", "LA", "PA"])
+def test_embedded_image_with_alpha_saves_as_jpeg(tmp_path, mode):
+    """A logo's transparency doesn't give an opaque code an alpha channel."""
+    logo = Image.new("RGBA", (90, 90), (255, 0, 0, 128)).convert(mode)
+    img = qrcode.make(
+        "test", image_factory="pil", error_correction="H", embedded_image=logo
+    )
+    assert img.mode == "RGB"
+    out = tmp_path / "code.jpg"
+    img.save(out)
+    assert out.read_bytes().startswith(b"\xff\xd8\xff")
+
+
 @pytest.mark.parametrize("mode", ["P", "1"])
 def test_embedded_image_resample_of_palette_images(mode):
     # Pillow resizes these modes with NEAREST whatever the filter.
@@ -519,6 +532,16 @@ def test_save_refuses_txt_suffix(tmp_path):
     assert not (tmp_path / "code.txt").exists()
 
 
+def test_save_refuses_suffix_pillow_only_reads(tmp_path):
+    img = qrcode.make("test", image_factory="pil")
+    out = tmp_path / "code.psd"
+    with pytest.raises(ValueError, match="Cannot save as PSD"):
+        img.save(out)
+    assert not out.exists()
+    img.save(out, format="PNG")
+    assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
 @pytest.mark.parametrize("body", ["square", "rounded"])
 def test_save_kind_is_deprecated(tmp_path, body):
     img = qrcode.make("test", image_factory="pil", body=body)
@@ -594,6 +617,21 @@ def test_plain_squares_are_drawn_all_at_once(factory, colors, box_size, border, 
 
     assert img.mode == one_by_one.mode
     assert img.get_image().tobytes() == one_by_one.tobytes()
+
+
+# Images of both sizes, as colours are only scaled up in a large one.
+@pytest.mark.parametrize("box_size", [10, 40])
+@pytest.mark.parametrize("fill_color", ["black", "red"])
+def test_subclass_may_draw_in_init(box_size, fill_color):
+    class Marked(PilImage):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._img.putpixel((1, 1), 0)
+
+    img = qrcode.make(
+        "test", image_factory=Marked, box_size=box_size, fill_color=fill_color
+    )
+    assert img.get_image().convert("RGB").getpixel((1, 1)) == BLACK
 
 
 def test_subclass_drawrect_is_called_for_each_module():

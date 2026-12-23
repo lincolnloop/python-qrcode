@@ -44,7 +44,7 @@ def save_format(image, stream, format=None, kind=None) -> str:
     The Pillow format for saving ``image`` to ``stream``: ``format`` (or the
     deprecated ``kind``) if given, else the one Pillow gives the suffix of a
     path, else the image's ``kind`` (PNG). Raises ``ValueError`` for a suffix
-    which names a format Pillow can't write, such as ``.svg``.
+    which names a format Pillow can't write, such as ``.svg`` or ``.psd``.
     """
     format = _format_or_kind(format, kind)
     if format is not None:
@@ -52,10 +52,11 @@ def save_format(image, stream, format=None, kind=None) -> str:
     suffix = path_suffix(stream)
     if suffix:
         pil_format = Image.registered_extensions().get(suffix)
-        if pil_format:
+        # Pillow can only read some formats, such as PSD.
+        if pil_format in Image.SAVE:
             return pil_format
-        if suffix in _SUFFIX_KINDS:
-            kind_name = _SUFFIX_KINDS[suffix]
+        kind_name = pil_format or _SUFFIX_KINDS.get(suffix)
+        if kind_name:
             hint = (
                 'Use image_factory="text"'
                 if kind_name == "TEXT"
@@ -209,14 +210,9 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
             inverted = (255 - c for c in self.color_mask.back_color[:3])
             self.paint_color = (*inverted, *self.paint_color[3:])
 
-        mode = (
-            "RGBA"
-            if (
-                self.color_mask.has_transparency
-                or (self.embedded_image and "A" in self.embedded_image.getbands())
-            )
-            else "RGB"
-        )
+        # A logo is blended with the background, so its own transparency doesn't
+        # need an alpha channel here (which a JPEG couldn't store).
+        mode = "RGBA" if self.color_mask.has_transparency else "RGB"
         back_color = self.color_mask.back_color
 
         return Image.new(mode, (self.pixel_size, self.pixel_height), back_color)
@@ -257,7 +253,8 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         if self.needs_context or cls.drawrect is not PilImage.drawrect:
             return False
         untouched = (
-            cls.new_image is PilImage.new_image
+            cls.__init__ is PilImage.__init__
+            and cls.new_image is PilImage.new_image
             and cls.init_new_image is PilImage.init_new_image
         )
         if self._img.mode != "1" and (

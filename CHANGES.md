@@ -7,7 +7,17 @@
 
 - With Pillow, palette, GIF and tRNS logos keep their transparency, and `LA`
   and `PA` logos no longer raise `ValueError: images do not match`. Palette and
-  1-bit logos now follow `embedded_image_resample`.
+  1-bit logos now follow `embedded_image_resample`. (M-Colley in [#461])
+
+- With Pillow, a code with a transparent logo can be saved as a JPEG, rather
+  than raising `OSError`. The image is now `RGB`, not `RGBA`, unless the colours
+  of the code are themselves transparent. (Reported by M-Colley in [#460])
+
+- Saving to a suffix which Pillow reads but can't write, such as `.psd`, raises
+  the documented `ValueError` rather than a `KeyError`.
+
+- Whatever a `PilImage` subclass draws in its `__init__` is kept. Plain black
+  codes, and large ones in colour, were drawn over it.
 
 
 ## 9.0rc3 (23 December 2026)
@@ -824,3 +834,5 @@
 [#454]: https://github.com/lincolnloop/python-qrcode/pull/454
 [#455]: https://github.com/lincolnloop/python-qrcode/pull/455
 [#458]: https://github.com/lincolnloop/python-qrcode/pull/458
+[#460]: https://github.com/lincolnloop/python-qrcode/issues/460
+[#461]: https://github.com/lincolnloop/python-qrcode/pull/461
