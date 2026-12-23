@@ -1,4 +1,5 @@
 import io
+import re
 import shutil
 import subprocess
 
@@ -163,3 +164,60 @@ def test_antialias_matches_supersampled_coverage(body):
         )
         <= 9
     )
+
+
+@pytest.mark.parametrize("factory", ["svg", "svg-path"])
+@pytest.mark.parametrize("alignment", ["square", "rounded", "body"])
+@pytest.mark.parametrize("body", ["horizontal-bars", "vertical-bars"])
+def test_svg_bars_beside_alignment_patterns(body, alignment, factory):
+    """
+    Every dark data module is in one bar, including those in a run which
+    starts or ends in an alignment pattern that isn't drawn with the body.
+    """
+    qr = qrcode.QRCode(version=7, box_size=10, border=0)
+    qr.add_data("bars")
+    img = qr.make_image(image_factory=factory, body=body, alignment=alignment)
+
+    horizontal = body == "horizontal-bars"
+    # The start of each bar, how far its first straight side goes, and whether
+    # the end which that side leads to is round.
+    bars = re.findall(
+        rf"M([\d.]+),([\d.]+){'h' if horizontal else 'v'}([\d.]+)([ahv])",
+        img.to_bytes().decode(),
+    )
+    drawn = []
+    for x, y, length, end in bars:
+        start, across = (float(x), y) if horizontal else (float(y), x)
+        first = int(start // 10)
+        stop = start + float(length) + (5 if end == "a" else 0)
+        assert stop % 10 == 0
+        # Bars are 8 wide, and an "M" is at the top or the right of one.
+        line = int(float(across) // 10)
+        drawn += [
+            (line, i) if horizontal else (i, line)
+            for i in range(first, int(stop) // 10)
+        ]
+    expected = [
+        (row, col)
+        for row, modules in enumerate(qr.modules)
+        for col, dark in enumerate(modules)
+        if dark
+        and not img.is_eye(row, col)
+        and (alignment == "body" or not img.is_alignment(row, col))
+    ]
+    assert sorted(drawn) == expected
+
+
+def test_svg_bar_ends_beside_alignment_pattern():
+    """Bars are straight where they meet a module drawn some other way."""
+    qr = qrcode.QRCode(version=2, box_size=10, border=0)
+    qr.add_data("bars")
+    qr.make()
+    # The alignment pattern is in rows and columns 16 to 20.
+    qr.modules[17] = [False] * 25
+    for col in (14, 15, 16, 20, 21, 22):
+        qr.modules[17][col] = True
+    img = qr.make_image(image_factory="svg-path", body="horizontal-bars")
+    path = img.path.get("d")
+    assert "M145,171h15v8h-15a5,4 0 0 1 0,-8z" in path
+    assert "M210,171h15a5,4 0 0 1 0,8h-15z" in path
