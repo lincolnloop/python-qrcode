@@ -17,6 +17,9 @@
   Pillow factory, rather than coming out almost entirely white. So are those
   passed to the `png` factory as a Pillow image.
 
+- `bytearray` and `memoryview` data is encoded as its bytes, like `bytes`,
+  rather than as text such as `bytearray(b'...')`.
+
 - Saving to a suffix which Pillow reads but can't write, such as `.psd`, raises
   the documented `ValueError` rather than a `KeyError`.
 
