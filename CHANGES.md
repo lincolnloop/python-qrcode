@@ -9,6 +9,10 @@
   and `PA` logos no longer raise `ValueError: images do not match`. Palette and
   1-bit logos now follow `embedded_image_resample`. (M-Colley in [#461])
 
+- The SVG factories take Pillow logos and image colour masks in the modes which
+  can't be written as a PNG, such as `PA`, `YCbCr` and `F`, rather than raising
+  `OSError`.
+
 - With Pillow, a code with a transparent logo can be saved as a JPEG, rather
   than raising `OSError`. The image is now `RGB`, not `RGBA`, unless the colours
   of the code are themselves transparent. (Reported by M-Colley in [#460])

@@ -6,7 +6,10 @@ import uuid
 import xml.etree.ElementTree as ET
 from xml.parsers import expat
 
-from qrcode.image.styles.embedded import MAX_ARTWORK_BYTES
+from qrcode.image.styles.embedded import MAX_ARTWORK_BYTES, eight_bit
+
+# The modes in which Pillow can write a PNG.
+_PNG_MODES = {"1", "L", "LA", "P", "RGB", "RGBA", "I;16", "I;16B"}
 
 
 def _is_svg(data):
@@ -48,8 +51,14 @@ def image_uri(image, path):
     elif hasattr(image, "save"):
         # Pillow objects can supply the PNG encoding themselves.
         buffer = io.BytesIO()
-        if getattr(image, "mode", None) == "CMYK":
-            image = image.convert("RGB")
+        mode = getattr(image, "mode", None)
+        if (
+            isinstance(mode, str)
+            and mode not in _PNG_MODES
+            and hasattr(image, "convert")
+        ):
+            alpha = getattr(image, "has_transparency_data", False)
+            image = eight_bit(image).convert("RGBA" if alpha else "RGB")
         image.save(buffer, format="PNG")
         data = buffer.getvalue()
     else:
