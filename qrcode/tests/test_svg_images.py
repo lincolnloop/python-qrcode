@@ -208,6 +208,25 @@ def test_svg_jpeg_and_pillow_source():
     assert embedded(root.find("defs/pattern/image"), "png").startswith(b"\x89PNG")
 
 
+@pytest.mark.parametrize(
+    "mode", ["PA", "RGBa", "RGBX", "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "I;16L"]
+)
+def test_svg_pillow_modes(mode):
+    """A Pillow image which can't be written as a PNG as it is, is converted."""
+    image = pytest.importorskip("PIL.Image")
+    source = image.new("RGBA", (4, 4), (255, 0, 0, 128)) if mode == "RGBa" else None
+    source = source.convert(mode) if source else image.new(mode, (4, 4))
+    img = qrcode.make(
+        "QR", image_factory="svg", error_correction="H", embedded_image=source
+    )
+    data = embedded(img.get_image()[-1], "png")
+    result = image.open(io.BytesIO(data))
+    alpha = mode in ("PA", "RGBa")
+    assert result.mode == ("RGBA" if alpha else "RGB")
+    if mode == "RGBa":
+        assert result.getpixel((0, 0)) == (255, 0, 0, 128)
+
+
 def test_png_image_mask_error():
     with pytest.raises(ValueError, match="SVG or Pillow"):
         qrcode.make(
