@@ -20,6 +20,9 @@
 - Saving to a suffix which Pillow reads but can't write, such as `.psd`, raises
   the documented `ValueError` rather than a `KeyError`.
 
+- A plain black and white `PilImage` can be saved as EPS, DDS, JPEG 2000, QOI
+  and SGI, rather than raising an error, as those in opaque colours could be.
+
 - Whatever a `PilImage` subclass draws in its `__init__` is kept. Plain black
   codes, and large ones in colour, were drawn over it.
 

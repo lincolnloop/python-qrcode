@@ -42,6 +42,15 @@ _DARK_MASK = bytes.maketrans(b"\x01", b"\xff")
 # The fewest pixels in a colour image for which _draw_all_modules() scales up
 # a pixel for each module rather than drawing them one by one.
 _RESCALE_PIXELS = 1 << 18
+# The mode in which to save a plain black and white code in the formats which
+# Pillow can't write its 1-bit images in.
+_BILEVEL_MODES = {
+    "DDS": "L",
+    "EPS": "L",
+    "JPEG2000": "L",
+    "QOI": "RGB",
+    "SGI": "L",
+}
 
 
 def save_format(image, stream, format=None, kind=None) -> str:
@@ -379,7 +388,10 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
 
     def save(self, stream, format=None, **kwargs):
         format = save_format(self, stream, format, kwargs.pop("kind", None))
-        self._img.save(stream, format=format, **kwargs)
+        img = self._img
+        if img.mode == "1" and format.upper() in _BILEVEL_MODES:
+            img = img.convert(_BILEVEL_MODES[format.upper()])
+        img.save(stream, format=format, **kwargs)
 
     def _format_for_path(self, path) -> str:
         return save_format(self, path)
