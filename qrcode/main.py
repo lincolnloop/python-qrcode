@@ -17,6 +17,13 @@ if TYPE_CHECKING:
 ModulesType = list[list[bool | None]]
 # Cache modules generated just based on the QR Code version
 precomputed_qr_blanks: dict[int, ModulesType] = {}
+# The methods which set the patterns of a blank, and can be overridden.
+_BLANK_METHODS = (
+    "_setup_blank",
+    "setup_position_probe_pattern",
+    "setup_position_adjust_pattern",
+    "setup_timing_pattern",
+)
 # The row of each data module in placement order, the column of each, the number
 # of data modules in each row of the matrix, and (by mask pattern) the mask for
 # those modules as the bits of an integer.
@@ -702,11 +709,18 @@ class QRCode(Generic[GenericImage]):
     def makeImpl(self, test, mask_pattern):
         self.modules_count = self.version * 4 + 17
 
-        if self.version in precomputed_qr_blanks:
+        # The blanks are shared by every code, so one which sets its patterns
+        # differently neither uses them nor adds to them.
+        shared = all(
+            getattr(type(self), name) is getattr(QRCode, name)
+            for name in _BLANK_METHODS
+        )
+        if shared and self.version in precomputed_qr_blanks:
             self.modules = copy_2d_array(precomputed_qr_blanks[self.version])
         else:
             self._setup_blank()
-            precomputed_qr_blanks[self.version] = copy_2d_array(self.modules)
+            if shared:
+                precomputed_qr_blanks[self.version] = copy_2d_array(self.modules)
 
         self.setup_type_info(test, mask_pattern)
 
