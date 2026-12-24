@@ -14,6 +14,7 @@ import pytest
 import qrcode
 from qrcode.console_scripts import main
 from qrcode.image import svg
+from qrcode.image.styles.colormasks import HorizontalGradientColorMask
 from qrcode.image.styles.moduledrawers.svg import (
     SvgPathSquareDrawer,
 )
@@ -283,6 +284,41 @@ def test_a_subclass_drawing_each_module_is_still_called():
 
     assert Counting.calls == 21 * 21
     assert path_matrix(str(img), 29) == qr.get_matrix()
+
+
+def test_a_subclass_can_leave_modules_out():
+    class Hole(svg.SvgPathImage):
+        def drawrect_context(self, row, col, qr):
+            if not (8 <= row < 13 and 8 <= col < 13):
+                super().drawrect_context(row, col, qr)
+
+    qr = qrcode.QRCode(version=1)
+    qr.add_data("drawers")
+    img = qr.make_image(image_factory=Hole)
+
+    # The same rows and columns, after a quiet zone of four.
+    expected = qr.get_matrix()
+    assert any(any(row[12:17]) for row in expected[12:17])
+    for row in expected[12:17]:
+        row[12:17] = [False] * 5
+    assert path_matrix(str(img), 29) == expected
+
+    # These squares are in pixels, and so is the gradient across the image.
+    mask = HorizontalGradientColorMask()
+    img = qr.make_image(image_factory=Hole, color_mask=mask)
+    assert f'x2="{img.pixel_size}"' in str(img)
+
+
+def test_a_subclass_can_move_the_modules_of_a_path():
+    class Lower(svg.SvgPathImage):
+        def pixel_box(self, row, col):
+            return super().pixel_box(row + 1, col)
+
+    qr = qrcode.QRCode(version=1)
+    qr.add_data("drawers")
+    img = qr.make_image(image_factory=Lower)
+
+    assert path_matrix(str(img), 29) == [[False] * 29, *qr.get_matrix()[:-1]]
 
 
 def test_script_svg_path(capfdbinary):

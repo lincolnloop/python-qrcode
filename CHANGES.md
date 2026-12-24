@@ -23,6 +23,11 @@
 - Whatever a `PilImage` subclass draws in its `__init__` is kept. Plain black
   codes, and large ones in colour, were drawn over it.
 
+- Overriding `drawrect_context()` in an `SvgPathImage` subclass, say to leave
+  modules out, has an effect again, and so does overriding `pixel_box()` in a
+  subclass of `SvgPathImage`, `SvgImage` or `PilImage`. Such a subclass has each
+  module drawn by itself, as in 8.2.
+
 
 ## 9.0rc3 (23 December 2026)
 

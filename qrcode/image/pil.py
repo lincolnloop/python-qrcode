@@ -253,9 +253,13 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
 
     def _draw_all_modules(self) -> bool:
         # A pixel for each module, scaled up, is the same as a square for each
-        # dark one, unless a subclass draws its own.
+        # dark one, unless a subclass draws its own or places them elsewhere.
         cls = type(self)
-        if self.needs_context or cls.drawrect is not PilImage.drawrect:
+        if (
+            self.needs_context
+            or cls.drawrect is not PilImage.drawrect
+            or cls.pixel_box is not PilImage.pixel_box
+        ):
             return False
         untouched = (
             cls.__init__ is PilImage.__init__

@@ -293,3 +293,16 @@ def test_squares_are_drawn_all_at_once_as_one_by_one(drawers):
     img = qr.make_image(image_factory=svg.SvgImage, **drawers)
     one_by_one = qr.make_image(image_factory=OneByOne, **drawers)
     assert str(img) == str(one_by_one)
+
+
+def test_a_subclass_can_move_the_squares():
+    class Lower(svg.SvgImage):
+        def pixel_box(self, row, col):
+            return super().pixel_box(row + 1, col)
+
+    qr = qrcode.QRCode()
+    qr.add_data("01234567")
+    first = qr.make_image(image_factory=Lower).get_image()[0]
+
+    # The corner module, a row below the quiet zone of four.
+    assert (first.get("x"), first.get("y")) == ("40", "50")

@@ -510,6 +510,7 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         if (
             self._eye_fill is not None
             or type(self).drawrect_context is not SvgFragmentImage.drawrect_context
+            or type(self).pixel_box is not SvgFragmentImage.pixel_box
             or any(type(d) is not svg_drawers.SvgSquareDrawer for d in drawers)
         ):
             return False
@@ -702,28 +703,27 @@ class SvgPathImage(SvgImage):
 
     def new_image(self, **kwargs):
         self._subpaths: list[str] = []
-        # Whole squares can be merged, which process() does from the matrix.
-        self._merge_modules = all(
-            type(drawer) is svg_drawers.SvgPathSquareDrawer and drawer.size_ratio == 1
-            for drawer in (
-                self.module_drawer,
-                self.eye_drawer,
-                self.alignment_drawer,
+        # Whole squares can be merged, which process() does from the matrix,
+        # unless a subclass overrides how they are drawn or placed.
+        cls = type(self)
+        self._merge_modules = (
+            cls.drawrect_context is SvgPathImage.drawrect_context
+            and cls.pixel_box is SvgPathImage.pixel_box
+            and all(
+                type(drawer) is svg_drawers.SvgPathSquareDrawer
+                and drawer.size_ratio == 1
+                for drawer in (
+                    self.module_drawer,
+                    self.eye_drawer,
+                    self.alignment_drawer,
+                )
             )
         )
         return super().new_image(**kwargs)
 
     def _draw_all_modules(self) -> bool:
-        # process() merges whole squares from the matrix, unless a subclass
-        # draws them itself.
-        return (
-            self._merge_modules
-            and type(self).drawrect_context is SvgPathImage.drawrect_context
-        )
-
-    def drawrect_context(self, row, col, qr):
-        if not self._merge_modules:
-            super().drawrect_context(row, col, qr)
+        # process() draws merged squares from the matrix.
+        return self._merge_modules
 
     def _add_shape_path(self, path):
         self._subpaths.append(path)

@@ -646,3 +646,21 @@ def test_subclass_drawrect_is_called_for_each_module():
     qr.make_image(image_factory=Counting)
 
     assert Counting.calls == sum(map(sum, qr.modules))
+
+
+# Both ways of drawing all the modules at once: in black and white, and in
+# colour in a large image.
+@pytest.mark.parametrize(("box_size", "fill_color"), [(10, "black"), (40, "red")])
+def test_subclass_can_move_the_modules(box_size, fill_color):
+    class Lower(PilImage):
+        def pixel_box(self, row, col):
+            return super().pixel_box(row + 1, col)
+
+    img = qrcode.make(
+        "test", image_factory=Lower, box_size=box_size, fill_color=fill_color
+    )
+    img = img.get_image().convert("RGB")
+
+    # The corner module, a row below the quiet zone of four.
+    assert img.getpixel((4 * box_size, 4 * box_size)) == WHITE
+    assert img.getpixel((4 * box_size, 5 * box_size)) != WHITE
