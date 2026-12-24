@@ -1040,3 +1040,23 @@ def test_best_fit_only_measures_builtin_chunks(factory):
     with mock.patch.object(QRData, "write", side_effect=AssertionError):
         qr.best_fit()
     qr.make(fit=False)
+
+
+@pytest.mark.parametrize("subclass_first", [True, False])
+def test_overridden_patterns_are_not_shared(subclass_first):
+    class LightTiming(qrcode.QRCode):
+        def setup_timing_pattern(self):
+            super().setup_timing_pattern()
+            self.modules[6][8] = False
+
+    factories = [LightTiming, qrcode.QRCode]
+    if not subclass_first:
+        factories.reverse()
+    with mock.patch.dict("qrcode.main.precomputed_qr_blanks", clear=True):
+        dark = {}
+        for factory in factories:
+            qr = factory(version=1)
+            qr.add_data("a")
+            dark[factory] = qr.get_matrix(border=0)[6][8]
+
+    assert dark == {LightTiming: False, qrcode.QRCode: True}

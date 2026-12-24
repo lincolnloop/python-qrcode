@@ -23,6 +23,10 @@
 - Whatever a `PilImage` subclass draws in its `__init__` is kept. Plain black
   codes, and large ones in colour, were drawn over it.
 
+- A `QRCode` subclass which overrides how the finder, alignment or timing
+  patterns are set no longer changes the other codes made after it. Its own
+  codes always get its patterns, whichever code of that version is made first.
+
 
 ## 9.0rc3 (23 December 2026)
 
