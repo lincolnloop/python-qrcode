@@ -223,3 +223,11 @@ def test_misspelled_names_are_deprecated(gradient):
 def test_unknown_mask_name():
     with pytest.raises(AttributeError, match="no attribute 'MissingColorMask'"):
         _ = masks.MissingColorMask
+
+
+def test_interp_color_preserves_alpha_in_both_orders():
+    mask = masks.QRColorMask()
+    assert mask.interp_color((200, 0, 0), (0, 0, 200, 100), 0.5) == (100, 0, 100, 177)
+    assert mask.interp_color((0, 0, 200, 100), (200, 0, 0), 0.5) == (100, 0, 100, 177)
+    assert mask.interp_color((200, 0, 0), (0, 0, 200, 0), 1.0) == (0, 0, 200, 0)
+    assert mask.interp_color((200, 0, 0), (0, 0, 200), 0.5) == (100, 0, 100)

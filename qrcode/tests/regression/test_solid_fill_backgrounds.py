@@ -64,3 +64,22 @@ def test_solid_fill_keeps_antialiased_edges():
         color_mask=SolidFillColorMask(front_color=(255, 0, 0)),
     ).get_image()
     assert len(img.getcolors(1000)) > 2
+
+
+@pytest.mark.parametrize("front", [(0, 0, 0, 128), (255, 0, 0, 0)])
+def test_solid_fill_preserves_rgba_front_color_on_rgb_background(front):
+    dark, light = module_colors(
+        SolidFillColorMask(back_color=(255, 255, 255), front_color=front)
+    )
+    assert dark == {front}
+    assert light == {(255, 255, 255, 255)}
+
+    qr = qrcode.QRCode(border=1)
+    qr.add_data("x")
+    img = qr.make_image(
+        image_factory=PilImage,
+        color_mask=SolidFillColorMask(back_color=(255, 255, 255), front_color=front),
+        eye_color="blue",
+    ).get_image()
+    assert img.mode == "RGBA"
+    assert img.getpixel((15, 15)) == (0, 0, 255, 255)
