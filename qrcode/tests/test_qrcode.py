@@ -479,6 +479,38 @@ def test_mask_trials_use_the_current_data_list(factory):
     assert qr.get_matrix() == fresh.get_matrix()
 
 
+@pytest.mark.parametrize("factory", [qrcode.QRCode, MicroQRCode, qrcode.RMQRCode])
+@pytest.mark.parametrize("field", ["data", "mode"])
+def test_editing_a_chunk_invalidates_cached_codewords(factory, field):
+    chunk = QRData("123")
+    qr = factory()
+    qr.add_data(chunk)
+    original = qr.get_matrix()
+
+    if field == "data":
+        chunk.data = b"321"
+    else:
+        chunk.mode = MODE_8BIT_BYTE
+    fresh = factory()
+    fresh.add_data(QRData(chunk.data, mode=chunk.mode))
+    assert original != fresh.get_matrix()
+    assert qr.get_matrix() == fresh.get_matrix()
+    assert qr.capacity() == fresh.capacity()
+
+
+def test_edited_optimized_chunk_survives_another_split():
+    qr = qrcode.QRCode()
+    qr.add_data("abc")
+    qr.make()
+    qr.data_list[0].data = b"xyz"
+    qr.add_data("12345")
+
+    fresh = qrcode.QRCode()
+    fresh.add_data(QRData("xyz"))
+    fresh.add_data("12345")
+    assert qr.get_matrix() == fresh.get_matrix()
+
+
 def test_data_list_changed_directly():
     qr = qrcode.QRCode()
     qr.add_data("hello")
