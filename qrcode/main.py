@@ -911,6 +911,7 @@ class QRCode(Generic[GenericImage]):
         """
         self._check_image_options(kwargs)
         _check_box_size(self.box_size)
+        _check_border(self.border)
         self._ensure_made()
 
         if image_factory is not None:
@@ -990,9 +991,8 @@ class QRCode(Generic[GenericImage]):
         """
         if border is None:
             border = self.border
-        else:
-            _check_border(border)
-            border = int(border)
+        _check_border(border)
+        border = int(border)
 
         self._ensure_made()
 
