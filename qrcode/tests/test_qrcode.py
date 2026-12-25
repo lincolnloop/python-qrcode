@@ -411,6 +411,38 @@ def test_optimize_for_the_version():
     ]
 
 
+@pytest.mark.parametrize(
+    ("factory", "more"),
+    [
+        (qrcode.QRCode, b"a" * 24),
+        (MicroQRCode, b"1234567"),
+        (qrcode.RMQRCode, b"a" * 16),
+    ],
+)
+def test_version_refits_when_more_data_is_added(factory, more):
+    qr = factory()
+    qr.add_data("1")
+    previous = qr.version
+    qr.add_data(more)
+
+    fresh = factory()
+    fresh.add_data("1")
+    fresh.add_data(more)
+    assert previous != fresh.version
+    assert qr.version == fresh.version
+    assert qr.get_matrix() == fresh.get_matrix()
+
+
+def test_appending_keeps_an_explicit_version():
+    qr = qrcode.QRCode(version=1)
+    qr.add_data("1")
+    qr.make()
+    qr.add_data(b"a" * 24)
+    assert qr.version == 1
+    with pytest.raises(DataOverflowError):
+        qr.make(fit=False)
+
+
 def test_data_list_changed_directly():
     qr = qrcode.QRCode()
     qr.add_data("hello")

@@ -549,11 +549,16 @@ class QRCode(Generic[GenericImage]):
         if not isinstance(data, util.QRData):
             data = util.to_bytestring(data) if optimize else util.QRData(data)
         self._items.append(data)
-        self._splits.clear()
-        self.data_cache = None
+        self._invalidate_data()
         self._keep_chunks(
             self._chunks_for(self._requested_version or self._any_version)
         )
+
+    def _invalidate_data(self) -> None:
+        """Discard the split, fitted version and codewords for the previous input."""
+        self._splits.clear()
+        self.data_cache = None
+        self._set_version(self._requested_version)
 
     def _sync_items(self) -> None:
         """Treat direct edits to data_list as a new set of fixed chunks."""
