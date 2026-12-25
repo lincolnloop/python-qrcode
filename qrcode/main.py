@@ -565,8 +565,7 @@ class QRCode(Generic[GenericImage]):
         if self.data_list != self._chunks:
             self._items = list(self.data_list)
             self._chunks = list(self.data_list)
-            self._splits.clear()
-            self.data_cache = None
+            self._invalidate_data()
 
     def _count_sizes(self, version) -> tuple[dict[int, int], int]:
         """Character count widths by mode, and the mode indicator width."""
@@ -691,10 +690,10 @@ class QRCode(Generic[GenericImage]):
         :param fit: If ``True`` (or if a size has not been provided), find the
             best fit for the data to avoid data overflow errors.
         """
+        # A shorter replacement may also change the starting version.
+        self._sync_items()
         if fit or self._version is None:
             self.best_fit(start=self._fit_start())
-        else:
-            self._sync_items()
         if self.mask_pattern is None:
             pattern = self.best_mask_pattern()
             # Its trials have usually made the matrix of this mask already.
@@ -799,6 +798,8 @@ class QRCode(Generic[GenericImage]):
         The mask pattern, of the first ``patterns`` of them, which makes the
         matrix with the lowest penalty (the first of any with the same).
         """
+        # best_mask_pattern() can also be called directly on a made code.
+        self._sync_items()
         lowest = None
         pattern = 0
         kept = self.modules

@@ -443,6 +443,42 @@ def test_appending_keeps_an_explicit_version():
         qr.make(fit=False)
 
 
+@pytest.mark.parametrize(
+    ("factory", "large"),
+    [
+        (qrcode.QRCode, b"a" * 24),
+        (MicroQRCode, b"12345678"),
+        (qrcode.RMQRCode, b"a" * 16),
+    ],
+)
+def test_make_can_shrink_after_replacing_data_list(factory, large):
+    qr = factory()
+    qr.add_data(large)
+    qr.make()
+    previous = qr.version
+
+    qr.data_list[:] = [QRData("1")]
+    qr.make()
+    fresh = factory()
+    fresh.add_data(QRData("1"))
+    assert previous != fresh.version
+    assert qr.version == fresh.version
+    assert qr.get_matrix() == fresh.get_matrix()
+
+
+@pytest.mark.parametrize("factory", [qrcode.QRCode, MicroQRCode])
+def test_mask_trials_use_the_current_data_list(factory):
+    qr = factory()
+    qr.add_data("1")
+    qr.make()
+    qr.data_list[0] = QRData("23")
+
+    fresh = factory()
+    fresh.add_data(QRData("23"))
+    assert qr.best_mask_pattern() == fresh.best_mask_pattern()
+    assert qr.get_matrix() == fresh.get_matrix()
+
+
 def test_data_list_changed_directly():
     qr = qrcode.QRCode()
     qr.add_data("hello")
