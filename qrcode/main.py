@@ -531,7 +531,7 @@ class QRCode(Generic[GenericImage]):
         self.data_list = []
         # Keep unsplit input so each version can choose its cheapest modes.
         self._items: list[util.QRData | bytes] = []
-        self._chunks: list[util.QRData] = []
+        self._chunk_state: list[tuple[util.QRData, int, bytes]] = []
         self._splits: dict[tuple[int, ...], list[util.QRData]] = {}
         self._version = self._requested_version
 
@@ -549,19 +549,28 @@ class QRCode(Generic[GenericImage]):
         if not isinstance(data, util.QRData):
             data = util.to_bytestring(data) if optimize else util.QRData(data)
         self._items.append(data)
-        self._splits.clear()
-        self.data_cache = None
+        self._invalidate_data()
         self._keep_chunks(
             self._chunks_for(self._requested_version or self._any_version)
         )
 
+    def _invalidate_data(self) -> None:
+        """Discard the split, fitted version and codewords for the previous input."""
+        self._splits.clear()
+        self.data_cache = None
+        self._set_version(self._requested_version)
+
+    def _snapshot(self) -> list[tuple[util.QRData, int, bytes]]:
+        # A list copy alone still shares each mutable QRData with the caller.
+        return [(chunk, chunk.mode, chunk.data) for chunk in self.data_list]
+
     def _sync_items(self) -> None:
         """Treat direct edits to data_list as a new set of fixed chunks."""
-        if self.data_list != self._chunks:
+        state = self._snapshot()
+        if state != self._chunk_state:
             self._items = list(self.data_list)
-            self._chunks = list(self.data_list)
-            self._splits.clear()
-            self.data_cache = None
+            self._chunk_state = state
+            self._invalidate_data()
 
     def _count_sizes(self, version) -> tuple[dict[int, int], int]:
         """Character count widths by mode, and the mode indicator width."""
@@ -597,10 +606,10 @@ class QRCode(Generic[GenericImage]):
         return chunks
 
     def _keep_chunks(self, chunks: list[util.QRData]) -> None:
-        # Keep a private snapshot and preserve the public list when reused.
-        self._chunks = chunks
+        # Preserve the public list when reused.
         if self.data_list != chunks:
             self.data_list = list(chunks)
+        self._chunk_state = self._snapshot()
 
     def _ensure_made(self) -> None:
         if self.data_cache is not None:
@@ -686,10 +695,10 @@ class QRCode(Generic[GenericImage]):
         :param fit: If ``True`` (or if a size has not been provided), find the
             best fit for the data to avoid data overflow errors.
         """
+        # A shorter replacement may also change the starting version.
+        self._sync_items()
         if fit or self._version is None:
             self.best_fit(start=self._fit_start())
-        else:
-            self._sync_items()
         if self.mask_pattern is None:
             pattern = self.best_mask_pattern()
             # Its trials have usually made the matrix of this mask already.
@@ -794,6 +803,8 @@ class QRCode(Generic[GenericImage]):
         The mask pattern, of the first ``patterns`` of them, which makes the
         matrix with the lowest penalty (the first of any with the same).
         """
+        # best_mask_pattern() can also be called directly on a made code.
+        self._sync_items()
         lowest = None
         pattern = 0
         kept = self.modules
