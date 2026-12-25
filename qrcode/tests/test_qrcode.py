@@ -696,6 +696,16 @@ def test_negative_size_at_usage():
         qr.make_image()
 
 
+def test_negative_border_at_usage():
+    qr = qrcode.QRCode()
+    qr.add_data("test")
+    qr.border = -1
+    with pytest.raises(ValueError, match="Invalid border"):
+        qr.make_image()
+    with pytest.raises(ValueError, match="Invalid border"):
+        qr.get_matrix()
+
+
 def test_make_image_falls_back_to_pure_png_when_pil_missing(monkeypatch):
     """Regression test for issue #379: fallback to PyPNGImage when PIL is missing."""
     monkeypatch.setitem(sys.modules, "PIL", None)

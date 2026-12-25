@@ -23,6 +23,10 @@
 - Whatever a `PilImage` subclass draws in its `__init__` is kept. Plain black
   codes, and large ones in colour, were drawn over it.
 
+- Setting `border` to a negative value after constructing a code is rejected
+  by `make_image()` and `get_matrix()`, as a negative `box_size` already was,
+  rather than silently producing a borderless code.
+
 
 ## 9.0rc3 (23 December 2026)
 
