@@ -277,6 +277,32 @@ def test_image_color_mask_modes_from_file(mode, tmp_path):
 
 
 @pytest.mark.parametrize(
+    ("orientation", "stored"), [(3, "ROTATE_180"), (6, "ROTATE_90"), (8, "ROTATE_270")]
+)
+@pytest.mark.parametrize("use", ["logo", "mask"])
+def test_artwork_from_file_follows_exif_orientation(tmp_path, use, orientation, stored):
+    upright = Image.new("RGB", (40, 80), "red")
+    upright.paste("blue", (0, 40, 40, 80))
+    upright.paste("green", (0, 0, 20, 40))
+    upright.save(tmp_path / "upright.png")
+    exif = Image.Exif()
+    exif[0x0112] = orientation
+    upright.transpose(Image.Transpose[stored]).save(tmp_path / "photo.png", exif=exif)
+
+    def make(name):
+        path = tmp_path / name
+        options = (
+            {"embedded_image_path": path}
+            if use == "logo"
+            else {"color_mask": colormasks.ImageColorMask(color_mask_path=path)}
+        )
+        img = qrcode.make("QR", error_correction="H", image_factory=PilImage, **options)
+        return img.get_image()
+
+    assert make("photo.png").tobytes() == make("upright.png").tobytes()
+
+
+@pytest.mark.parametrize(
     ("kwargs", "expected"),
     [
         ({"fill_color": "red"}, {(255, 0, 0), (255, 255, 255)}),

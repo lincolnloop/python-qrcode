@@ -4,7 +4,7 @@ import os
 import warnings
 from typing import TYPE_CHECKING
 
-from PIL import Image, ImageColor, ImageDraw
+from PIL import Image, ImageColor, ImageDraw, ImageOps
 
 import qrcode.image.base
 from qrcode.image.base import (
@@ -135,6 +135,8 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         )
         if not self.embedded_image and embedded_image_path:
             self.embedded_image = Image.open(embedded_image_path)
+            # Turn a photo the way up which its EXIF data says.
+            ImageOps.exif_transpose(self.embedded_image, in_place=True)
 
         super().__init__(*args, **kwargs)
 
