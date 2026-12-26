@@ -422,8 +422,10 @@
   `transform="scale(...)"` for the `box_size`, and is filled with
   `fill-rule="evenodd"` whatever `QR_PATH_STYLE` says. The picture is the same,
   but the markup is not, so update anything which compares the SVG text or
-  reads the path data. Module drawers other than the default
-  `SvgPathSquareDrawer` still draw each module.
+  reads the path data. If you draw the path data yourself, fill it with the
+  even-odd rule: the non-zero rule also fills the holes, which gives a code that
+  can't be scanned. Module drawers other than the default `SvgPathSquareDrawer`
+  still draw each module.
 
 - Making a QR code is several times faster (around four times for a small code,
   and five to seven for the largest). This alone does not change the codes
