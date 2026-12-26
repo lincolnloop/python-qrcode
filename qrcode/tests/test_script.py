@@ -732,6 +732,32 @@ def test_text_factory_has_no_eyes_or_logo(capsys, option):
     assert f"--factory=text doesn't take {name}" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("destination", ["flag", "suffix", "terminal"])
+def test_logo_does_not_change_implicit_text_output(
+    capfd, monkeypatch, tmp_path, destination
+):
+    # Thirty digits fit a version 1 code at the default level M, but not at H.
+    args = ["--qr-version=1", "0123456789" * 3]
+    output_file = None
+    if destination == "flag":
+        args.append("--text")
+    elif destination == "suffix":
+        output_file = tmp_path / "code.txt"
+        args.append(f"--output={output_file}")
+    else:
+        monkeypatch.setattr(os, "isatty", lambda _fd: True)
+
+    main(args)
+    without_logo = capfd.readouterr()
+    expected = output_file.read_bytes() if output_file else without_logo.out
+
+    main([*args, f"--logo={tmp_path / 'missing.png'}"])
+    with_logo = capfd.readouterr()
+    result = output_file.read_bytes() if output_file else with_logo.out
+    assert result == expected
+    assert not with_logo.err
+
+
 @pytest.fixture
 def logo(tmp_path):
     path = tmp_path / "logo.png"
