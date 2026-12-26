@@ -23,6 +23,9 @@
 - Whatever a `PilImage` subclass draws in its `__init__` is kept. Plain black
   codes, and large ones in colour, were drawn over it.
 
+- With Pillow, a logo or image colour mask read from a file is turned the way up
+  which its EXIF orientation says, rather than leaving a photo on its side.
+
 
 ## 9.0rc3 (23 December 2026)
 
