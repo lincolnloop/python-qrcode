@@ -419,7 +419,9 @@ def _run(opts, raise_error) -> None:
     if opts.data:
         data = opts.data[0].encode(errors="surrogateescape")
     else:
-        data = sys.stdin.buffer.read()
+        data = getattr(sys.stdin, "buffer", sys.stdin).read()
+        if isinstance(data, str):
+            data = data.encode(errors="surrogateescape")
         # The newline which echo, or the end of a file, adds isn't part of
         # the data. Give the data as an argument to keep one.
         if data.endswith(b"\n"):
