@@ -478,8 +478,7 @@ def _run(opts, raise_error) -> None:
 
     if image_factory is qrcode.image.TextImage and not opts.output:
         _ensure_stdout_can_print_blocks()
-        img.save(sys.stdout)
-        sys.stdout.flush()
+        img.show()
         return
 
     if not opts.output:
@@ -683,7 +682,7 @@ def _stdout_is_tty() -> bool:
 def _isatty(stream) -> bool:
     try:
         return os.isatty(stream.fileno())
-    except (OSError, ValueError):  # No file descriptor, as for an io.StringIO.
+    except (AttributeError, OSError, ValueError):  # No file descriptor.
         return False
 
 
@@ -702,7 +701,7 @@ def _ensure_stdout_can_print_blocks() -> None:
 
     Windows uses the ANSI code page for redirected output, which lacks them.
     """
-    if sys.stdout.encoding is None:
+    if getattr(sys.stdout, "encoding", None) is None:
         return
     try:
         "\u2588\u2580\u2584".encode(sys.stdout.encoding)
