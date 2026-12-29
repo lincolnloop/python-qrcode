@@ -517,14 +517,17 @@ class BaseImageWithDrawer(BaseImage):
 
         return super().init_new_image()
 
+    def _drawer_for(self, row: int, col: int) -> QRModuleDrawer:
+        """The drawer of the module here: of an eye, an alignment pattern or data."""
+        if self.is_eye(row, col):
+            return self.eye_drawer
+        if self.is_alignment(row, col):
+            return self.alignment_drawer
+        return self.module_drawer
+
     def drawrect_context(self, row: int, col: int, qr: QRCode):
         box = self.pixel_box(row, col)
-        if self.is_eye(row, col):
-            drawer = self.eye_drawer
-        elif self.is_alignment(row, col):
-            drawer = self.alignment_drawer
-        else:
-            drawer = self.module_drawer
+        drawer = self._drawer_for(row, col)
         is_active: bool | ActiveWithNeighbors = (
             qr.active_with_neighbors(row, col)
             if drawer.needs_neighbors

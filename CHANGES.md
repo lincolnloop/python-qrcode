@@ -34,6 +34,11 @@
   edges of the code cut off, and the matrix had no border.
   (Jelly-RayTian in [#468])
 
+- The SVG `horizontal-bars` and `vertical-bars` bodies draw the modules straight
+  after an alignment pattern, which were left out unless the pattern was drawn
+  with the body too. Bars now reach the alignment patterns they touch.
+  (marco8154 in [#462])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -851,5 +856,6 @@
 [#458]: https://github.com/lincolnloop/python-qrcode/pull/458
 [#460]: https://github.com/lincolnloop/python-qrcode/issues/460
 [#461]: https://github.com/lincolnloop/python-qrcode/pull/461
+[#462]: https://github.com/lincolnloop/python-qrcode/pull/462
 [#468]: https://github.com/lincolnloop/python-qrcode/pull/468
 [#472]: https://github.com/lincolnloop/python-qrcode/issues/472
