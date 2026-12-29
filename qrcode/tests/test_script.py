@@ -922,6 +922,23 @@ def test_stdin_loses_one_trailing_newline(capfdbinary, piped, data):
     assert capfdbinary.readouterr().out == expected
 
 
+@pytest.mark.parametrize(
+    ("stdin", "argument"),
+    [
+        (io.StringIO("中文\r\n"), "中文"),
+        (io.StringIO("\udcff\n"), "\udcff"),
+        (io.BytesIO(b"\xff\n\n"), "\udcff\n"),
+        (io.TextIOWrapper(io.BytesIO(b"\xff\n"), encoding="utf-8"), "\udcff"),
+    ],
+)
+def test_stdin_matches_data_argument(capsys, stdin, argument):
+    with mock.patch("sys.stdin", stdin):
+        main(["--text"])
+    output = capsys.readouterr().out
+    main(["--text", argument])
+    assert output == capsys.readouterr().out
+
+
 def test_data_argument_keeps_its_newline(capfdbinary):
     main(["testtext\n", "--factory=svg"])
     expected = qrcode.make(b"testtext\n", image_factory="svg").to_bytes()

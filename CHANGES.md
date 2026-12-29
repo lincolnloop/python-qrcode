@@ -71,6 +71,9 @@
   which has no logo. Data which only fits at the default level was an error.
   (Chorispora in [#475])
 
+- `qr` can read its data from an `io.StringIO` or `io.BytesIO` as `sys.stdin`,
+  rather than raising `AttributeError`. (gujiuji-1 in [#476])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -899,3 +902,4 @@
 [#472]: https://github.com/lincolnloop/python-qrcode/issues/472
 [#474]: https://github.com/lincolnloop/python-qrcode/pull/474
 [#475]: https://github.com/lincolnloop/python-qrcode/pull/475
+[#476]: https://github.com/lincolnloop/python-qrcode/pull/476
