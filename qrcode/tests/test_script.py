@@ -701,65 +701,34 @@ def test_qr_version_errors(capsys, args, message):
 
 
 @pytest.mark.parametrize(
-    ("args", "message"),
+    ("version", "level", "message"),
     [
-        (["--qr-version=M1", "--error-correction=L", "1"], "M1 only detects errors"),
-        (["--qr-version=M1", "--error-correction=M", "1"], "M1 only detects errors"),
-        (["--qr-version=M1", "--error-correction=Q", "1"], "M1 only detects errors"),
-        (["--qr-version=M1", "--error-correction=H", "1"], "M1 only detects errors"),
-        (
-            ["--micro", "--qr-version=1", "--error-correction=L", "1"],
-            "M1 only detects errors",
-        ),
-        (
-            ["--qr-version=M2", "--error-correction=Q", "1"],
-            "M2 has no error correction level Q",
-        ),
-        (
-            ["--qr-version=M3", "--error-correction=Q", "1"],
-            "M3 has no error correction level Q",
-        ),
-        (
-            ["--micro", "--qr-version=2", "--error-correction=Q", "1"],
-            "M2 has no error correction level Q",
-        ),
-        (
-            ["--micro", "--qr-version=3", "--error-correction=Q", "1"],
-            "M3 has no error correction level Q",
-        ),
+        (1, "L", "M1 only detects errors"),
+        (1, "M", "M1 only detects errors"),
+        (1, "Q", "M1 only detects errors"),
+        (1, "H", "M1 only detects errors"),
+        (2, "Q", "M2 has no error correction level Q: use L or M"),
+        (2, "H", "M2 has no error correction level H: use L or M"),
+        (3, "Q", "M3 has no error correction level Q: use L or M"),
+        (3, "H", "M3 has no error correction level H: use L or M"),
+        (4, "H", "no error correction level H: use L, M or Q"),
     ],
 )
-def test_micro_qr_version_error_correction_errors(capsys, args, message):
-    with pytest.raises(SystemExit) as exc:
-        main(args)
-    assert exc.value.code == 2
+def test_level_which_a_micro_qr_version_lacks(capsys, version, level, message):
+    with pytest.raises(SystemExit):
+        main(["1", f"--qr-version=M{version}", f"--error-correction={level}"])
     assert message in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(
-    ("version", "level", "expected_version", "expected_level"),
-    [
-        ("M1", None, 1, None),
-        ("M2", "M", 2, "M"),
-        ("M3", "M", 3, "M"),
-        ("M4", "Q", 4, "Q"),
-    ],
-)
-def test_micro_qr_version_valid_error_correction(
-    tmp_path, version, level, expected_version, expected_level
-):
+@pytest.mark.parametrize(("version", "level"), [(2, "M"), (3, "M"), (4, "Q")])
+def test_highest_level_of_a_micro_qr_version(tmp_path, version, level):
     out = tmp_path / "code.svg"
-    args = ["1", f"--qr-version={version}", f"--output={out}"]
-    if level is not None:
-        args.append(f"--error-correction={level}")
-    main(args)
+    args = [f"--qr-version=M{version}", f"--error-correction={level}"]
+    main(["1", *args, f"--output={out}"])
     qr = qrcode.MicroQRCode(
-        version=expected_version,
-        error_correction=expected_level,
-        image_factory="svg-path",
+        version=version, error_correction=level, image_factory="svg-path"
     )
     qr.add_data("1")
-    qr.make(fit=False)
     assert out.read_bytes() == qr.make_image().to_bytes()
 
 

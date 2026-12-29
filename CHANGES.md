@@ -23,6 +23,10 @@
 - Whatever a `PilImage` subclass draws in its `__init__` is kept. Plain black
   codes, and large ones in colour, were drawn over it.
 
+- `qr` with a Micro QR version which lacks the `--error-correction` level asked
+  for, such as `--qr-version=M2 --error-correction=Q`, gives an error, not a
+  traceback. (estevecastells in [#471])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -840,3 +844,4 @@
 [#458]: https://github.com/lincolnloop/python-qrcode/pull/458
 [#460]: https://github.com/lincolnloop/python-qrcode/issues/460
 [#461]: https://github.com/lincolnloop/python-qrcode/pull/461
+[#471]: https://github.com/lincolnloop/python-qrcode/pull/471
