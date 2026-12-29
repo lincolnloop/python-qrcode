@@ -3,7 +3,10 @@
 ## 9.0rc5 (unreleased)
 
 
-- Nothing changed yet.
+**Fixed:**
+
+- Named eyes and SVG bars are also drawn in the right place by a subclass which
+  overrides `pixel_box()` and calls the drawers itself in `drawrect_context()`.
 
 
 ## 9.0rc4 (29 December 2026)

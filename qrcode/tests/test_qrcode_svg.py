@@ -329,8 +329,21 @@ def test_a_subclass_can_move_bars_and_named_eyes(factory, style, moved):
         img = qr.make_image(image_factory=factory, **style)
         return [element.attrib for element in img.get_image()]
 
+    class MovedDirectly(Moved):
+        def drawrect_context(self, row, col, qr):
+            drawer = self.module_drawer
+            if self.is_eye(row, col):
+                drawer = self.eye_drawer
+            elif self.is_alignment(row, col):
+                drawer = self.alignment_drawer
+            is_active = qr.active_with_neighbors(row, col)
+            drawer.drawrect(self.pixel_box(row, col), is_active)
+
     # The same as in a wider or narrower border.
-    assert shapes(Moved, 4) == shapes(factory, 4 + moved)
+    expected = shapes(factory, 4 + moved)
+    assert shapes(Moved, 4) == expected
+    # However the drawers are called.
+    assert shapes(MovedDirectly, 4) == expected
 
 
 @pytest.mark.parametrize("body", ["horizontal-bars", "vertical-bars"])

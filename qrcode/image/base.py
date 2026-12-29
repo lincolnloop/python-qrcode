@@ -174,6 +174,8 @@ class BaseImage(abc.ABC):
     # untrusted input can't use up the memory. The factories which make a
     # raster image set it, and None is no limit.
     max_pixels: int | None = None
+    # The module being drawn, as (row, column).
+    _drawing: tuple[int, int] | None = None
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -427,9 +429,6 @@ class BaseImageWithDrawer(BaseImage):
 
     needs_context = True
 
-    # The module which drawrect_context() is drawing, as (row, column).
-    _drawing: tuple[int, int] | None = None
-
     module_drawer: QRModuleDrawer
     eye_drawer: QRModuleDrawer
     alignment_drawer: QRModuleDrawer
@@ -537,16 +536,17 @@ class BaseImageWithDrawer(BaseImage):
             else bool(qr.modules[row][col])
         )
 
-        self._drawing = row, col
+        # Usually set already, unless a subclass has this draw another module.
+        outer, self._drawing = self._drawing, (row, col)
         drawer.drawrect(box, is_active)
-        self._drawing = None
+        self._drawing = outer
 
     def _module_at(self, x, y) -> tuple[int, int]:
         """
         The row and column of the module a drawer was given the corner of.
 
         Only worked out from the corner, which a subclass may have moved by
-        overriding ``pixel_box()``, if the drawer was called directly.
+        overriding ``pixel_box()``, if the image isn't being made.
         """
         return self._drawing or (
             y // self.box_size - self.border,
