@@ -11,6 +11,7 @@ import os
 import struct
 import zlib
 from collections.abc import Iterator
+from operator import index
 
 from qrcode.image.base import (
     MAX_IMAGE_PIXELS,
@@ -33,8 +34,17 @@ def to_rgba(color) -> tuple[int, int, int, int]:
     Convert a color name, "#rgb", "#rrggbb", or RGB(A) tuple to RGBA.
     """
     if not isinstance(color, str):
-        rgba = tuple(color)
-        if len(rgba) not in (3, 4) or not all(0 <= c <= 255 for c in rgba):
+        try:
+            color = tuple(color)
+            # Any whole numbers, such as those from numpy.
+            rgba = tuple(map(index, color))
+        except TypeError:
+            raise ValueError(f"Invalid color {color!r}") from None
+        if (
+            len(rgba) not in (3, 4)
+            or not all(0 <= c <= 255 for c in rgba)
+            or any(isinstance(c, bool) for c in color)
+        ):
             raise ValueError(f"Invalid color {color!r}")
         return (*rgba, 255)[:4]
     name = color.lower()

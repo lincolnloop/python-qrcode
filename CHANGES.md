@@ -92,6 +92,10 @@
 - Changing the matrix from `get_matrix()` never changes the code. Without a
   border, it was the matrix of the code itself. (volkan-creator in [#477])
 
+- The `png` factory raises `ValueError` for a colour which isn't made of whole
+  numbers, such as `(1.5, 0, 0)`, rather than a `TypeError` which didn't say
+  which colour was wrong. (rafixbo in [#479])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -925,3 +929,4 @@
 [#476]: https://github.com/lincolnloop/python-qrcode/pull/476
 [#477]: https://github.com/lincolnloop/python-qrcode/pull/477
 [#478]: https://github.com/lincolnloop/python-qrcode/pull/478
+[#479]: https://github.com/lincolnloop/python-qrcode/pull/479

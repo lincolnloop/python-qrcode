@@ -169,10 +169,34 @@ def test_invalid_compress_level(level):
         qrcode.QRCode().make_image(image_factory=PngImage, compress_level=level)
 
 
-@pytest.mark.parametrize("color", ["#12345", (1, 2), (0, 0, 256), "not a color"])
+@pytest.mark.parametrize(
+    "color",
+    [
+        "#12345",
+        (1, 2),
+        (0, 0, 256),
+        "not a color",
+        123,
+        None,
+        (1.5, 0, 0),
+        (0, 0, 0, 128.5),
+        (True, 0, 0),
+        ("255", 0, 0),
+    ],
+)
 def test_invalid_colors(color):
     with pytest.raises(ValueError):
         to_rgba(color)
+
+
+def test_color_of_other_whole_numbers():
+    class Whole:
+        """An integer which isn't an int, like those from numpy."""
+
+        def __index__(self):
+            return 200
+
+    assert to_rgba([Whole(), 0, 0]) == (200, 0, 0, 255)
 
 
 def test_color_names_need_pillow(monkeypatch):
