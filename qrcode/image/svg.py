@@ -594,84 +594,172 @@ def _outline_path(modules, border: int) -> str:
     Return the path data for the dark modules, in units of one module.
 
     Rather than a square for each module, this draws the outlines of the dark
-    areas (and of the holes in them), which takes the fewest lines. It collects
-    every side of a module which has dark on one side and light on the other,
-    then follows them around, each exactly once, until none are left.
+    areas (and of the holes in them), which takes the fewest lines.
 
-    Where two dark modules touch only at a corner, four of these sides meet and
-    the outline runs straight on, crossing itself. The even-odd fill rule
-    draws that correctly whichever way round each loop goes, since a point is
-    inside the shape when there is an odd number of lines between it and the
-    outside.
+    The non-zero and the even-odd fill rules draw the same picture, so the path
+    data can be reused elsewhere. For that, each dark area is drawn either
+    clockwise or anticlockwise, with its holes the other way round.
+
+    Where two dark modules touch only at a corner, four lines meet. If the two
+    are drawn opposite ways round the lines can run straight on, crossing each
+    other, which is shorter. Otherwise the outline has to turn there. The ways
+    round are chosen so that few of them do.
     """
-    width = len(modules[0])
-    height = len(modules)
-    stride = width + 1
+    stride = len(modules[0]) + 1
+    size = stride + 1
     # Each row as a number with a byte for each module (one if it is dark),
     # with a light module either side and a light row above and below.
-    size = width + 2
     rows = [
         0,
         *(int.from_bytes(bytes([0, *map(bool, row), 0])) for row in modules),
         0,
     ]
-    # The sides, each as an integer: twice the number of its left or top end
-    # (counting the corners a row at a time), plus one if it is vertical. In
-    # this order the first one left of any outline is the top side of its
-    # top left corner.
-    found = bytearray(2 * stride)
-    keys = []
-    for y in range(height + 1):
-        below = rows[y + 1]
-        # A byte of one where a module differs from the one above it, or from
-        # the one before it, which is a side along its top or its left.
-        found[0::2] = (rows[y] ^ below).to_bytes(size)[1:]
-        found[1::2] = (below ^ (below >> 8)).to_bytes(size)[1:]
-        keys += compress(range(2 * stride * y, 2 * stride * (y + 1)), found)
-    sides = dict.fromkeys(keys, True)
 
-    # For each way along a side (right, down, left, up): the step to the next
-    # corner, the side that step takes from this corner (a step up or to the
-    # left takes the side which ends here), and the path command and sign of
-    # a line that way.
-    steps = (1, stride, -1, -stride)
-    taken = (0, 1, -2, -2 * stride + 1)
-    lines = ("h", "v", "h-", "v-")
-    right = (1, 2, 3, 0)
-    left = (3, 0, 1, 2)
+    # Sets of runs of dark modules, as trees: the parent of each run, and
+    # whether it is drawn the other way round to its parent. Zero isn't a run.
+    parents = [0]
+    opposite = [0]
+    sizes = [1]
+
+    def add() -> int:
+        parents.append(len(parents))
+        opposite.append(0)
+        sizes.append(1)
+        return len(parents) - 1
+
+    def find(item: int) -> tuple[int, int]:
+        """The root of a set, and whether the item is opposite to it."""
+        flip = 0
+        while parents[item] != item:
+            flip ^= opposite[item]
+            item = parents[item]
+        return item, flip
+
+    def link(a: int, b: int, differ: int) -> int | None:
+        """
+        Join two sets, so that these items are opposite if ``differ``. If they
+        already share one, only return whether they are.
+        """
+        a, flip_a = find(a)
+        b, flip_b = find(b)
+        if a == b:
+            return flip_a ^ flip_b
+        if sizes[a] < sizes[b]:
+            a, b = b, a
+        parents[b] = a
+        opposite[b] = flip_a ^ flip_b ^ differ
+        sizes[a] += sizes[b]
+        return None
+
+    # Number the runs, linking those which share a side.
+    across_row = range(stride)
+    above = [0] * size
+    runs = [above]
+    marks = []
+    touches = []
+    for y in range(len(rows) - 1):
+        upper, lower = rows[y], rows[y + 1]
+        here = [0] * size
+        ends = compress(across_row, (lower ^ (lower >> 8)).to_bytes(size)[1:])
+        for start, end in zip(ends, ends, strict=True):
+            here[start + 1 : end + 1] = [add()] * (end - start)
+        both = upper & lower
+        for x in compress(across_row, (both & ~(both >> 8)).to_bytes(size)[1:]):
+            link(above[x + 1], here[x + 1], 0)
+        # Lines along the grid between these rows change at a corner, where one
+        # or three of the four modules around it are dark, and where two dark
+        # ones touch.
+        lines = upper ^ lower
+        before = lines >> 8
+        touch = lines & before & (upper ^ (upper >> 8))
+        marks.append((lines ^ before | touch).to_bytes(size)[1:])
+        for x in compress(across_row, touch.to_bytes(size)[1:]):
+            pair = (above[x], here[x + 1]) if above[x] else (above[x + 1], here[x])
+            touches.append((y * stride + x, *pair))
+        runs.append(here)
+        above = here
+
+    # Whether the outline turns, for each corner where two dark modules touch.
+    turns = {corner: link(a, b, 1) == 0 for corner, a, b in touches}
+
+    # The corners in reading order, with two for each touch where the outline
+    # turns. Along each line of the grid, they are the ends of one line of the
+    # path after another.
+    corners: list[int] = []
+    columns: list[list[int]] = [[] for _ in across_row]
+    doubled = []
+    for y, mark in enumerate(marks):
+        for x in compress(across_row, mark):
+            corner = y * stride + x
+            turn = turns.get(corner)
+            if turn is False:
+                continue
+            for _ in range(2 if turn else 1):
+                columns[x].append(len(corners))
+                corners.append(corner)
+            if turn:
+                doubled.append(len(corners) - 2)
+    flat = range(len(corners))
+    across = [0] * len(corners)
+    down = [0] * len(corners)
+    for other, line in ((across, flat), *((down, column) for column in columns)):
+        for a, b in zip(line[::2], line[1::2], strict=True):
+            other[a] = b
+            other[b] = a
+
+    # Two outlines which turn at the same corner can be drawn as one there.
+    outlines = [0] * len(corners)
+    for start in flat if doubled else ():
+        if not outlines[start]:
+            outline = add()
+            at = start
+            while not outlines[at]:
+                end = across[at]
+                outlines[at] = outlines[end] = outline
+                at = down[end]
+    for a in doubled:
+        b = a + 1
+        if link(outlines[a], outlines[b], 0) is None:
+            to_a, to_b = down[a], down[b]
+            down[a], down[b] = to_b, to_a
+            down[to_a], down[to_b] = b, a
 
     path = []
     # Start each outline relative to the start of the last, where "z" ends.
     last_x = last_y = -border
-    pop = sides.pop
-    for start in tuple(sides):
-        if start not in sides:
+    drawn = bytearray(len(corners))
+    for start in flat:
+        if drawn[start]:
             continue
-        corner = start >> 1
+        # The top left corner of an outline, so there is a line to its right.
+        corner = corners[start]
         y, x = divmod(corner, stride)
         path.append(f"m{x - last_x} {y - last_y}")
         last_x, last_y = x, y
-        way = 0
-        length = 0
+        below = runs[y + 1][x + 1]
+        _, flip = find(below or runs[y][x + 1])
+        # Clockwise around a dark area, unless it is flipped or this is a hole.
+        clockwise = bool(below) != bool(flip)
+        first, second = (across, down) if clockwise else (down, across)
+        at = start
         while True:
-            # Straight on where possible, otherwise turn right or left.
-            here = corner * 2
-            if pop(here + taken[way], False):
-                corner += steps[way]
-                length += 1
-                continue
-            if pop(here + taken[right[way]], False):
-                turn = right[way]
-            elif pop(here + taken[left[way]], False):
-                turn = left[way]
+            middle = first[at]
+            end = second[middle]
+            drawn[at] = drawn[middle] = 1
+            one = corners[middle] - corners[at]
+            two = corners[end] - corners[middle]
+            if clockwise:
+                path.append(f"h{one}")
+                line = f"v{two // stride}"
             else:
-                # Back at the start: "z" draws the last line.
+                path.append(f"v{one // stride}")
+                line = f"h{two}"
+            if end == start:
+                # "z" draws the last line.
                 path.append("z")
                 break
-            path.append(f"{lines[way]}{length}")
-            way = turn
-            corner += steps[way]
-            length = 1
+            path.append(line)
+            at = end
     # The first move is from the corner of the image, so it is absolute.
     return "".join(path).replace("m", "M", 1)
 
@@ -741,7 +829,7 @@ class SvgPathImage(SvgImage):
                 eye_modules, modules = self._split_eyes()
                 eyes = _outline_path(eye_modules, self.border)
             attrib["d"] = _outline_path(modules, self.border)
-            # The outlines cross where modules touch at a corner.
+            # Both fill rules draw the outlines the same.
             attrib["fill-rule"] = "evenodd"
             # They are in modules, which keeps the numbers short.
             if self.box_size != 1:
