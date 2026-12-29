@@ -478,7 +478,9 @@ def _run(opts, raise_error) -> None:
 
     if image_factory is qrcode.image.TextImage and not opts.output:
         _ensure_stdout_can_print_blocks()
-        img.show()
+        # Not img.show(), as print() does nothing, silently, without a stdout.
+        sys.stdout.write(str(img))
+        sys.stdout.flush()
         return
 
     if not opts.output:
