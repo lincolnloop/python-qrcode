@@ -149,7 +149,7 @@ for name in ("first", "second"):
 <div class="method-list" markdown>
 
 `add_data(data, optimize=True)`
-:   Append `str`, `bytes`, or `qrcode.util.QRData`. When `optimize` is truthy (default), splits data into optimal numeric/alphanumeric/byte chunks. Pass `0` or `False` for a single chunk.
+:   Append `str`, `bytes` (or a `bytearray` or `memoryview`), or `qrcode.util.QRData`. Anything else is added as its `str()`. When `optimize` is truthy (default), splits data into optimal numeric/alphanumeric/byte chunks. Pass `0` or `False` for a single chunk.
 
 `make(fit=True)`
 :   Compile added data into `self.modules`. When `fit=True` (or `version is None`), calls `best_fit()`.

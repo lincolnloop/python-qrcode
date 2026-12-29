@@ -18,7 +18,7 @@
   passed to the `png` factory as a Pillow image.
 
 - `bytearray` and `memoryview` data is encoded as its bytes, like `bytes`,
-  rather than as text such as `bytearray(b'...')`.
+  rather than as text such as `bytearray(b'...')`. (marco8154 in [#463])
 
 - Saving to a suffix which Pillow reads but can't write, such as `.psd`, raises
   the documented `ValueError` rather than a `KeyError`.
@@ -843,3 +843,4 @@
 [#458]: https://github.com/lincolnloop/python-qrcode/pull/458
 [#460]: https://github.com/lincolnloop/python-qrcode/issues/460
 [#461]: https://github.com/lincolnloop/python-qrcode/pull/461
+[#463]: https://github.com/lincolnloop/python-qrcode/pull/463
