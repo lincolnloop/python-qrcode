@@ -564,6 +564,44 @@ def test_save_black_and_white_without_bilevel_support(tmp_path, name, expected):
     assert img.mode == "1"
 
 
+@pytest.mark.parametrize("style", [{"body": "rounded"}, {"eye": "leaf"}])
+def test_save_greyscale_png(style):
+    img = qrcode.make("test", image_factory="pil", **style)
+    original = img.get_image()
+    out = io.BytesIO()
+    img.save(out)
+    with Image.open(out) as saved:
+        assert saved.mode == "L"
+        assert saved.convert("RGB") == original
+    assert img.get_image() is original
+    assert original.mode == "RGB"
+
+
+def test_save_styled_png_after_adding_colour():
+    img = qrcode.make("test", image_factory="pil", body="rounded")
+    img.save(io.BytesIO())
+    img.get_image().putpixel((0, 0), RED)
+    out = io.BytesIO()
+    img.save(out)
+    with Image.open(out) as saved:
+        assert saved.mode == "RGB"
+        assert saved.getpixel((0, 0)) == RED
+
+
+@pytest.mark.parametrize("as_option", [True, False])
+def test_save_styled_png_with_transparency(as_option):
+    img = qrcode.make("test", image_factory="pil", body="rounded")
+    options = {"transparency": WHITE}
+    if not as_option:
+        img.get_image().info.update(options)
+        options = {}
+    out = io.BytesIO()
+    img.save(out, **options)
+    with Image.open(out) as saved:
+        assert saved.mode == "RGB"
+        assert saved.info["transparency"] == WHITE
+
+
 @pytest.mark.parametrize("body", ["square", "rounded"])
 @pytest.mark.parametrize("name", ["code", "code.qr", "code.png"])
 def test_save_png_without_known_suffix(tmp_path, body, name):

@@ -396,7 +396,33 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         img = self._img
         if img.mode == "1" and (mode := _BILEVEL_MODES.get(format.upper())):
             img = img.convert(mode)
+        elif (
+            img.mode == "RGB"
+            and format.upper() == "PNG"
+            and not kwargs
+            and not img.info
+        ):
+            img = self._png_for_save()
         img.save(stream, format=format, **kwargs)
+
+    def _png_for_save(self):
+        img = self._img
+        mask = getattr(self, "color_mask", None)
+        if (
+            not isinstance(mask, SolidFillColorMask)
+            or mask.front_color != (0, 0, 0)
+            or mask.back_color != (255, 255, 255)
+            or self.eye_color is not None
+            or self.embedded_image is not None
+        ):
+            return img
+
+        # A subclass or a caller may still have added colour. A greyscale
+        # RGB image can have at most 256 distinct colours.
+        colors = img.getcolors(256)
+        if colors and all(r == g == b for _, (r, g, b) in colors):
+            return img.getchannel("R")
+        return img
 
     def _format_for_path(self, path) -> str:
         return save_format(self, path)
