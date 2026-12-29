@@ -11,6 +11,8 @@ from qrcode.tests.consts import BLACK, RED, UNICODE_TEXT, WHITE
 Image = pytest.importorskip("PIL.Image", reason="PIL is not installed")
 
 if Image:
+    from PIL import features
+
     from qrcode.image.pil import PilImage
     from qrcode.image.styles import colormasks, moduledrawers
 
@@ -504,8 +506,14 @@ def test_save_format_from_suffix(tmp_path, body, name, expected):
     ("name", "expected"),
     [
         ("code.eps", b"%!PS-Adobe"),
-        ("code.ps", b"%!PS-Adobe"),
         ("code.dds", b"DDS "),
+        pytest.param(
+            "code.jp2",
+            b"\0\0\0\x0cjP  ",
+            marks=pytest.mark.skipif(
+                not features.check("jpg_2000"), reason="Requires OpenJPEG"
+            ),
+        ),
         ("code.qoi", b"qoif"),
         ("code.sgi", b"\x01\xda"),
     ],

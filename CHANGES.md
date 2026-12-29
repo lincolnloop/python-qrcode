@@ -20,8 +20,8 @@
 - Saving to a suffix which Pillow reads but can't write, such as `.psd`, raises
   the documented `ValueError` rather than a `KeyError`.
 
-- A plain black and white `PilImage` can be saved as EPS, DDS, JPEG 2000, QOI
-  and SGI, rather than raising an error, as those in opaque colours could be.
+- A plain black and white `PilImage` can be saved as DDS, EPS, JPEG 2000, QOI
+  and SGI, rather than raising an error. (marco8154 in [#464])
 
 - Whatever a `PilImage` subclass draws in its `__init__` is kept. Plain black
   codes, and large ones in colour, were drawn over it.
@@ -843,3 +843,4 @@
 [#458]: https://github.com/lincolnloop/python-qrcode/pull/458
 [#460]: https://github.com/lincolnloop/python-qrcode/issues/460
 [#461]: https://github.com/lincolnloop/python-qrcode/pull/461
+[#464]: https://github.com/lincolnloop/python-qrcode/pull/464

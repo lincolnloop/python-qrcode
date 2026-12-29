@@ -389,8 +389,8 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
     def save(self, stream, format=None, **kwargs):
         format = save_format(self, stream, format, kwargs.pop("kind", None))
         img = self._img
-        if img.mode == "1" and format.upper() in _BILEVEL_MODES:
-            img = img.convert(_BILEVEL_MODES[format.upper()])
+        if img.mode == "1" and (mode := _BILEVEL_MODES.get(format.upper())):
+            img = img.convert(mode)
         img.save(stream, format=format, **kwargs)
 
     def _format_for_path(self, path) -> str:
