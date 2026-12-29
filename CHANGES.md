@@ -45,6 +45,10 @@
 - A plain black and white `PilImage` can be saved as DDS, EPS, JPEG 2000, QOI
   and SGI, rather than raising an error. (marco8154 in [#464])
 
+- The SVG factories take Pillow logos and image colour masks in the modes which
+  can't be written as a PNG, such as `PA`, `YCbCr` and `F`, rather than raising
+  `OSError`. (marco8154 in [#465])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -865,5 +869,6 @@
 [#462]: https://github.com/lincolnloop/python-qrcode/pull/462
 [#463]: https://github.com/lincolnloop/python-qrcode/pull/463
 [#464]: https://github.com/lincolnloop/python-qrcode/pull/464
+[#465]: https://github.com/lincolnloop/python-qrcode/pull/465
 [#468]: https://github.com/lincolnloop/python-qrcode/pull/468
 [#472]: https://github.com/lincolnloop/python-qrcode/issues/472
