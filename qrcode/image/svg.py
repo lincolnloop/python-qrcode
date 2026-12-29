@@ -683,7 +683,8 @@ class SvgPathImage(SvgImage):
     between individual QR points).
 
     Square modules are merged into the outlines of the dark areas, which makes
-    a much smaller file. Other module drawers add a shape for each module.
+    a much smaller file. Other module drawers add a shape for each module, and
+    so does a subclass which overrides ``drawrect_context()`` or ``pixel_box()``.
     """
 
     QR_PATH_STYLE = {

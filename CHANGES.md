@@ -26,7 +26,7 @@
 - Overriding `drawrect_context()` in an `SvgPathImage` subclass, say to leave
   modules out, has an effect again, and so does overriding `pixel_box()` in a
   subclass of `SvgPathImage`, `SvgImage` or `PilImage`. Such a subclass has each
-  module drawn by itself, as in 8.2.
+  module drawn by itself, as in 8.2. (123yoshi in [#466])
 
 
 ## 9.0rc3 (23 December 2026)
@@ -845,3 +845,4 @@
 [#458]: https://github.com/lincolnloop/python-qrcode/pull/458
 [#460]: https://github.com/lincolnloop/python-qrcode/issues/460
 [#461]: https://github.com/lincolnloop/python-qrcode/pull/461
+[#466]: https://github.com/lincolnloop/python-qrcode/pull/466
