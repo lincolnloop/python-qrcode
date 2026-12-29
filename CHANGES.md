@@ -23,6 +23,10 @@
 - Whatever a `PilImage` subclass draws in its `__init__` is kept. Plain black
   codes, and large ones in colour, were drawn over it.
 
+- `qr --logo` no longer raises the error correction level to H for text output,
+  which has no logo. Data which only fits at the default level was an error.
+  (Chorispora in [#475])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -840,3 +844,4 @@
 [#458]: https://github.com/lincolnloop/python-qrcode/pull/458
 [#460]: https://github.com/lincolnloop/python-qrcode/issues/460
 [#461]: https://github.com/lincolnloop/python-qrcode/pull/461
+[#475]: https://github.com/lincolnloop/python-qrcode/pull/475
