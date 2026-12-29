@@ -25,6 +25,21 @@ def embedded(node, mime):
     return base64.b64decode(data, validate=True)
 
 
+@pytest.mark.parametrize("border", [0, 4, 12])
+def test_logo_size_does_not_grow_with_the_border(border):
+    img = qrcode.make(
+        "QR",
+        image_factory="svg",
+        error_correction="H",
+        border=border,
+        embedded_image=LOGO,
+    )
+    overlay = img.get_image()[-1]
+    # A quarter of the 21 modules of version 1, on module boundaries.
+    assert overlay.get("width") == "70"
+    assert overlay.get("x") == str(10 * border + 70)
+
+
 @pytest.mark.parametrize("factory", FACTORIES)
 def test_svg_logo_and_mask_paths(factory, tmp_path):
     logo = tmp_path / "logo.svg"
@@ -46,8 +61,8 @@ def test_svg_logo_and_mask_paths(factory, tmp_path):
     assert overlay.tag == "image"
     assert embedded(overlay, "svg+xml") == LOGO
     assert overlay.get("preserveAspectRatio") == "xMidYMid meet"
-    assert overlay.get("width") == overlay.get("height") == "90"
-    assert overlay.get("x") == overlay.get("y") == "100"
+    assert overlay.get("width") == overlay.get("height") == "70"
+    assert overlay.get("x") == overlay.get("y") == "110"
     tile = root.find("defs/pattern")
     assert tile.get("patternUnits") == "userSpaceOnUse"
     paint = img.path if factory.startswith("svg-path") else root

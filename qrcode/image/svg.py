@@ -454,7 +454,7 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
             from qrcode.image._svg_images import add_image  # noqa: PLC0415
 
             offset, size = logo_box(
-                self.pixel_size, self.box_size, self.embedded_image_ratio
+                self.pixel_size, self.box_size, self.embedded_image_ratio, self.border
             )
             add_image(self._img, self._logo, size, offset)
 

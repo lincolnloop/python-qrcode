@@ -65,17 +65,17 @@ def test_render_styled_with_embedded_image():
 @pytest.mark.parametrize(
     ("size", "expected_box"),
     [
-        ((3, 1), (100, 130, 190, 160)),
-        ((1, 3), (130, 100, 160, 190)),
-        ((1, 1), (100, 100, 190, 190)),
-        ((1000, 1), (100, 144, 190, 145)),
+        ((3, 1), (110, 133, 180, 156)),
+        ((1, 3), (133, 110, 156, 180)),
+        ((1, 1), (110, 110, 180, 180)),
+        ((1000, 1), (110, 144, 180, 145)),
     ],
 )
 def test_embedded_image_proportions(size, expected_box):
     from PIL import ImageChops
 
     qr = qrcode.QRCode(version=1, box_size=10, error_correction=qrcode.ERROR_CORRECT_H)
-    # With version 1 and the default border, the centered logo fits a 90px square.
+    # The 21 modules of version 1 are 210px, so the centered logo fits a 70px square.
     qr.add_data("QR")
     plain = qr.make_image(image_factory=PilImage).get_image().convert("RGB")
     with_logo = qr.make_image(
@@ -95,16 +95,16 @@ def test_embedded_image_proportions(size, expected_box):
     ],
 )
 def test_embedded_image_transparency(mode, options, back_color):
-    # With version 1 and the default border, the logo fills a 90px square.
-    logo = Image.new("RGBA", (90, 90), (255, 255, 255, 0))
-    logo.paste("black", (30, 30, 60, 60))
+    # The 21 modules of version 1 are 210px, so the logo fills a 70px square.
+    logo = Image.new("RGBA", (70, 70), (255, 255, 255, 0))
+    logo.paste("black", (20, 20, 50, 50))
     stream = io.BytesIO()
     logo.convert(mode).save(stream, format="PNG", **options)
     qr = qrcode.QRCode(version=1, box_size=10, error_correction=qrcode.ERROR_CORRECT_H)
     qr.add_data("QR")
     plain = qr.make_image(image_factory=PilImage, back_color=back_color)
     expected = plain.get_image().convert("RGBA")
-    expected.alpha_composite(logo, (100, 100))
+    expected.alpha_composite(logo, (110, 110))
 
     img = qr.make_image(
         image_factory=PilImage, back_color=back_color, embedded_image=Image.open(stream)

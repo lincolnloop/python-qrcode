@@ -373,7 +373,9 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
             return
         total_width, _ = self._img.size
         total_width = int(total_width)
-        _, logo_width = logo_box(total_width, self.box_size, self.embedded_image_ratio)
+        _, logo_width = logo_box(
+            total_width, self.box_size, self.embedded_image_ratio, self.border
+        )
         region = eight_bit(self.embedded_image).convert("RGBA")
         width = height = logo_width
         if region.width > region.height:

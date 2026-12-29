@@ -5,6 +5,12 @@
 
 **Fixed:**
 
+- `embedded_image_ratio` is a fraction of the width of the code, as documented,
+  rather than of the whole image. A larger border used to make the logo
+  larger, until it covered too much of the code to be read. With the default
+  border, logos are now a little smaller: 7 modules rather than 9 across a
+  version 1 code.
+
 - Named eyes and SVG bars are also drawn in the right place by a subclass which
   overrides `pixel_box()` and calls the drawers itself in `drawrect_context()`.
 
