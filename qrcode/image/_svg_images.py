@@ -51,14 +51,9 @@ def image_uri(image, path):
     elif hasattr(image, "save"):
         # Pillow objects can supply the PNG encoding themselves.
         buffer = io.BytesIO()
-        mode = getattr(image, "mode", None)
-        if (
-            isinstance(mode, str)
-            and mode not in _PNG_MODES
-            and hasattr(image, "convert")
-        ):
-            alpha = getattr(image, "has_transparency_data", False)
-            image = eight_bit(image).convert("RGBA" if alpha else "RGB")
+        if hasattr(image, "getbands") and image.mode not in _PNG_MODES:
+            mode = "RGBA" if image.has_transparency_data else "RGB"
+            image = eight_bit(image).convert(mode)
         image.save(buffer, format="PNG")
         data = buffer.getvalue()
     else:

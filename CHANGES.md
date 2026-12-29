@@ -11,7 +11,7 @@
 
 - The SVG factories take Pillow logos and image colour masks in the modes which
   can't be written as a PNG, such as `PA`, `YCbCr` and `F`, rather than raising
-  `OSError`.
+  `OSError`. (marco8154 in [#465])
 
 - With Pillow, a code with a transparent logo can be saved as a JPEG, rather
   than raising `OSError`. The image is now `RGB`, not `RGBA`, unless the colours
@@ -844,3 +844,4 @@
 [#458]: https://github.com/lincolnloop/python-qrcode/pull/458
 [#460]: https://github.com/lincolnloop/python-qrcode/issues/460
 [#461]: https://github.com/lincolnloop/python-qrcode/pull/461
+[#465]: https://github.com/lincolnloop/python-qrcode/pull/465

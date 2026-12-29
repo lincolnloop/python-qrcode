@@ -7,6 +7,7 @@ import pytest
 
 import qrcode
 from qrcode.image.styles.colormasks import HorizontalGradientColorMask, ImageColorMask
+from qrcode.image.styles.embedded import eight_bit
 
 FACTORIES = ("svg", "svg-fill", "svg-fragment", "svg-path", "svg-path-fill")
 LOGO = b"""<?xml version="1.0"?>
@@ -214,17 +215,24 @@ def test_svg_jpeg_and_pillow_source():
 def test_svg_pillow_modes(mode):
     """A Pillow image which can't be written as a PNG as it is, is converted."""
     image = pytest.importorskip("PIL.Image")
-    source = image.new("RGBA", (4, 4), (255, 0, 0, 128)) if mode == "RGBa" else None
-    source = source.convert(mode) if source else image.new(mode, (4, 4))
+    source = image.new("RGBA", (4, 4), (255, 0, 0, 128)).convert(mode)
     img = qrcode.make(
         "QR", image_factory="svg", error_correction="H", embedded_image=source
     )
     data = embedded(img.get_image()[-1], "png")
     result = image.open(io.BytesIO(data))
-    alpha = mode in ("PA", "RGBa")
-    assert result.mode == ("RGBA" if alpha else "RGB")
-    if mode == "RGBa":
-        assert result.getpixel((0, 0)) == (255, 0, 0, 128)
+    assert result.mode == ("RGBA" if mode in ("PA", "RGBa") else "RGB")
+    expected = eight_bit(source).convert(result.mode)
+    assert result.getpixel((0, 0)) == expected.getpixel((0, 0))
+
+
+def test_svg_logo_which_can_only_be_saved():
+    """An object needs no more of Pillow's API than a save() method."""
+    logo = qrcode.make("test", image_factory="png")
+    img = qrcode.make(
+        "QR", image_factory="svg", error_correction="H", embedded_image=logo
+    )
+    assert embedded(img.get_image()[-1], "png") == logo.to_bytes()
 
 
 def test_png_image_mask_error():
