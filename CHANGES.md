@@ -23,9 +23,10 @@
 - Whatever a `PilImage` subclass draws in its `__init__` is kept. Plain black
   codes, and large ones in colour, were drawn over it.
 
-- Setting `border` to a negative value after constructing a code is rejected
-  by `make_image()` and `get_matrix()`, as a negative `box_size` already was,
-  rather than silently producing a borderless code.
+- `make_image()` and `get_matrix()` raise `ValueError` for a `border` which was
+  set to a negative number after the code was constructed. Most images had the
+  edges of the code cut off, and the matrix had no border.
+  (Jelly-RayTian in [#468])
 
 
 ## 9.0rc3 (23 December 2026)
@@ -844,3 +845,4 @@
 [#458]: https://github.com/lincolnloop/python-qrcode/pull/458
 [#460]: https://github.com/lincolnloop/python-qrcode/issues/460
 [#461]: https://github.com/lincolnloop/python-qrcode/pull/461
+[#468]: https://github.com/lincolnloop/python-qrcode/pull/468
