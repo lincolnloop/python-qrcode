@@ -700,6 +700,38 @@ def test_qr_version_errors(capsys, args, message):
     assert message in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("version", "level", "message"),
+    [
+        (1, "L", "M1 only detects errors"),
+        (1, "M", "M1 only detects errors"),
+        (1, "Q", "M1 only detects errors"),
+        (1, "H", "M1 only detects errors"),
+        (2, "Q", "M2 has no error correction level Q: use L or M"),
+        (2, "H", "M2 has no error correction level H: use L or M"),
+        (3, "Q", "M3 has no error correction level Q: use L or M"),
+        (3, "H", "M3 has no error correction level H: use L or M"),
+        (4, "H", "no error correction level H: use L, M or Q"),
+    ],
+)
+def test_level_which_a_micro_qr_version_lacks(capsys, version, level, message):
+    with pytest.raises(SystemExit):
+        main(["1", f"--qr-version=M{version}", f"--error-correction={level}"])
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("version", "level"), [(2, "M"), (3, "M"), (4, "Q")])
+def test_highest_level_of_a_micro_qr_version(tmp_path, version, level):
+    out = tmp_path / "code.svg"
+    args = [f"--qr-version=M{version}", f"--error-correction={level}"]
+    main(["1", *args, f"--output={out}"])
+    qr = qrcode.MicroQRCode(
+        version=version, error_correction=level, image_factory="svg-path"
+    )
+    qr.add_data("1")
+    assert out.read_bytes() == qr.make_image().to_bytes()
+
+
 def test_eye_styles(tmp_path):
     out = tmp_path / "code.svg"
     main(["testtext", "--eye=rounded", "--eye-center=circle", f"--output={out}"])

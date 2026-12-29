@@ -557,7 +557,17 @@ def _symbol_option_errors(opts) -> Iterable[str]:
         if opts.mask_pattern is not None:
             yield "--mask-pattern can't be used with --rmqr: it has one mask pattern"
     elif opts.micro:
-        if opts.error_correction == "H":
+        if opts.qr_version == 1 and opts.error_correction is not None:
+            yield (
+                "Micro QR version M1 only detects errors, so it has no "
+                "--error-correction level: leave it out, or use M2 to M4"
+            )
+        elif opts.qr_version in (2, 3) and opts.error_correction in ("Q", "H"):
+            yield (
+                f"Micro QR version M{opts.qr_version} has no error correction "
+                f"level {opts.error_correction}: use L or M, or M4 for Q"
+            )
+        elif opts.error_correction == "H":
             yield "A Micro QR Code has no error correction level H: use L, M or Q"
         if opts.mask_pattern is not None and opts.mask_pattern > 3:
             yield (

@@ -63,6 +63,10 @@
   which its EXIF orientation says, rather than leaving a photo on its side.
   (tm-droid in [#474])
 
+- `qr` with a Micro QR version which lacks the `--error-correction` level asked
+  for, such as `--qr-version=M2 --error-correction=Q`, gives an error, not a
+  traceback. (estevecastells in [#471])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -887,5 +891,6 @@
 [#466]: https://github.com/lincolnloop/python-qrcode/pull/466
 [#467]: https://github.com/lincolnloop/python-qrcode/pull/467
 [#468]: https://github.com/lincolnloop/python-qrcode/pull/468
+[#471]: https://github.com/lincolnloop/python-qrcode/pull/471
 [#472]: https://github.com/lincolnloop/python-qrcode/issues/472
 [#474]: https://github.com/lincolnloop/python-qrcode/pull/474
