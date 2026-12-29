@@ -469,13 +469,16 @@ def _kanji_code(high: int, low: int) -> int | None:
     return None
 
 
-def to_bytestring(data):
+def to_bytestring(data, encoding="utf-8"):
     """
-    Convert data to a (utf-8 encoded) byte-string if it isn't a byte-string
-    already.
+    Convert data to a byte-string: the bytes of a ``bytearray`` or a
+    ``memoryview``, and the encoded text of anything else which isn't a
+    byte-string already.
     """
+    if isinstance(data, (bytearray, memoryview)):
+        return bytes(data)
     if not isinstance(data, bytes):
-        data = str(data).encode("utf-8")
+        data = str(data).encode(encoding)
     return data
 
 
@@ -507,13 +510,12 @@ class QRData:
         """
         if mode == MODE_KANJI:
             if check_data:
-                if not isinstance(data, bytes):
-                    try:
-                        data = str(data).encode("shift_jis")
-                    except UnicodeEncodeError as e:
-                        raise ValueError(
-                            f"Provided data can not be represented in mode {mode}"
-                        ) from e
+                try:
+                    data = to_bytestring(data, "shift_jis")
+                except UnicodeEncodeError as e:
+                    raise ValueError(
+                        f"Provided data can not be represented in mode {mode}"
+                    ) from e
                 if len(data) % 2 or any(
                     _kanji_code(data[i], data[i + 1]) is None
                     for i in range(0, len(data), 2)

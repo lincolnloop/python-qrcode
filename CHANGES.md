@@ -39,6 +39,9 @@
   with the body too. Bars now reach the alignment patterns they touch.
   (marco8154 in [#462])
 
+- `bytearray` and `memoryview` data is encoded as its bytes, like `bytes`,
+  rather than as text such as `bytearray(b'...')`. (marco8154 in [#463])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -857,5 +860,6 @@
 [#460]: https://github.com/lincolnloop/python-qrcode/issues/460
 [#461]: https://github.com/lincolnloop/python-qrcode/pull/461
 [#462]: https://github.com/lincolnloop/python-qrcode/pull/462
+[#463]: https://github.com/lincolnloop/python-qrcode/pull/463
 [#468]: https://github.com/lincolnloop/python-qrcode/pull/468
 [#472]: https://github.com/lincolnloop/python-qrcode/issues/472
