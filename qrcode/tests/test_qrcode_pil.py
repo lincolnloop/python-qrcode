@@ -17,6 +17,20 @@ if Image:
     from qrcode.image.styles import colormasks, moduledrawers
 
 
+@pytest.mark.parametrize("alignment", [None, "body", "square", "rounded"])
+def test_square_body_with_styled_eyes_matches_individual_modules(alignment):
+    class Individual(PilImage):
+        def drawrect_context(self, row, col, qr):
+            super().drawrect_context(row, col, qr)
+
+    qr = qrcode.QRCode(version=7, box_size=3)
+    qr.add_data(UNICODE_TEXT)
+    options = {"eye": "leaf", "eye_color": "red", "alignment": alignment}
+    expected = qr.make_image(image_factory=Individual, **options)
+    actual = qr.make_image(image_factory=PilImage, **options)
+    assert actual.get_image().tobytes() == expected.get_image().tobytes()
+
+
 def test_render_pil():
     qr = qrcode.QRCode()
     qr.add_data(UNICODE_TEXT)
