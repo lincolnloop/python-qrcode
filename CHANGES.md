@@ -16,6 +16,7 @@
 - The SVG `horizontal-bars` and `vertical-bars` bodies draw the modules straight
   after an alignment pattern, which were left out unless the pattern was drawn
   with the body too. Bars now reach the alignment patterns they touch.
+  (marco8154 in [#462])
 
 - 16-bit greyscale logos and image colour masks are scaled to 8 bits by the
   Pillow factory, rather than coming out almost entirely white. So are those
@@ -844,3 +845,4 @@
 [#458]: https://github.com/lincolnloop/python-qrcode/pull/458
 [#460]: https://github.com/lincolnloop/python-qrcode/issues/460
 [#461]: https://github.com/lincolnloop/python-qrcode/pull/461
+[#462]: https://github.com/lincolnloop/python-qrcode/pull/462

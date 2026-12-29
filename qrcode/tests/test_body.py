@@ -8,6 +8,7 @@ import pytest
 import qrcode
 from qrcode.console_scripts import main
 from qrcode.image.styles.body import BODY_SHAPES
+from qrcode.image.svg import SvgPathImage
 from qrcode.tests.test_qrcode_pure_png import read_png
 
 BODIES = (
@@ -221,3 +222,19 @@ def test_svg_bar_ends_beside_alignment_pattern():
     path = img.path.get("d")
     assert "M145,171h15v8h-15a5,4 0 0 1 0,-8z" in path
     assert "M210,171h15a5,4 0 0 1 0,8h-15z" in path
+
+
+def test_svg_bar_starts_after_a_module_left_out():
+    """The rest of a bar is drawn if a subclass leaves out its first module."""
+
+    class Gap(SvgPathImage):
+        def drawrect_context(self, row, col, qr):
+            if col != 8:
+                super().drawrect_context(row, col, qr)
+
+    qr = qrcode.QRCode(version=1, box_size=10, border=0)
+    qr.add_data("bars")
+    qr.make()
+    qr.modules[10] = [8 <= col < 12 for col in range(21)]
+    img = qr.make_image(image_factory=Gap, body="horizontal-bars")
+    assert "M90,101h25a5,4 0 0 1 0,8h-25z" in img.path.get("d")

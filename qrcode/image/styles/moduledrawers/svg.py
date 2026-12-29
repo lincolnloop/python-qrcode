@@ -155,6 +155,8 @@ class SvgConnectedDrawer(QRModuleDrawer):
     def initialize(self, img):
         super().initialize(img)
         self.paths = {}
+        # The modules, after its first, which each bar drawn so far covers.
+        self.covered = set()
 
     def drawrect(self, box, is_active):
         if not is_active:
@@ -162,7 +164,7 @@ class SvgConnectedDrawer(QRModuleDrawer):
         shape = self.shape
         if shape.join_x != shape.join_y:
             # One path per run avoids hairline seams at fractional zoom.
-            self._bar(box[0])
+            self._bar(box[0], is_active)
             return
         corners = shape.corners(is_active.N, is_active.E, is_active.S, is_active.W)
         if corners not in self.paths:
@@ -171,34 +173,28 @@ class SvgConnectedDrawer(QRModuleDrawer):
         x, y = box[0]
         self.img._add_shape_path(f"M{x + dx:g},{y + dy:g}{path}")
 
-    def _bar(self, origin):
+    def _bar(self, origin, is_active):
         x, y = origin
         img = self.img
         box = img.box_size
         row, col = y // box - img.border, x // box - img.border
+        if (row, col) in self.covered:
+            return
         horizontal = self.shape.join_x
         step_y, step_x = (0, 1) if horizontal else (1, 0)
-
-        def neighbor(row, col):
-            """Whether a module is dark, and whether this drawer draws it."""
-            dark = (
-                0 <= row < img.modules_height
-                and 0 <= col < img.width
-                and bool(img.modules[row][col])
-            )
-            return dark, dark and img._drawer_for(row, col) is self
-
-        joined_before, ours = neighbor(row - step_y, col - step_x)
-        if ours:
-            # The path of the first module in the run covers this one.
-            return
+        joined_before = is_active.W if horizontal else is_active.N
         length = 0
         while True:
             row += step_y
             col += step_x
-            joined_after, ours = neighbor(row, col)
-            if not ours:
+            joined_after = (
+                row < img.modules_height
+                and col < img.width
+                and bool(img.modules[row][col])
+            )
+            if not joined_after or img._drawer_for(row, col) is not self:
                 break
+            self.covered.add((row, col))
             length += box
         rx, ry = self.shape.width * box / 2, self.shape.height * box / 2
         # An end which meets a module of another drawer, such as one in an
