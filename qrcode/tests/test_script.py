@@ -6,6 +6,7 @@ import sys
 import xml.etree.ElementTree as ET
 from importlib import metadata
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
@@ -258,6 +259,16 @@ def test_text_to_stringio():
 @pytest.mark.parametrize("factory", ["svg", "svg-path", "svg-fragment"])
 def test_svg_to_stringio(factory):
     with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+        main([f"--factory={factory}", "testtext"])
+    img = qrcode.make("testtext", image_factory=factory)
+    assert out.getvalue() == img.to_bytes().decode()
+
+
+@pytest.mark.parametrize("factory", ["text", "svg"])
+def test_redirected_stdout_with_only_write_and_flush(factory):
+    out = io.StringIO()
+    stream = SimpleNamespace(write=out.write, flush=out.flush)
+    with mock.patch("sys.stdout", stream):
         main([f"--factory={factory}", "testtext"])
     img = qrcode.make("testtext", image_factory=factory)
     assert out.getvalue() == img.to_bytes().decode()
