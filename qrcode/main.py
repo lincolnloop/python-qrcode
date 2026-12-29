@@ -487,6 +487,7 @@ class QRCode(Generic[GenericImage]):
 
     @property
     def version(self) -> int:
+        self._sync_items()
         if self._version is None:
             self.best_fit()
         return cast("int", self._version)
