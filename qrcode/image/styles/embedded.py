@@ -1,5 +1,7 @@
 """Shared sizing and scan warning for images placed over the QR code."""
 
+from contextlib import suppress
+
 # The most bytes of a logo or image mask which the PNG and SVG factories read.
 MAX_ARTWORK_BYTES = 16 * 1024 * 1024
 
@@ -24,6 +26,21 @@ def eight_bit(image):
     if transparent is not None:
         grey.info["transparency"] = (transparent + 128) // 257
     return grey
+
+
+def upright(image):
+    """
+    Turn a photo opened with Pillow the way up which its EXIF data says.
+    """
+    from PIL import ImageOps  # noqa: PLC0415
+
+    # Outside the suppress(), so that an image which can't be read still raises.
+    image.load()
+    # Pillow raises all sorts of errors for corrupt EXIF data, which is no reason
+    # to refuse the image. Some come after it has been turned in place.
+    with suppress(Exception):
+        ImageOps.exif_transpose(image, in_place=True)
+    return image
 
 
 def logo_box(size, box_size, ratio):

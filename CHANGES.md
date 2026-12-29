@@ -25,6 +25,7 @@
 
 - With Pillow, a logo or image colour mask read from a file is turned the way up
   which its EXIF orientation says, rather than leaving a photo on its side.
+  (tm-droid in [#474])
 
 
 ## 9.0rc3 (23 December 2026)
@@ -843,3 +844,4 @@
 [#458]: https://github.com/lincolnloop/python-qrcode/pull/458
 [#460]: https://github.com/lincolnloop/python-qrcode/issues/460
 [#461]: https://github.com/lincolnloop/python-qrcode/pull/461
+[#474]: https://github.com/lincolnloop/python-qrcode/pull/474

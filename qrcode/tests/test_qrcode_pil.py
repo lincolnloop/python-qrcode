@@ -302,6 +302,16 @@ def test_artwork_from_file_follows_exif_orientation(tmp_path, use, orientation, 
     assert make("photo.png").tobytes() == make("upright.png").tobytes()
 
 
+def test_logo_with_corrupt_exif(tmp_path):
+    source = Image.new("RGB", (40, 80), "red")
+    path = tmp_path / "logo.png"
+    source.save(path, exif=b"not EXIF data")
+    img = qrcode.make(
+        "QR", error_correction="H", image_factory=PilImage, embedded_image_path=path
+    )
+    assert img.embedded_image.tobytes() == source.tobytes()
+
+
 @pytest.mark.parametrize(
     ("kwargs", "expected"),
     [

@@ -2,7 +2,7 @@ import math
 import warnings
 from typing import NamedTuple
 
-from qrcode.image.styles.embedded import eight_bit
+from qrcode.image.styles.embedded import eight_bit, upright
 
 # The gradient masks were misspelled before 9.0.
 _RENAMED = {
@@ -254,16 +254,14 @@ class ImageColorMask(QRColorMask):
 
     def initialize(self, styledPilImage, image):
         # The PNG and SVG writers read the source directly.
-        from PIL import Image, ImageOps  # noqa: PLC0415
+        from PIL import Image  # noqa: PLC0415
 
         self.paint_color = styledPilImage.paint_color
         if self.color_mask_image is not None:
             source = eight_bit(self.color_mask_image).convert(image.mode)
         else:
             with Image.open(self.color_mask_path) as original:
-                # Turn a photo the way up which its EXIF data says.
-                ImageOps.exif_transpose(original, in_place=True)
-                source = eight_bit(original).convert(image.mode)
+                source = eight_bit(upright(original)).convert(image.mode)
         self.color_img = source.resize(image.size)
 
     def get_fg_pixel(self, image, x, y):
