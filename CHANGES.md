@@ -23,6 +23,12 @@
 - Whatever a `PilImage` subclass draws in its `__init__` is kept. Plain black
   codes, and large ones in colour, were drawn over it.
 
+- Data added or changed after a code was made, or after its `version` was read,
+  is fitted afresh. The code could keep a size which was too small or larger
+  than needed, or go on returning the old matrix. This starts again from the
+  `version` the code was given, so a code which had grown past it no longer fits
+  more data with `make(fit=False)`. (juliuspfaff in [#469])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -840,3 +846,4 @@
 [#458]: https://github.com/lincolnloop/python-qrcode/pull/458
 [#460]: https://github.com/lincolnloop/python-qrcode/issues/460
 [#461]: https://github.com/lincolnloop/python-qrcode/pull/461
+[#469]: https://github.com/lincolnloop/python-qrcode/pull/469
