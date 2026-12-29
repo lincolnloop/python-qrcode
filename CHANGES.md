@@ -67,6 +67,10 @@
   for, such as `--qr-version=M2 --error-correction=Q`, gives an error, not a
   traceback. (estevecastells in [#471])
 
+- `qr --logo` no longer raises the error correction level to H for text output,
+  which has no logo. Data which only fits at the default level was an error.
+  (Chorispora in [#475])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -894,3 +898,4 @@
 [#471]: https://github.com/lincolnloop/python-qrcode/pull/471
 [#472]: https://github.com/lincolnloop/python-qrcode/issues/472
 [#474]: https://github.com/lincolnloop/python-qrcode/pull/474
+[#475]: https://github.com/lincolnloop/python-qrcode/pull/475

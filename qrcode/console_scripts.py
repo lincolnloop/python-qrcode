@@ -382,9 +382,11 @@ def _run(opts, raise_error) -> None:
     # Text the script chose itself, which ignores the image styling options.
     implicit_text = not opts.factory and image_factory is qrcode.image.TextImage
 
-    # A logo covers part of the code, so it is best read with the most error
-    # correction. A Micro QR Code has no H, and goes on choosing its own.
-    level = opts.error_correction or ("H" if opts.logo and not opts.micro else None)
+    # A rendered logo covers part of the code, so it is best read with the
+    # most error correction. Micro QR codes have no H, and implicit text
+    # output does not render a logo.
+    logo_level = "H" if opts.logo and not (opts.micro or implicit_text) else None
+    level = opts.error_correction or logo_level
     try:
         if opts.rmqr:
             qr = qrcode.RMQRCode(
