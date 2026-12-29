@@ -32,6 +32,13 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "pyproject.toml"
 
+      # Tests which scan the codes are skipped without these.
+      - name: Install scan tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends zbar-tools librsvg2-bin
+
       - name: Test with pil
         run: uv run --isolated --no-default-groups --group test --extra pil pytest
 
