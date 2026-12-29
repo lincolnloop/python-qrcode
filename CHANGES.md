@@ -26,6 +26,7 @@
 - A `QRCode` subclass which overrides how the finder, alignment or timing
   patterns are set no longer changes the other codes made after it. Its own
   codes always get its patterns, whichever code of that version is made first.
+  (KrishnDhola in [#467])
 
 
 ## 9.0rc3 (23 December 2026)
@@ -844,3 +845,4 @@
 [#458]: https://github.com/lincolnloop/python-qrcode/pull/458
 [#460]: https://github.com/lincolnloop/python-qrcode/issues/460
 [#461]: https://github.com/lincolnloop/python-qrcode/pull/461
+[#467]: https://github.com/lincolnloop/python-qrcode/pull/467
