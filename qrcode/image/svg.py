@@ -14,6 +14,7 @@ import qrcode.image.base
 from qrcode.image.base import _external_stacklevel, _format_or_kind
 from qrcode.image.styles.colormasks import ImageColorMask, _Gradient, _mask_colors
 from qrcode.image.styles.embedded import logo_box, logo_warnings, validate_ratio
+from qrcode.image.styles.eyes import EyeDrawer
 from qrcode.image.styles.moduledrawers import svg as svg_drawers
 
 if TYPE_CHECKING:
@@ -434,10 +435,13 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         subpaths = getattr(self, "_subpaths", [])
         elements, paths = len(self._img), len(subpaths)
         super().drawrect_context(row, col, qr)
-        self._eye_elements += self._img[elements:]
-        del self._img[elements:]
+        self._take_eye_elements(elements)
         self._eye_subpaths += subpaths[paths:]
         del subpaths[paths:]
+
+    def _take_eye_elements(self, start):
+        self._eye_elements += self._img[start:]
+        del self._img[start:]
 
     def _add_eyes(self):
         if self._eye_fill is None or not self._eye_elements:
@@ -508,10 +512,13 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         # with the text of each row and column worked out once.
         drawers = (self.module_drawer, self.eye_drawer, self.alignment_drawer)
         if (
-            self._eye_fill is not None
-            or type(self).drawrect_context is not SvgFragmentImage.drawrect_context
+            type(self).drawrect_context is not SvgFragmentImage.drawrect_context
             or type(self).pixel_box is not SvgFragmentImage.pixel_box
-            or any(type(d) is not svg_drawers.SvgSquareDrawer for d in drawers)
+            or type(self.module_drawer) is not svg_drawers.SvgSquareDrawer
+            or any(
+                type(d) not in (svg_drawers.SvgSquareDrawer, EyeDrawer)
+                for d in drawers[1:]
+            )
         ):
             return False
         width = len(self.modules[0])
@@ -523,11 +530,13 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
             ]
 
         tables = [
-            (starts(d, width), starts(d, len(self.modules)), d.unit_size, d.tag)
-            for d in drawers
+            None
+            if type(d) is EyeDrawer or (i == 1 and self._eye_fill is not None)
+            else (starts(d, width), starts(d, len(self.modules)), d.unit_size, d.tag)
+            for i, d in enumerate(drawers)
         ]
         # The drawers draw the same square if they are the same size.
-        same = len({d.size_ratio for d in drawers}) == 1
+        same = tables[0] == tables[1] == tables[2]
         add = ET.SubElement
         root = self._img
         for row, modules in enumerate(self.modules):
@@ -538,7 +547,16 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
                     kind = 1
                 else:
                     kind = 2 if self.is_alignment(row, col) else 0
-                xs, ys, size, tag = tables[kind]
+                table = tables[kind]
+                if table is None:
+                    # Let the drawer handle whole patterns and separately
+                    # colored eyes, keeping their place in the drawing order.
+                    start = len(root)
+                    drawers[kind].drawrect(self.pixel_box(row, col), True)
+                    if kind == 1 and self._eye_fill is not None:
+                        self._take_eye_elements(start)
+                    continue
+                xs, ys, size, tag = table
                 add(
                     root,
                     tag,
