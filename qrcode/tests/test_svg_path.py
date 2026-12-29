@@ -7,7 +7,6 @@ import re
 import xml.etree.ElementTree as ET
 from decimal import Decimal
 from itertools import accumulate
-from operator import xor
 
 import pytest
 
@@ -60,7 +59,8 @@ def path_matrix(source, size):
     for an image of ``size`` modules, quiet zone included.
 
     Fails unless every line of the path follows the grid of modules, so that a
-    module is either wholly filled or not at all.
+    module is either wholly filled or not at all, and unless the non-zero and
+    the even-odd fill rules fill the same modules.
     """
     root = ET.fromstring(source)
     path = root.find(f"{SVG}path")
@@ -68,17 +68,20 @@ def path_matrix(source, size):
     scale = Decimal(
         re.fullmatch(r"scale\((.+)\)", path.get("transform", "scale(1)"))[1]
     )
-    # Each vertical line flips the modules to its right (the even-odd rule,
-    # which is also right for shapes that do not overlap).
-    flips = [[False] * (size + 1) for _ in range(size)]
+    # Each vertical line changes how often the path winds around the modules to
+    # its right.
+    turns = [[0] * (size + 1) for _ in range(size)]
     for polygon in parse_path(path.get("d")):
         points = [(x * scale / box_size, y * scale / box_size) for x, y in polygon]
         for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1], strict=True):
             assert x0 == x1 or y0 == y1, "The path has a diagonal line"
             assert {x0 % 1, y0 % 1} == {0}, "The path leaves the grid"
             for row in range(int(min(y0, y1)), int(max(y0, y1))):
-                flips[row][int(x0)] ^= True
-    return [list(accumulate(row[:-1], xor)) for row in flips]
+                turns[row][int(x0)] += 1 if y1 > y0 else -1
+    windings = [list(accumulate(row[:-1])) for row in turns]
+    matrix = [[winding != 0 for winding in row] for row in windings]
+    assert matrix == [[winding % 2 == 1 for winding in row] for row in windings]
+    return matrix
 
 
 def make_path(image_factory, modules, *, border=0, box_size=1, **kwargs):
@@ -121,7 +124,7 @@ def test_path_is_small():
 
     assert qr.version == 4
     # A square for each module took 11078 bytes.
-    assert len(str(img)) <= 1581
+    assert len(str(img)) <= 1678
 
 
 def test_path_is_scaled_to_the_box_size():
@@ -178,13 +181,24 @@ def test_path_keeps_the_width_and_height():
 
 
 def test_path_runs_straight_through_diagonal_modules():
-    # Two modules which only touch at a corner are drawn as a figure of eight.
+    # Two modules which only touch at a corner are drawn as a figure of eight,
+    # one clockwise and the other anticlockwise.
     modules = [[True, False], [False, True]]
     img = make_path(svg.SvgPathImage, modules)
 
     assert img.path.get("d") == "M0 0h1v2h1v-1h-2z"
     assert img.path.get("fill-rule") == "evenodd"
     assert path_matrix(str(img), 2) == modules
+
+
+def test_path_turns_where_an_area_touches_itself():
+    # Both of the modules which touch are in one area, drawn one way round, so
+    # the outline turns there, and draws the hole as part of the same loop.
+    modules = [[True, True, True], [True, False, True], [True, True, False]]
+    img = make_path(svg.SvgPathImage, modules)
+
+    assert img.path.get("d").count("z") == 1
+    assert path_matrix(str(img), 3) == modules
 
 
 @pytest.mark.parametrize(

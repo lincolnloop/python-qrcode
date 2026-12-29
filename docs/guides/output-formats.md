@@ -109,7 +109,7 @@ img = qrcode.make("Some data", image_factory="svg-path")
 img.save("code.svg")
 ```
 
-With full-size square modules and square eyes, `SvgPathImage` merges adjacent dark modules into outlines in a single `<path fill-rule="evenodd">`. This avoids hairline gaps when zooming. Horizontal and vertical bars use one continuous outline per run.
+With full-size square modules and square eyes, `SvgPathImage` merges adjacent dark modules into outlines in a single `<path fill-rule="evenodd">`. This avoids hairline gaps when zooming. The path data (`img.path.get("d")`) can be reused elsewhere with either fill rule. Horizontal and vertical bars use one continuous outline per run.
 
 ### Custom gaps
 
