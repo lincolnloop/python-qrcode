@@ -49,6 +49,11 @@
   can't be written as a PNG, such as `PA`, `YCbCr` and `F`, rather than raising
   `OSError`. (marco8154 in [#465])
 
+- Overriding `drawrect_context()` in an `SvgPathImage` subclass, say to leave
+  modules out, has an effect again, and so does overriding `pixel_box()` in a
+  subclass of `SvgPathImage`, `SvgImage` or `PilImage`. Such a subclass has each
+  module drawn by itself, as in 8.2. (123yoshi in [#466])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -870,5 +875,6 @@
 [#463]: https://github.com/lincolnloop/python-qrcode/pull/463
 [#464]: https://github.com/lincolnloop/python-qrcode/pull/464
 [#465]: https://github.com/lincolnloop/python-qrcode/pull/465
+[#466]: https://github.com/lincolnloop/python-qrcode/pull/466
 [#468]: https://github.com/lincolnloop/python-qrcode/pull/468
 [#472]: https://github.com/lincolnloop/python-qrcode/issues/472
