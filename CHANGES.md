@@ -89,6 +89,9 @@
   is translucent. The image is then `RGBA`, which can't be saved as a JPEG.
   (cosmoh8sgrass in [#470])
 
+- Changing the matrix from `get_matrix()` never changes the code. Without a
+  border, it was the matrix of the code itself. (volkan-creator in [#477])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -920,4 +923,5 @@
 [#474]: https://github.com/lincolnloop/python-qrcode/pull/474
 [#475]: https://github.com/lincolnloop/python-qrcode/pull/475
 [#476]: https://github.com/lincolnloop/python-qrcode/pull/476
+[#477]: https://github.com/lincolnloop/python-qrcode/pull/477
 [#478]: https://github.com/lincolnloop/python-qrcode/pull/478

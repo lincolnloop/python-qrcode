@@ -1022,7 +1022,7 @@ class QRCode(Generic[GenericImage]):
         self._ensure_made()
 
         if not border:
-            return cast("list[list[bool]]", self.modules)
+            return copy_2d_array(cast("list[list[bool]]", self.modules))
 
         # As wide as its first row, as an rMQR Code is wider than it is high.
         width = len(self.modules[0]) + border * 2

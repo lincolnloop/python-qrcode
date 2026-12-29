@@ -730,6 +730,16 @@ def test_get_matrix():
     assert qr.get_matrix() == qr.modules
 
 
+def test_borderless_matrix_is_independent():
+    qr = qrcode.QRCode()
+    qr.add_data("example")
+    matrix = qr.get_matrix(border=0)
+    original = matrix[0][0]
+    matrix[0][0] = not original
+
+    assert qr.get_matrix(border=0)[0][0] == original
+
+
 def test_get_matrix_border():
     qr = qrcode.QRCode(border=1)
     qr.add_data("1")
