@@ -33,8 +33,13 @@ def to_rgba(color) -> tuple[int, int, int, int]:
     Convert a color name, "#rgb", "#rrggbb", or RGB(A) tuple to RGBA.
     """
     if not isinstance(color, str):
-        rgba = tuple(color)
-        if len(rgba) not in (3, 4) or not all(0 <= c <= 255 for c in rgba):
+        try:
+            rgba = tuple(color)
+        except TypeError:
+            raise ValueError(f"Invalid color {color!r}") from None
+        if len(rgba) not in (3, 4) or not all(
+            type(c) is int and 0 <= c <= 255 for c in rgba
+        ):
             raise ValueError(f"Invalid color {color!r}")
         return (*rgba, 255)[:4]
     name = color.lower()
