@@ -471,4 +471,5 @@ class MicroQRCode(VersionChunksQRCode[GenericImage]):
             MASK_PATTERNS[mask_pattern],
             bits,
             length,
+            subclass=type(self) is not MicroQRCode,
         )

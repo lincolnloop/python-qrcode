@@ -343,17 +343,24 @@ def _place_data(
     mask_pattern: int,
     bits: int,
     length: int,
+    subclass: bool,
 ) -> None:
     """
     Set the unset modules of a matrix to the data (the ``length`` bits which
     are ``bits``), masked with a QR Code mask pattern. ``placement`` is where
     the data goes if the matrix is as it was made for, and otherwise it is
     worked out again by the ``walk`` (something has set other modules, a
-    subclass, say).
+    subclass, say). For a ``subclass``, every module is checked: it may have
+    moved some along a row, which leaves as many unset.
     """
     mask_func = util.mask_func(mask_pattern)
     rows, cols, unset, masks = placement
-    if [row.count(None) for row in modules] != unset:
+    if [row.count(None) for row in modules] != unset or (
+        subclass
+        and any(
+            modules[row][col] is not None for row, col in zip(rows, cols, strict=True)
+        )
+    ):
         rows, cols = _data_modules(modules, *walk)
         masks = {}
         if not rows:
@@ -1005,6 +1012,7 @@ class QRCode(Generic[GenericImage]):
             mask_pattern,
             _codeword_bits(data),
             len(data) * 8,
+            subclass=type(self) is not QRCode,
         )
 
     def get_matrix(self, border: int | None = None) -> list[list[bool]]:

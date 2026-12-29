@@ -662,4 +662,5 @@ class RMQRCode(VersionChunksQRCode[GenericImage]):
             MASK_PATTERN,
             _codeword_bits(data),
             len(data) * 8,
+            subclass=type(self) is not RMQRCode,
         )

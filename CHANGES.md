@@ -96,6 +96,10 @@
   numbers, such as `(1.5, 0, 0)`, rather than a `TypeError` which didn't say
   which colour was wrong. (rafixbo in [#479])
 
+- Data is no longer drawn over an alignment pattern, or anything else, which a
+  subclass of `QRCode`, `MicroQRCode` or `RMQRCode` moves sideways. Making such
+  a code usually raised a `TypeError`. ([#480])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -930,3 +934,4 @@
 [#477]: https://github.com/lincolnloop/python-qrcode/pull/477
 [#478]: https://github.com/lincolnloop/python-qrcode/pull/478
 [#479]: https://github.com/lincolnloop/python-qrcode/pull/479
+[#480]: https://github.com/lincolnloop/python-qrcode/issues/480

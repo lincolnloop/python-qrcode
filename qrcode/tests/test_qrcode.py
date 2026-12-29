@@ -1180,3 +1180,48 @@ def test_overridden_patterns_are_not_shared(subclass_first):
             dark[factory] = qr.get_matrix(border=0)[6][8]
 
     assert dark == {LightTiming: False, qrcode.QRCode: True}
+
+
+def test_alignment_pattern_moved_sideways():
+    """Data goes around it, though each row has as much room as usual."""
+
+    class Moved(qrcode.QRCode):
+        def setup_position_adjust_pattern(self):
+            # Centred on column 14, rather than column 18.
+            for row in range(-2, 3):
+                for col in range(-2, 3):
+                    dark = max(abs(row), abs(col)) != 1
+                    self.modules[18 + row][14 + col] = dark
+
+    qr = Moved(version=2)
+    qr.add_data("hello")
+    matrix = qr.get_matrix(border=0)
+
+    assert [row[12:17] for row in matrix[16:21]] == [
+        [True, True, True, True, True],
+        [True, False, False, False, True],
+        [True, False, True, False, True],
+        [True, False, False, False, True],
+        [True, True, True, True, True],
+    ]
+    assert not any(None in row for row in matrix)
+
+
+@pytest.mark.parametrize(
+    ("factory", "version"), [(MicroQRCode, 4), (qrcode.RMQRCode, "R11x43")]
+)
+def test_module_moved_sideways(factory, version):
+    class Moved(factory):
+        def setup_position_probe_pattern(self, row, col):
+            super().setup_position_probe_pattern(row, col)
+            # Part of the separator, and a data module.
+            self.modules[1][7] = None
+            self.modules[1][13] = moved
+
+    # Whichever the data would have been, one of these is different.
+    for moved in (True, False):
+        qr = Moved(version=version)
+        qr.add_data("1")
+        matrix = qr.get_matrix(border=0)
+        assert matrix[1][13] is moved
+        assert not any(None in row for row in matrix)
