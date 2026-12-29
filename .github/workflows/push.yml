@@ -11,12 +11,16 @@ permissions:
 
 jobs:
   test:
-    name: Test Python ${{ matrix.python-version }}
-    runs-on: ubuntu-latest
+    name: Test Python ${{ matrix.python-version }}${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        include:
+          - { os: windows-latest, python-version: "3.14", label: " on Windows" }
+          - { os: macos-latest, python-version: "3.14", label: " on macOS" }
 
     steps:
       - uses: actions/checkout@v7
