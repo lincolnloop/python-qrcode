@@ -23,6 +23,10 @@
 - Whatever a `PilImage` subclass draws in its `__init__` is kept. Plain black
   codes, and large ones in colour, were drawn over it.
 
+- The `png` factory raises `ValueError` for a colour which isn't made of whole
+  numbers, such as `(1.5, 0, 0)`, rather than a `TypeError` which didn't say
+  which colour was wrong. (rafixbo in [#479])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -840,3 +844,4 @@
 [#458]: https://github.com/lincolnloop/python-qrcode/pull/458
 [#460]: https://github.com/lincolnloop/python-qrcode/issues/460
 [#461]: https://github.com/lincolnloop/python-qrcode/pull/461
+[#479]: https://github.com/lincolnloop/python-qrcode/pull/479

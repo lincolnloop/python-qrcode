@@ -189,6 +189,16 @@ def test_invalid_colors(color):
         to_rgba(color)
 
 
+def test_color_of_other_whole_numbers():
+    class Whole:
+        """An integer which isn't an int, like those from numpy."""
+
+        def __index__(self):
+            return 200
+
+    assert to_rgba([Whole(), 0, 0]) == (200, 0, 0, 255)
+
+
 def test_color_names_need_pillow(monkeypatch):
     monkeypatch.setitem(sys.modules, "PIL", None)
     with pytest.raises(ValueError, match="install Pillow"):
