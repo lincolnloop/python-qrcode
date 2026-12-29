@@ -1,5 +1,6 @@
 import math
 import warnings
+from operator import index
 from typing import NamedTuple
 
 from qrcode.image.styles.embedded import eight_bit, upright
@@ -325,13 +326,19 @@ def _mask_colors(mask, fill_color, back_color, *, allow_image=False):
         )
 
     def rgba(color):
+        try:
+            # Any whole numbers, such as those from numpy.
+            values = tuple(map(index, color))
+        except TypeError:
+            raise ValueError(f"Invalid color {color!r}") from None
         if (
             not isinstance(color, (tuple, list))
-            or len(color) not in (3, 4)
-            or not all(type(c) is int and 0 <= c <= 255 for c in color)
+            or len(values) not in (3, 4)
+            or not all(0 <= c <= 255 for c in values)
+            or any(isinstance(c, bool) for c in color)
         ):
             raise ValueError(f"Invalid color {color!r}")
-        return (*color, 255) if len(color) == 3 else tuple(color)
+        return (*values, 255) if len(values) == 3 else values
 
     if allow_image and _is_plain(mask, ImageColorMask):
         return None, rgba(mask.back_color), mask
