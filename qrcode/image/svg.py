@@ -567,6 +567,11 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         self._write_tree(stream, "us-ascii", declaration=False)
 
     def _write_tree(self, stream, encoding: str, declaration: bool) -> None:
+        if not hasattr(stream, "write"):
+            # ElementTree opens a path as text, with other line endings on Windows.
+            with open(stream, "wb") as f:  # noqa: PTH123 (Path rejects bytes PathLike)
+                self._write_tree(f, encoding, declaration)
+            return
         markup = _plain_markup(self._img)
         if markup is None:
             ET.ElementTree(self._img).write(

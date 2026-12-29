@@ -31,13 +31,14 @@ def test_no_change(mock_file):
 @mock.patch(OPEN, new_callable=mock.mock_open, read_data=DATA)
 def test_change(mock_file):
     update_manpage({"name": "qrcode", "new_version": "3.11"})
+    today = dt.datetime.now(tz=dt.UTC)
     expected = re.split(r"([^\n]*(?:\n|$))", DATA)[1::2]
     expected[1] = (
         expected[1]
         .replace("version", "3.11")
         .replace(
             "date",
-            dt.datetime.now(tz=dt.UTC).strftime("%-d %b %Y"),
+            f"{today.day} {today:%b %Y}",
         )
     )
     mock_file().write.assert_has_calls(

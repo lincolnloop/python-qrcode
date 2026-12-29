@@ -105,6 +105,9 @@
   subclass of `QRCode`, `MicroQRCode` or `RMQRCode` moves sideways. Making such
   a code usually raised a `TypeError`. ([#480])
 
+- On Windows, saving an SVG to a path gives the same file as `to_bytes()`,
+  rather than one with a `\r\n` line ending.
+
 **Other changes:**
 
 - Rounded and soft bodies, and bars, are drawn up to 30% faster by the `pil` and
