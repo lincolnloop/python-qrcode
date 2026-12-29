@@ -112,19 +112,17 @@ class QRColorMask:
         return sum(normed) / len(normed)
 
 
-def _is_rgba(color) -> bool:
-    return isinstance(color, (tuple, list)) and len(color) == 4
-
-
 def _color_back(back_color, *fg_colors):
-    """Promote an RGB background to RGBA when any foreground colour has alpha."""
-    has_transparency = any(_is_rgba(color) for color in (back_color, *fg_colors))
-    if (
-        has_transparency
-        and isinstance(back_color, (tuple, list))
-        and len(back_color) == 3
+    """
+    Return the background colour, and whether the image needs an alpha channel:
+    if the background has one, or a foreground colour isn't opaque. An opaque
+    one doesn't, so that the image can still be saved as a JPEG.
+    """
+    has_transparency = len(back_color) == 4
+    if not has_transparency and any(
+        len(color) == 4 and color[3] < 255 for color in fg_colors
     ):
-        back_color = (*back_color, 255)
+        return (*back_color, 255), True
     return back_color, has_transparency
 
 

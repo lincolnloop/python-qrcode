@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import io
+
 import pytest
 
 import qrcode
@@ -7,7 +9,11 @@ import qrcode
 pytest.importorskip("PIL.Image", reason="PIL is not installed")
 
 from qrcode.image.pil import PilImage
-from qrcode.image.styles.colormasks import RadialGradientColorMask, SolidFillColorMask
+from qrcode.image.styles.colormasks import (
+    HorizontalGradientColorMask,
+    RadialGradientColorMask,
+    SolidFillColorMask,
+)
 from qrcode.image.styles.moduledrawers.pil import CircleModuleDrawer
 
 COLORS = [
@@ -83,3 +89,17 @@ def test_solid_fill_preserves_rgba_front_color_on_rgb_background(front):
     ).get_image()
     assert img.mode == "RGBA"
     assert img.getpixel((15, 15)) == (0, 0, 255, 255)
+
+
+@pytest.mark.parametrize(
+    "mask",
+    [
+        SolidFillColorMask(front_color=(255, 0, 0, 255)),
+        HorizontalGradientColorMask(left_color=(255, 0, 0, 255), right_color=(0, 0, 0)),
+        HorizontalGradientColorMask(left_color=(0, 0, 0), right_color=(255, 0, 0, 255)),
+    ],
+)
+def test_opaque_rgba_foreground_can_be_saved_as_jpeg(mask):
+    img = qrcode.make("x", image_factory=PilImage, color_mask=mask)
+    assert img.get_image().mode == "RGB"
+    img.save(io.BytesIO(), format="JPEG")
