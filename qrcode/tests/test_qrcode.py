@@ -411,6 +411,106 @@ def test_optimize_for_the_version():
     ]
 
 
+@pytest.mark.parametrize(
+    ("factory", "more"),
+    [
+        (qrcode.QRCode, b"a" * 24),
+        (MicroQRCode, b"1234567"),
+        (qrcode.RMQRCode, b"a" * 16),
+    ],
+)
+def test_version_refits_when_more_data_is_added(factory, more):
+    qr = factory()
+    qr.add_data("1")
+    previous = qr.version
+    qr.add_data(more)
+
+    fresh = factory()
+    fresh.add_data("1")
+    fresh.add_data(more)
+    assert previous != fresh.version
+    assert qr.version == fresh.version
+    assert qr.get_matrix() == fresh.get_matrix()
+
+
+def test_appending_keeps_an_explicit_version():
+    qr = qrcode.QRCode(version=1)
+    qr.add_data("1")
+    qr.make()
+    qr.add_data(b"a" * 24)
+    assert qr.version == 1
+    with pytest.raises(DataOverflowError):
+        qr.make(fit=False)
+
+
+@pytest.mark.parametrize(
+    ("factory", "large"),
+    [
+        (qrcode.QRCode, b"a" * 24),
+        (MicroQRCode, b"12345678"),
+        (qrcode.RMQRCode, b"a" * 16),
+    ],
+)
+def test_make_can_shrink_after_replacing_data_list(factory, large):
+    qr = factory()
+    qr.add_data(large)
+    qr.make()
+    previous = qr.version
+
+    qr.data_list[:] = [QRData("1")]
+    qr.make()
+    fresh = factory()
+    fresh.add_data(QRData("1"))
+    assert previous != fresh.version
+    assert qr.version == fresh.version
+    assert qr.get_matrix() == fresh.get_matrix()
+
+
+@pytest.mark.parametrize("factory", [qrcode.QRCode, MicroQRCode])
+def test_mask_trials_use_the_current_data_list(factory):
+    qr = factory()
+    qr.add_data("1")
+    qr.make()
+    qr.data_list[0] = QRData("23")
+
+    fresh = factory()
+    fresh.add_data(QRData("23"))
+    assert qr.best_mask_pattern() == fresh.best_mask_pattern()
+    assert qr.get_matrix() == fresh.get_matrix()
+
+
+@pytest.mark.parametrize("factory", [qrcode.QRCode, MicroQRCode, qrcode.RMQRCode])
+@pytest.mark.parametrize("field", ["data", "mode"])
+def test_editing_a_chunk_invalidates_cached_codewords(factory, field):
+    chunk = QRData("123")
+    qr = factory()
+    qr.add_data(chunk)
+    original = qr.get_matrix()
+
+    if field == "data":
+        chunk.data = b"321"
+    else:
+        chunk.mode = MODE_8BIT_BYTE
+    fresh = factory()
+    fresh.add_data(QRData(chunk.data, mode=chunk.mode))
+    assert original != fresh.get_matrix()
+    assert qr.get_matrix() == fresh.get_matrix()
+    assert qr.capacity() == fresh.capacity()
+
+
+def test_edited_optimized_chunk_survives_another_split():
+    qr = qrcode.QRCode()
+    qr.add_data("abc")
+    qr.make()
+    qr.data_list[0].data = b"xyz"
+    qr.add_data("12345")
+
+    fresh = qrcode.QRCode()
+    fresh.add_data(QRData("xyz"))
+    fresh.add_data("12345")
+    assert qr.get_matrix() == fresh.get_matrix()
+
+
 def test_data_list_changed_directly():
     qr = qrcode.QRCode()
     qr.add_data("hello")

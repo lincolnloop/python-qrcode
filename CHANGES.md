@@ -78,6 +78,12 @@
   only `write()` and `flush()`, rather than raising `AttributeError`.
   (vamshi10296 in [#478])
 
+- Data added or changed after a code was made, or after its `version` was read,
+  is fitted afresh. The code could keep a size which was too small or larger
+  than needed, or go on returning the old matrix. This starts again from the
+  `version` the code was given, so a code which had grown past it no longer fits
+  more data with `make(fit=False)`. (juliuspfaff in [#469])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -902,6 +908,7 @@
 [#466]: https://github.com/lincolnloop/python-qrcode/pull/466
 [#467]: https://github.com/lincolnloop/python-qrcode/pull/467
 [#468]: https://github.com/lincolnloop/python-qrcode/pull/468
+[#469]: https://github.com/lincolnloop/python-qrcode/pull/469
 [#471]: https://github.com/lincolnloop/python-qrcode/pull/471
 [#472]: https://github.com/lincolnloop/python-qrcode/issues/472
 [#474]: https://github.com/lincolnloop/python-qrcode/pull/474
