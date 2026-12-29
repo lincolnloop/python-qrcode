@@ -11,6 +11,8 @@ from qrcode.tests.consts import BLACK, RED, UNICODE_TEXT, WHITE
 Image = pytest.importorskip("PIL.Image", reason="PIL is not installed")
 
 if Image:
+    from PIL import features
+
     from qrcode.image.pil import PilImage
     from qrcode.image.styles import colormasks, moduledrawers
 
@@ -498,6 +500,32 @@ def test_save_format_from_suffix(tmp_path, body, name, expected):
     out = tmp_path / name
     img.save(out)
     assert out.read_bytes().startswith(expected)
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("code.eps", b"%!PS-Adobe"),
+        ("code.dds", b"DDS "),
+        pytest.param(
+            "code.jp2",
+            b"\0\0\0\x0cjP  ",
+            marks=pytest.mark.skipif(
+                not features.check("jpg_2000"), reason="Requires OpenJPEG"
+            ),
+        ),
+        ("code.qoi", b"qoif"),
+        ("code.sgi", b"\x01\xda"),
+    ],
+)
+def test_save_black_and_white_without_bilevel_support(tmp_path, name, expected):
+    """Pillow can't write mode "1", which plain codes use, in these formats."""
+    img = qrcode.make("test", image_factory="pil")
+    assert img.mode == "1"
+    out = tmp_path / name
+    img.save(out)
+    assert out.read_bytes().startswith(expected)
+    assert img.mode == "1"
 
 
 @pytest.mark.parametrize("body", ["square", "rounded"])
