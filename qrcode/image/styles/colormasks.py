@@ -87,8 +87,10 @@ class QRColorMask:
 
     # interpolate a color between two colors
     def interp_color(self, col1, col2, norm):
-        # An RGB color mixed into an RGBA one is opaque.
-        if len(col2) < len(col1):
+        # An RGB color mixed with an RGBA one is opaque.
+        if len(col1) < len(col2):
+            col1 = (*col1, 255)
+        elif len(col2) < len(col1):
             col2 = (*col2, 255)
         return tuple(self.interp_num(col1[i], col2[i], norm) for i in range(len(col1)))
 
@@ -110,15 +112,28 @@ class QRColorMask:
         return sum(normed) / len(normed)
 
 
+def _color_back(back_color, *fg_colors):
+    """
+    Return the background colour, and whether the image needs an alpha channel:
+    if the background has one, or a foreground colour isn't opaque. An opaque
+    one doesn't, so that the image can still be saved as a JPEG.
+    """
+    has_transparency = len(back_color) == 4
+    if not has_transparency and any(
+        len(color) == 4 and color[3] < 255 for color in fg_colors
+    ):
+        return (*back_color, 255), True
+    return back_color, has_transparency
+
+
 class SolidFillColorMask(QRColorMask):
     """
     Just fills in the background with one color and the foreground with another
     """
 
     def __init__(self, back_color=(255, 255, 255), front_color=(0, 0, 0)):
-        self.back_color = back_color
+        self.back_color, self.has_transparency = _color_back(back_color, front_color)
         self.front_color = front_color
-        self.has_transparency = len(self.back_color) == 4
 
     def apply_mask(self, image):
         from PIL import Image  # noqa: PLC0415
@@ -162,10 +177,11 @@ class RadialGradientColorMask(QRColorMask):
     def __init__(
         self, back_color=(255, 255, 255), center_color=(0, 0, 0), edge_color=(0, 0, 255)
     ):
-        self.back_color = back_color
+        self.back_color, self.has_transparency = _color_back(
+            back_color, center_color, edge_color
+        )
         self.center_color = center_color
         self.edge_color = edge_color
-        self.has_transparency = len(self.back_color) == 4
 
     def get_fg_pixel(self, image, x, y):
         width, _ = image.size
@@ -185,10 +201,11 @@ class SquareGradientColorMask(QRColorMask):
     def __init__(
         self, back_color=(255, 255, 255), center_color=(0, 0, 0), edge_color=(0, 0, 255)
     ):
-        self.back_color = back_color
+        self.back_color, self.has_transparency = _color_back(
+            back_color, center_color, edge_color
+        )
         self.center_color = center_color
         self.edge_color = edge_color
-        self.has_transparency = len(self.back_color) == 4
 
     def get_fg_pixel(self, image, x, y):
         width, _ = image.size
@@ -208,10 +225,11 @@ class HorizontalGradientColorMask(QRColorMask):
     def __init__(
         self, back_color=(255, 255, 255), left_color=(0, 0, 0), right_color=(0, 0, 255)
     ):
-        self.back_color = back_color
+        self.back_color, self.has_transparency = _color_back(
+            back_color, left_color, right_color
+        )
         self.left_color = left_color
         self.right_color = right_color
-        self.has_transparency = len(self.back_color) == 4
 
     def get_fg_pixel(self, image, x, y):
         width, _ = image.size
@@ -226,10 +244,11 @@ class VerticalGradientColorMask(QRColorMask):
     def __init__(
         self, back_color=(255, 255, 255), top_color=(0, 0, 0), bottom_color=(0, 0, 255)
     ):
-        self.back_color = back_color
+        self.back_color, self.has_transparency = _color_back(
+            back_color, top_color, bottom_color
+        )
         self.top_color = top_color
         self.bottom_color = bottom_color
-        self.has_transparency = len(self.back_color) == 4
 
     def get_fg_pixel(self, image, x, y):
         width, _ = image.size

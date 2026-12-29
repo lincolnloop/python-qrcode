@@ -84,6 +84,11 @@
   `version` the code was given, so a code which had grown past it no longer fits
   more data with `make(fit=False)`. (juliuspfaff in [#469])
 
+- With Pillow, a colour mask with a translucent foreground colour keeps its
+  transparency when the background is opaque, or when only the end of a gradient
+  is translucent. The image is then `RGBA`, which can't be saved as a JPEG.
+  (cosmoh8sgrass in [#470])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -909,6 +914,7 @@
 [#467]: https://github.com/lincolnloop/python-qrcode/pull/467
 [#468]: https://github.com/lincolnloop/python-qrcode/pull/468
 [#469]: https://github.com/lincolnloop/python-qrcode/pull/469
+[#470]: https://github.com/lincolnloop/python-qrcode/pull/470
 [#471]: https://github.com/lincolnloop/python-qrcode/pull/471
 [#472]: https://github.com/lincolnloop/python-qrcode/issues/472
 [#474]: https://github.com/lincolnloop/python-qrcode/pull/474
