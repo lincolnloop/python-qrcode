@@ -59,9 +59,9 @@
   codes always get its patterns, whichever code of that version is made first.
   (KrishnDhola in [#467])
 
-- With Pillow, a logo or image colour mask read from a file is turned the way up
-  which its EXIF orientation says, rather than leaving a photo on its side.
-  (tm-droid in [#474])
+- The `pil` and `png` factories turn a logo or image colour mask read from a file
+  the way up which its EXIF orientation says, rather than leaving a photo on its
+  side. (tm-droid in [#474], for `pil`)
 
 - `qr` with a Micro QR version which lacks the `--error-correction` level asked
   for, such as `--qr-version=M2 --error-correction=Q`, gives an error, not a

@@ -3,6 +3,7 @@
 import re
 import struct
 import zlib
+from contextlib import suppress
 from functools import lru_cache
 
 from qrcode.image.styles.embedded import MAX_ARTWORK_BYTES, eight_bit, logo_box
@@ -173,6 +174,39 @@ def _rgba16(row, channels, transparent):
     return bytes(buf)
 
 
+def _orientation(exif):
+    """
+    Return the orientation in EXIF data, from 1 (upright) to 8. Corrupt data
+    is no reason to refuse the image, so it counts as upright.
+    """
+    exif = exif.removeprefix(b"Exif\0\0")
+    order = {b"II*\0": "<", b"MM\0*": ">"}.get(exif[:4])
+    if order:
+        with suppress(struct.error):
+            (start,) = struct.unpack_from(order + "I", exif, 4)
+            (count,) = struct.unpack_from(order + "H", exif, start)
+            for entry in range(start + 2, start + 2 + 12 * count, 12):
+                tag, kind, _, value = struct.unpack_from(order + "HHIH", exif, entry)
+                # The orientation is a "short", a 16-bit number.
+                if tag == 0x0112 and kind == 3 and 1 <= value <= 8:
+                    return value
+    return 1
+
+
+def _upright(rows, orientation):
+    """Turn RGBA rows the way up which an EXIF orientation says."""
+    if orientation in (3, 4, 6, 7):
+        rows = rows[::-1]
+    if orientation in (2, 3, 7, 8):
+        rows = [memoryview(row).cast("I")[::-1].tobytes() for row in rows]
+    if orientation > 4:
+        # Swap the rows and the columns.
+        width = len(rows[0]) // 4
+        pixels = memoryview(b"".join(rows)).cast("I")
+        rows = [pixels[x::width].tobytes() for x in range(width)]
+    return rows
+
+
 def decode(image, path):
     if image is not None and hasattr(image, "getbands"):
         return _pillow_rows(image)
@@ -194,7 +228,7 @@ def decode(image, path):
         or depth not in depths[mode]
     ):
         raise ValueError("Unsupported PNG header")
-    palette = alpha = b""
+    palette = alpha = exif = b""
     packed = bytearray()
     for tag, payload in chunks:
         if tag == b"IDAT":
@@ -205,6 +239,8 @@ def decode(image, path):
             palette = payload
         elif tag == b"tRNS":
             alpha = payload
+        elif tag == b"eXIf":
+            exif = payload
         elif tag != b"IEND" and not tag[0] & 32:
             raise ValueError("Unsupported PNG chunk")
     bits = channels * depth
@@ -285,7 +321,7 @@ def decode(image, path):
                     rows[y][4 * x + channel :: 4 * dx] = rgba[channel::4]
             else:
                 rows.append(rgba)
-    return list(map(bytes, rows)) if interlace else rows
+    return _upright(list(map(bytes, rows)), _orientation(exif))
 
 
 def _axis(src, dst):

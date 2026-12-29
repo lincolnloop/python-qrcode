@@ -358,3 +358,81 @@ def test_average_filter(step):
     assert _unfilter(data, prev, step, 3) == expected
     # The first row of an image averages with a zero row above.
     assert _unfilter(b"\x10\x20", bytes(2), 1, 3) == b"\x10\x28"
+
+
+def turned_png(exif):
+    """A PNG 3 pixels wide and 2 high, of the greys 0 to 5, with EXIF data."""
+    return b"".join(
+        [
+            b"\x89PNG\r\n\x1a\n",
+            chunk(b"IHDR", struct.pack(">IIBBBBB", 3, 2, 8, 0, 0, 0, 0)),
+            chunk(b"IDAT", zlib.compress(b"\0\0\1\2\0\3\4\5")),
+            chunk(b"eXIf", exif),
+            chunk(b"IEND", b""),
+        ]
+    )
+
+
+def exif_data(orientation, order="<", kind=3):
+    # The orientation comes after another tag, the width.
+    return {"<": b"II*\0", ">": b"MM\0*"}[order] + struct.pack(
+        order + "IHHHIHHHHIHHI",
+        *(8, 2),
+        *(0x0100, 3, 1, 3, 0),
+        *(0x0112, kind, 1, orientation, 0),
+        0,
+    )
+
+
+@pytest.mark.parametrize("order", ["<", ">"])
+@pytest.mark.parametrize(
+    ("orientation", "expected"),
+    [
+        (1, ["012", "345"]),
+        (2, ["210", "543"]),
+        (3, ["543", "210"]),
+        (4, ["345", "012"]),
+        (5, ["03", "14", "25"]),
+        (6, ["30", "41", "52"]),
+        (7, ["52", "41", "30"]),
+        (8, ["25", "14", "03"]),
+    ],
+)
+def test_exif_orientation(orientation, expected, order):
+    png = turned_png(exif_data(orientation, order))
+    rows = decode(png, None)
+    assert ["".join(str(grey) for grey in row[::4]) for row in rows] == expected
+    assert all(set(row[3::4]) == {255} for row in rows)
+
+    image = pytest.importorskip("PIL.Image")
+    ops = pytest.importorskip("PIL.ImageOps")
+    upright = ops.exif_transpose(image.open(io.BytesIO(png)))
+    assert b"".join(rows) == upright.convert("RGBA").tobytes()
+
+
+@pytest.mark.parametrize(
+    "exif",
+    [
+        b"",
+        b"not EXIF data",
+        exif_data(6)[:9],
+        exif_data(6)[:30],
+        exif_data(0),
+        exif_data(9),
+        exif_data(6, kind=2),
+    ],
+)
+def test_unusable_exif_is_ignored(exif):
+    assert decode(turned_png(exif), None) == decode(turned_png(exif_data(1)), None)
+
+
+def test_exif_orientation_of_logo_and_mask():
+    turned, upright = turned_png(exif_data(6)), turned_png(exif_data(1))
+    for make_options in (
+        lambda png: {"embedded_image": png},
+        lambda png: {"color_mask": ImageColorMask(color_mask_image=png)},
+    ):
+        as_turned, as_upright = (
+            make(**make_options(png)).to_bytes() for png in (turned, upright)
+        )
+        assert as_turned != as_upright
