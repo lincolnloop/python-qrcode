@@ -1225,3 +1225,22 @@ def test_module_moved_sideways(factory, version):
         matrix = qr.get_matrix(border=0)
         assert matrix[1][13] is moved
         assert not any(None in row for row in matrix)
+
+
+@pytest.mark.parametrize(
+    ("factory", "version"),
+    [(qrcode.QRCode, 1), (MicroQRCode, 1), (qrcode.RMQRCode, "R7x43")],
+)
+def test_active_with_neighbors(factory, version):
+    qr = factory(version=version)
+    qr.add_data("123")
+    qr.make()
+
+    # The matrix with a border has a light module past each edge.
+    matrix = qr.get_matrix(border=1)
+    for row in range(qr.modules_height):
+        for col in range(qr.modules_count):
+            nine = [
+                matrix[r][c] for r in range(row, row + 3) for c in range(col, col + 3)
+            ]
+            assert list(qr.active_with_neighbors(row, col)) == nine

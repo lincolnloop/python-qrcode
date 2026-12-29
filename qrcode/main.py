@@ -1050,6 +1050,12 @@ class QRCode(Generic[GenericImage]):
         return code
 
     def active_with_neighbors(self, row: int, col: int) -> ActiveWithNeighbors:
+        modules = self.modules
+        if 0 < row < len(modules) - 1 and 0 < col < len(modules[row]) - 1:
+            # Every neighbour is in the code, away from its edges.
+            near = slice(col - 1, col + 2)
+            nine = modules[row - 1][near] + modules[row][near] + modules[row + 1][near]
+            return ActiveWithNeighbors(*map(bool, nine))
         context: list[bool] = []
         for r in range(row - 1, row + 2):
             for c in range(col - 1, col + 2):

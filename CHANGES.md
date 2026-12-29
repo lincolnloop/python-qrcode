@@ -105,6 +105,11 @@
   subclass of `QRCode`, `MicroQRCode` or `RMQRCode` moves sideways. Making such
   a code usually raised a `TypeError`. ([#480])
 
+**Other changes:**
+
+- Rounded and soft bodies, and bars, are drawn up to 30% faster by the `pil` and
+  SVG factories.
+
 
 ## 9.0rc3 (23 December 2026)
 
