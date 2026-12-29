@@ -306,3 +306,42 @@ def test_a_subclass_can_move_the_squares():
 
     # The corner module, a row below the quiet zone of four.
     assert (first.get("x"), first.get("y")) == ("40", "50")
+
+
+@pytest.mark.parametrize("factory", [svg.SvgImage, svg.SvgPathImage])
+@pytest.mark.parametrize(
+    "style",
+    [
+        {"body": "horizontal-bars"},
+        {"body": "vertical-bars"},
+        {"eye": "leaf", "alignment": "bevel"},
+    ],
+)
+@pytest.mark.parametrize("moved", [1, -1])
+def test_a_subclass_can_move_bars_and_named_eyes(factory, style, moved):
+    class Moved(factory):
+        def pixel_box(self, row, col):
+            return super().pixel_box(row + moved, col + moved)
+
+    def shapes(factory, border):
+        qr = qrcode.QRCode(version=2, border=border)
+        qr.add_data("01234567")
+        img = qr.make_image(image_factory=factory, **style)
+        return [element.attrib for element in img.get_image()]
+
+    # The same as in a wider or narrower border.
+    assert shapes(Moved, 4) == shapes(factory, 4 + moved)
+
+
+@pytest.mark.parametrize("body", ["horizontal-bars", "vertical-bars"])
+def test_bars_are_split_where_a_subclass_leaves_gaps(body):
+    class Spread(svg.SvgImage):
+        def pixel_box(self, row, col):
+            (x0, y0), (x1, y1) = super().pixel_box(row, col)
+            return (x0 + col, y0 + row), (x1 + col, y1 + row)
+
+    qr = qrcode.QRCode(version=1)
+    qr.add_data("01234567")
+    img = qr.make_image(image_factory=Spread, body=body)
+
+    assert len(img.get_image()) == sum(map(sum, qr.modules))

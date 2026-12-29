@@ -177,7 +177,7 @@ class SvgConnectedDrawer(QRModuleDrawer):
         x, y = origin
         img = self.img
         box = img.box_size
-        row, col = y // box - img.border, x // box - img.border
+        row, col = img._module_at(x, y)
         if (row, col) in self.covered:
             return
         horizontal = self.shape.join_x
@@ -193,6 +193,10 @@ class SvgConnectedDrawer(QRModuleDrawer):
                 and bool(img.modules[row][col])
             )
             if not joined_after or img._drawer_for(row, col) is not self:
+                break
+            # A subclass may leave a gap between modules, or put them out of line.
+            offset = length + box
+            if img.pixel_box(row, col)[0] != (x + step_x * offset, y + step_y * offset):
                 break
             self.covered.add((row, col))
             length += box

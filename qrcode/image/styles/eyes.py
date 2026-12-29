@@ -92,8 +92,7 @@ class EyeDrawer(QRModuleDrawer):
     def drawrect(self, box, is_active):
         x, y = box[0]
         img = self.img
-        row = y // img.box_size - img.border
-        col = x // img.box_size - img.border
+        row, col = img._module_at(x, y)
         eye = (row, col) in img.eye_positions
         if eye or (row, col) in img.alignment_positions:
             # A finder is turned to face its corner of the code. Alignment
@@ -106,7 +105,7 @@ class EyeDrawer(QRModuleDrawer):
             ]
             # Reverse the hole so nonzero winding fills only the frame and centre.
             contours[1] = [corner[::-1] for corner in reversed(contours[1])]
-            self.img.draw_eye(x, y, contours)
+            img.draw_eye(x, y, contours)
 
 
 def _insets(style: str, inset: int, box: int, size: int):

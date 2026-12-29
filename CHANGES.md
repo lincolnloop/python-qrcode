@@ -54,6 +54,11 @@
   subclass of `SvgPathImage`, `SvgImage` or `PilImage`. Such a subclass has each
   module drawn by itself, as in 8.2. (123yoshi in [#466])
 
+- Named eyes, and the SVG `horizontal-bars` and `vertical-bars` bodies, are drawn
+  in the right place by a subclass which overrides `pixel_box()`. The eyes were
+  left out, and bars were lost, when it moved the modules up or to the left, even
+  by a pixel, or by a whole module either way.
+
 - A `QRCode` subclass which overrides how the finder, alignment or timing
   patterns are set no longer changes the other codes made after it. Its own
   codes always get its patterns, whichever code of that version is made first.

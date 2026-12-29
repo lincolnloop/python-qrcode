@@ -728,3 +728,19 @@ def test_subclass_can_move_the_modules(box_size, fill_color):
     # The corner module, a row below the quiet zone of four.
     assert img.getpixel((4 * box_size, 4 * box_size)) == WHITE
     assert img.getpixel((4 * box_size, 5 * box_size)) != WHITE
+
+
+def test_subclass_can_move_named_eyes():
+    class Nudged(PilImage):
+        def pixel_box(self, row, col):
+            (x0, y0), (x1, y1) = super().pixel_box(row, col)
+            return (x0 - 1, y0 - 1), (x1 - 1, y1 - 1)
+
+    def draw(factory):
+        qr = qrcode.QRCode(version=2)
+        qr.add_data("test")
+        style = {"eye": "leaf", "alignment": "bevel"}
+        return qr.make_image(image_factory=factory, **style).get_image()
+
+    expected = draw(PilImage).crop((1, 1, 321, 321))
+    assert draw(Nudged).crop((0, 0, 320, 320)).tobytes() == expected.tobytes()
