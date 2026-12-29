@@ -620,6 +620,15 @@ def test_save_kind_is_deprecated(tmp_path, body):
 
 
 @pytest.mark.parametrize("body", ["square", "rounded"])
+@pytest.mark.parametrize("color", ["#ff0000ff", (255, 0, 0, 255)])
+def test_pil_opaque_rgba_fill_can_be_saved_as_jpeg(body, color):
+    img = qrcode.make("alpha", image_factory="pil", body=body, fill_color=color)
+    assert img.mode == "RGB"
+    assert img.getpixel((45, 45)) == (255, 0, 0)
+    img.save(io.BytesIO(), format="JPEG")
+
+
+@pytest.mark.parametrize("body", ["square", "rounded"])
 @pytest.mark.parametrize("color", ["#ff000080", (255, 0, 0, 128)])
 def test_pil_translucent_fill(body, color):
     img = qrcode.make("alpha", image_factory="pil", body=body, fill_color=color)
