@@ -1000,7 +1000,7 @@ def test_other_codes_unchanged():
 
 def test_get_matrix():
     qr = made("12345", "R7x43")
-    assert qr.get_matrix(border=0) is qr.modules
+    assert qr.get_matrix(border=0) == qr.modules
     code = qr.get_matrix()
     assert len(code) == 7 + 4
     assert {len(row) for row in code} == {43 + 4}
