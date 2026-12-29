@@ -59,6 +59,10 @@
   codes always get its patterns, whichever code of that version is made first.
   (KrishnDhola in [#467])
 
+- With Pillow, a logo or image colour mask read from a file is turned the way up
+  which its EXIF orientation says, rather than leaving a photo on its side.
+  (tm-droid in [#474])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -884,3 +888,4 @@
 [#467]: https://github.com/lincolnloop/python-qrcode/pull/467
 [#468]: https://github.com/lincolnloop/python-qrcode/pull/468
 [#472]: https://github.com/lincolnloop/python-qrcode/issues/472
+[#474]: https://github.com/lincolnloop/python-qrcode/pull/474

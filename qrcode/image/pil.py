@@ -19,6 +19,7 @@ from qrcode.image.styles.embedded import (
     eight_bit,
     logo_box,
     logo_warnings,
+    upright,
     validate_ratio,
 )
 from qrcode.image.styles.moduledrawers.pil import (
@@ -143,7 +144,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
             "embedded_image_resample", Image.Resampling.LANCZOS
         )
         if not self.embedded_image and embedded_image_path:
-            self.embedded_image = Image.open(embedded_image_path)
+            self.embedded_image = upright(Image.open(embedded_image_path))
 
         super().__init__(*args, **kwargs)
 
