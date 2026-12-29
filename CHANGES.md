@@ -54,6 +54,11 @@
   subclass of `SvgPathImage`, `SvgImage` or `PilImage`. Such a subclass has each
   module drawn by itself, as in 8.2. (123yoshi in [#466])
 
+- A `QRCode` subclass which overrides how the finder, alignment or timing
+  patterns are set no longer changes the other codes made after it. Its own
+  codes always get its patterns, whichever code of that version is made first.
+  (KrishnDhola in [#467])
+
 
 ## 9.0rc3 (23 December 2026)
 
@@ -876,5 +881,6 @@
 [#464]: https://github.com/lincolnloop/python-qrcode/pull/464
 [#465]: https://github.com/lincolnloop/python-qrcode/pull/465
 [#466]: https://github.com/lincolnloop/python-qrcode/pull/466
+[#467]: https://github.com/lincolnloop/python-qrcode/pull/467
 [#468]: https://github.com/lincolnloop/python-qrcode/pull/468
 [#472]: https://github.com/lincolnloop/python-qrcode/issues/472
