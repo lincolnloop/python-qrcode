@@ -22,6 +22,7 @@ from qrcode.image.styles.embedded import (
     upright,
     validate_ratio,
 )
+from qrcode.image.styles.eyes import EyeDrawer
 from qrcode.image.styles.moduledrawers.pil import (
     CircleModuleDrawer,
     GappedCircleModuleDrawer,
@@ -266,11 +267,12 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         # dark one, unless a subclass draws its own or places them elsewhere.
         cls = type(self)
         if (
-            self.needs_context
-            or cls.drawrect is not PilImage.drawrect
+            cls.drawrect is not PilImage.drawrect
             or cls.pixel_box is not PilImage.pixel_box
         ):
             return False
+        if self.needs_context:
+            return self._draw_square_body()
         untouched = (
             cls.__init__ is PilImage.__init__
             and cls.new_image is PilImage.new_image
@@ -306,6 +308,38 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
             )
         offset = self.border * self.box_size
         self._img.paste(self.fill_color, (offset, offset), mask)
+        return True
+
+    def _draw_square_body(self) -> bool:
+        if (
+            type(self).drawrect_context is not PilImage.drawrect_context
+            or type(self.module_drawer) is not SquareModuleDrawer
+            or type(self.eye_drawer) is not EyeDrawer
+            or type(self.alignment_drawer) not in (SquareModuleDrawer, EyeDrawer)
+        ):
+            return False
+
+        # Leave each styled pattern blank for its drawer to paint as a whole.
+        rows = list(map(bytearray, self.modules))
+        patterns = [(self.eye_drawer, self.eye_positions, 7)]
+        if type(self.alignment_drawer) is EyeDrawer:
+            patterns.append((self.alignment_drawer, self.alignment_positions, 5))
+        for _, positions, size in patterns:
+            for top, left in positions:
+                for row in rows[top : top + size]:
+                    row[left : left + size] = bytes(size)
+
+        size_px = (len(rows[0]), len(rows))
+        mask = Image.frombytes("L", size_px, b"".join(rows).translate(_DARK_MASK))
+        if self.box_size != 1:
+            mask = mask.resize(
+                tuple(n * self.box_size for n in size_px), Image.Resampling.NEAREST
+            )
+        offset = self.border * self.box_size
+        self._img.paste(self.paint_color, (offset, offset), mask)
+        for drawer, positions, _ in patterns:
+            for top, left in positions:
+                drawer.drawrect(self.pixel_box(top, left), True)
         return True
 
     def init_new_image(self):
