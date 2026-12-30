@@ -8,6 +8,9 @@
 - Named eyes and SVG bars are also drawn in the right place by a subclass which
   overrides `pixel_box()` and calls the drawers itself in `drawrect_context()`.
 
+- A negative fractional border, such as `border=-0.5`, raises `ValueError`
+  like `border=-1`, instead of being silently treated as a border of 0.
+
 
 ## 9.0rc4 (29 December 2026)
 
