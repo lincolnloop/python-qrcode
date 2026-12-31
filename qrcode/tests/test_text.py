@@ -1,5 +1,6 @@
 import base64
 import io
+import re
 
 import pytest
 
@@ -34,6 +35,22 @@ def test_factory_matches_get_ascii(factory):
 def test_options_match_get_ascii(options, expected):
     qr = make_qr()
     assert str(qr.make_image(TextImage, **options)) == qr.get_ascii(**expected)
+
+
+@pytest.mark.parametrize("code", [qrcode.QRCode, qrcode.MicroQRCode, qrcode.RMQRCode])
+def test_borderless_tty_paints_the_last_row(code):
+    qr = code(border=0)
+    qr.add_data("12345")
+    last = qr.get_ascii(tty=True).splitlines()[-1]
+
+    # Paint every upper half, including dark modules on light terminals.
+    # Leave the unused lower halves in the terminal's own background.
+    assert last.endswith("\x1b[0m")
+    runs = re.findall(r"\x1b\[38;5;(232|255)m(▀+)", last)
+    assert "".join(f"\x1b[38;5;{color}m{blocks}" for color, blocks in runs) == last[:-4]
+    assert [
+        color == "232" for color, blocks in runs for _ in blocks
+    ] == qr.get_matrix()[-1]
 
 
 def test_lines_are_half_as_many_as_rows():
