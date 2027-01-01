@@ -481,7 +481,9 @@ def scanlines(img):
     n = img.channels
     if img.logo:
         w, h = len(img.logo[0]) // 4, len(img.logo)
-        _, side = logo_box(img.pixel_size, img.box_size, img.embedded_image_ratio)
+        _, side = logo_box(
+            img.pixel_size, img.box_size, img.embedded_image_ratio, img.border
+        )
         scale = side / max(w, h)
         width, height = max(1, round(w * scale)), max(1, round(h * scale))
         x0 = (img.pixel_size - width) // 2 * n

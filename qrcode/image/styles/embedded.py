@@ -43,9 +43,13 @@ def upright(image):
     return image
 
 
-def logo_box(size, box_size, ratio):
-    """Centre a square with its edges on module boundaries."""
-    target = int(size * ratio)
+def logo_box(size, box_size, ratio, border):
+    """
+    Centre a square with its edges on module boundaries.
+
+    The ratio is of the code itself, so the border doesn't make the logo larger.
+    """
+    target = int((size - 2 * border * box_size) * ratio)
     offset = ((size // 2 - target // 2) // box_size) * box_size
     return offset, size - 2 * offset
 

@@ -47,8 +47,17 @@ def test_transparent_edges():
     pixels = [
         (x, y) for y, row in enumerate(rows) for x, a in enumerate(row[3::4]) if a
     ]
-    assert max(y for x, y in pixels) - min(y for x, y in pixels) + 1 == 14
+    assert max(y for x, y in pixels) - min(y for x, y in pixels) + 1 == 10
     assert all(rows[y][4 * x : 4 * x + 3] == bytes([255, 0, 0]) for x, y in pixels)
+
+
+def test_logo_size_does_not_grow_with_the_border():
+    def logo_rows(border):
+        qr = make(embedded_image=artwork(), back_color="transparent", border=border)
+        rows = decode(qr.to_bytes(), None)
+        return sum(1 for row in rows if bytes([255, 0, 0, 255]) in row)
+
+    assert logo_rows(0) == logo_rows(4) == logo_rows(12) == 10
 
 
 def test_mask_and_logo():

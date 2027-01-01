@@ -46,6 +46,8 @@ Circular frames and dotted eyes are unsupported, including through `eye_drawer` 
 
 All [body shapes](guides/styling.md#module-shapes) work on PNG, Pillow and SVG. Pillow now centers gapped circles and uses the same default diameter as SVG (80% of a module, previously 90%). For the previous diameter, pass `GappedCircleModuleDrawer(size_ratio=0.9)`.
 
+Logos are sized from the width of the code, no longer counting the border, so they come out a little smaller and a wider border doesn't make them larger. For a size close to before, pass a larger `embedded_image_ratio`: `0.35` rather than the default `0.25` for a version 1 code with the default border, and less of an increase for larger codes.
+
 ## Breaking changes
 
 ### `save()` format inference and `format=` argument

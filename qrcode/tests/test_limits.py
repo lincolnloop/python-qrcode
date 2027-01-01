@@ -128,7 +128,7 @@ def test_embedded_image_ratio_out_of_range(ratio):
         )
 
 
-def test_embedded_image_ratio_whole_image():
+def test_embedded_image_ratio_whole_code():
     Image = pytest.importorskip("PIL.Image", reason="Requires PIL")
     img = qrcode.make(
         "x",
@@ -137,7 +137,11 @@ def test_embedded_image_ratio_whole_image():
         embedded_image=Image.new("RGB", (10, 10), "red"),
         embedded_image_ratio=1,
     )
-    assert img.get_image().getpixel((0, 0)) == (255, 0, 0)
+    # The default border is 4 modules of 10px, which the logo leaves clear.
+    assert img.get_image().getpixel((39, 39)) == (255, 255, 255)
+    assert img.get_image().getpixel((40, 40)) == (255, 0, 0)
+    assert img.get_image().getpixel((249, 249)) == (255, 0, 0)
+    assert img.get_image().getpixel((250, 250)) == (255, 255, 255)
 
 
 def test_text_too_large_from_border():
