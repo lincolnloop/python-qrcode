@@ -37,6 +37,10 @@
 
 **Fixed:**
 
+- `version` is worked out again when it is read after a chunk in `data_list` was
+  edited or replaced, rather than being too small until the next render.
+  (404rez in [#485])
+
 - `qr` says to use `--output` when there is no stdout to write to, as under
   `pythonw`, rather than failing with a traceback. (vamshi10296 in [#494])
 
@@ -1022,6 +1026,7 @@
 [#482]: https://github.com/lincolnloop/python-qrcode/issues/482
 [#483]: https://github.com/lincolnloop/python-qrcode/pull/483
 [#484]: https://github.com/lincolnloop/python-qrcode/pull/484
+[#485]: https://github.com/lincolnloop/python-qrcode/pull/485
 [#486]: https://github.com/lincolnloop/python-qrcode/pull/486
 [#487]: https://github.com/lincolnloop/python-qrcode/pull/487
 [#488]: https://github.com/lincolnloop/python-qrcode/pull/488
