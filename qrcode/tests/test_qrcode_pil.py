@@ -11,7 +11,7 @@ from qrcode.tests.consts import BLACK, RED, UNICODE_TEXT, WHITE
 Image = pytest.importorskip("PIL.Image", reason="PIL is not installed")
 
 if Image:
-    from PIL import features
+    from PIL import ImageChops, features
 
     from qrcode.image.pil import PilImage
     from qrcode.image.styles import colormasks, moduledrawers
@@ -1006,6 +1006,31 @@ def test_subclass_can_shrink_the_modules(body):
             module = small.crop((x * 6, y * 6, x * 6 + 6, y * 6 + 6))
             expected.paste(module, (x * 10 + 2, y * 10 + 2))
     assert draw(Inset, 10).tobytes() == expected.tobytes()
+
+
+@pytest.mark.parametrize(
+    "body", ["square", "gapped-square", "circle", "gapped-circle", "rounded"]
+)
+def test_subclass_can_enlarge_the_modules(body):
+    class Outset(PilImage):
+        def pixel_box(self, row, col):
+            (x0, y0), (x1, y1) = super().pixel_box(row, col)
+            return (x0 - 2, y0 - 2), (x1 + 2, y1 + 2)
+
+    def draw(factory, box_size):
+        qr = qrcode.QRCode(version=1, box_size=box_size, border=1)
+        qr.add_data("test")
+        return qr.make_image(image_factory=factory, body=body).get_image().convert("L")
+
+    # A module isn't cut off by the ones drawn after it, which overlap it.
+    large = draw(PilImage, 14)
+    actual = draw(Outset, 10)
+    for y in range(1, 22):
+        for x in range(1, 22):
+            module = large.crop((x * 14, y * 14, x * 14 + 14, y * 14 + 14))
+            left, top = x * 10 - 2, y * 10 - 2
+            drawn = actual.crop((left, top, left + 14, top + 14))
+            assert ImageChops.darker(drawn, module).tobytes() == drawn.tobytes()
 
 
 @pytest.mark.parametrize("options", [{}, {"fill_color": "red"}, {"body": "circle"}])

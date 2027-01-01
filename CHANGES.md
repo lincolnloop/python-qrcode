@@ -70,7 +70,7 @@
   subclass of the deprecated `StyledPilImage`.
 
 - With Pillow, gapped squares are drawn at the size a subclass gives them by
-  overriding `pixel_box()`, as in 8.x, rather than overlapping the next module.
+  overriding `pixel_box()`, as in 8.x, rather than always at the full box size.
   So are circles, rounded modules and bars, which never were.
   (Reported by 123yoshi in [#466])
 

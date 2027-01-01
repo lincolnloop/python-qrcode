@@ -47,27 +47,35 @@ class _TileDrawer(StyledPilQRModuleDrawer):
 
     def initialize(self, *args, **kwargs):
         super().initialize(*args, **kwargs)
+        self.masks = {}
         self.tiles = {}
 
-    def _cached_tile(self, corners, size=None):
+    def _cached_tile(self, corners):
         """The image of a dark module with these corners rounded."""
-        size = size or (self.img.box_size, self.img.box_size)
-        key = corners, size
-        if key not in self.tiles:
-            self.tiles[key] = self._tile(corners, size)
-        return self.tiles[key]
+        if corners not in self.tiles:
+            size = (self.img.box_size, self.img.box_size)
+            tile = Image.new(self.img.mode, size, self.img.color_mask.back_color)
+            tile.paste(
+                self.img.paint_color, (0, 0, *size), self._cached_mask(corners, size)
+            )
+            self.tiles[corners] = tile
+        return self.tiles[corners]
 
-    def _tile(self, corners, size):
+    def _cached_mask(self, corners, size):
+        """The shape of a dark module of this size with these corners rounded."""
+        key = corners, size
+        if key not in self.masks:
+            self.masks[key] = self._mask(corners, size)
+        return self.masks[key]
+
+    def _mask(self, corners, size):
         scale = max(size) * ANTIALIASING_FACTOR
         mask = Image.new("L", (scale, scale))
         draw = ImageDraw.Draw(mask)
         for y, (start, end) in enumerate(self.shape.spans(scale, corners)):
             if end > start:
                 draw.line((start, y, end - 1, y), fill=255)
-        mask = mask.resize(size, Image.Resampling.BOX)
-        tile = Image.new(self.img.mode, size, self.img.color_mask.back_color)
-        tile.paste(self.img.paint_color, (0, 0, *size), mask)
-        return tile
+        return mask.resize(size, Image.Resampling.BOX)
 
     def drawrect(self, box, is_active: "bool | ActiveWithNeighbors"):
         if not is_active:
@@ -79,9 +87,10 @@ class _TileDrawer(StyledPilQRModuleDrawer):
                 is_active.N, is_active.E, is_active.S, is_active.W
             )
         (x0, y0), (x1, y1) = box
-        # A subclass can make its modules smaller, by overriding pixel_box().
-        size = (x1 - x0 + 1, y1 - y0 + 1)
-        self.img._img.paste(self._cached_tile(corners, size), box[0])
+        # A subclass can change the size of its modules, by overriding pixel_box().
+        # Only the shape is painted, as larger ones overlap their neighbours.
+        mask = self._cached_mask(corners, (x1 - x0 + 1, y1 - y0 + 1))
+        self.img._img.paste(self.img.paint_color, (x0, y0, x1 + 1, y1 + 1), mask)
 
 
 class GappedSquareModuleDrawer(_TileDrawer):
