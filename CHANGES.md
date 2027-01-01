@@ -11,6 +11,8 @@
 - The SVG factories take a colour made of whole numbers of any type, such as
   those from numpy, as the `png` and Pillow factories do, rather than raising
   `ValueError` for it.
+- With Pillow, image masks blend transparent and translucent pixels with the
+  background, as in the built-in PNG writer.
 
 
 ## 9.0rc4 (29 December 2026)

@@ -276,13 +276,26 @@ class ImageColorMask(QRColorMask):
         # The PNG and SVG writers read the source directly.
         from PIL import Image  # noqa: PLC0415
 
+        def prepare(source):
+            source = eight_bit(source)
+            if not source.has_transparency_data:
+                return source.convert(image.mode).resize(image.size)
+
+            # Blend the artwork over the background before painting the modules.
+            # Converting to RGB first would expose the colors of clear pixels.
+            mask = source.convert("RGBA").resize(image.size)
+            if image.mode == "RGBA":
+                return Image.alpha_composite(image, mask)
+            result = image.copy()
+            result.paste(mask, mask=mask)
+            return result
+
         self.paint_color = styledPilImage.paint_color
         if self.color_mask_image is not None:
-            source = eight_bit(self.color_mask_image).convert(image.mode)
+            self.color_img = prepare(self.color_mask_image)
         else:
             with Image.open(self.color_mask_path) as original:
-                source = eight_bit(upright(original)).convert(image.mode)
-        self.color_img = source.resize(image.size)
+                self.color_img = prepare(upright(original))
 
     def get_fg_pixel(self, image, x, y):
         return self.color_img.getpixel((x, y))
