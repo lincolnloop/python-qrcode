@@ -226,7 +226,7 @@ img.save("styled-logo.svg")
 | --- | --- | --- |
 | `embedded_image_path` | `None` | Path to an image file to center on the QR code |
 | `embedded_image` | `None` | [In-memory artwork](#artwork-for-masks-and-logos). Takes precedence over the path. |
-| `embedded_image_ratio` | `0.25` | Longest side of the logo as a fraction of QR width, greater than 0 and at most 1 |
+| `embedded_image_ratio` | `0.25` | Longest side of the logo as a fraction of the width of the code without its border, greater than 0 and at most 1 |
 | `embedded_image_resample` | `Image.Resampling.LANCZOS` | Pillow only. The built-in PNG writer uses bilinear resizing. SVG scales the original artwork in the viewer. |
 
 ## Pillow features

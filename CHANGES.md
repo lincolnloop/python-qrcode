@@ -23,6 +23,12 @@
   colour in it, which is faster and about a third smaller. `get_image()` still
   returns an `RGB` image. (Vanilla99 in [#486], for [#482])
 
+- `embedded_image_ratio` is a fraction of the width of the code, as documented,
+  rather than of the whole image. A larger border used to make the logo
+  larger, until it covered too much of the code to be read. With the default
+  border, logos are now a little smaller: 7 modules rather than 9 across a
+  version 1 code. (leocarboo in [#484])
+
 
 **Fixed:**
 
@@ -1008,6 +1014,7 @@
 [#481]: https://github.com/lincolnloop/python-qrcode/issues/481
 [#482]: https://github.com/lincolnloop/python-qrcode/issues/482
 [#483]: https://github.com/lincolnloop/python-qrcode/pull/483
+[#484]: https://github.com/lincolnloop/python-qrcode/pull/484
 [#486]: https://github.com/lincolnloop/python-qrcode/pull/486
 [#487]: https://github.com/lincolnloop/python-qrcode/pull/487
 [#488]: https://github.com/lincolnloop/python-qrcode/pull/488
