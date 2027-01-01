@@ -164,6 +164,22 @@ def test_no_data_and_no_stdin_is_an_error(capsys, monkeypatch):
     assert "No data" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("options", [[], ["--text"], ["--output=-"]])
+def test_no_stdout_is_an_error(options, capsys, monkeypatch):
+    monkeypatch.setattr(sys, "stdout", None)
+    with pytest.raises(SystemExit) as exc:
+        main(["testtext", *options])
+    assert exc.value.code == 2
+    assert "No stdout: use --output" in capsys.readouterr().err
+
+
+def test_output_file_without_stdout(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "stdout", None)
+    out = tmp_path / "code.txt"
+    main(["testtext", f"--output={out}"])
+    assert out.read_bytes() == qrcode.make("testtext", image_factory="text").to_bytes()
+
+
 def test_lowercase_error_correction(tmp_path):
     out = tmp_path / "code.svg"
     main(["testtext", "--error-correction=h", f"--output={out}"])

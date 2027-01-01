@@ -358,6 +358,8 @@ def _run(opts, raise_error) -> None:
         )
     if not opts.data and (sys.stdin is None or _isatty(sys.stdin)):
         raise_error("No data: give it as an argument or pipe it in")
+    if not opts.output and sys.stdout is None:
+        raise_error("No stdout: use --output to write the code to a file")
 
     for message in _symbol_option_errors(opts):
         raise_error(message)
