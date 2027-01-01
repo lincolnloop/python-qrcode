@@ -16,8 +16,31 @@
 
 **Fixed:**
 
+- `qr` says to use `--output` when there is no stdout to write to, as under
+  `pythonw`, rather than failing with a traceback. (vamshi10296 in [#494])
+
+- `get_ascii(tty=True)` and `qr` draw the last row of a code without a border on
+  a light terminal too. Its dark modules were the colour of the terminal.
+  (tryu-ai in [#493])
+
 - Named eyes and SVG bars are also drawn in the right place by a subclass which
   overrides `pixel_box()` and calls the drawers itself in `drawrect_context()`.
+
+- A negative fractional border, such as `border=-0.5`, raises `ValueError`
+  like `border=-1`, instead of being silently treated as a border of 0.
+  (Saifullah Fayyaz in [#492])
+
+- The SVG factories take colours made of whole numbers of any type, such as
+  those from numpy, as the `png` and Pillow factories do. So do the SVG and
+  `png` factories for the colours of a colour mask.
+  (Volkan Tuncay in [#488] and waw666waw666 in [#495])
+
+- With Pillow, a code with an opaque RGBA fill, such as `"#1d3557ff"`, is `RGB`,
+  so it can be saved as a JPEG. (ECHOQWETVG in [#487])
+
+- With Pillow, image colour masks blend transparent and translucent pixels with
+  the background, as the `png` factory does, rather than showing the colour
+  behind them. (cangercat in [#490])
 
 
 ## 9.0rc4 (29 December 2026)
@@ -971,3 +994,10 @@
 [#486]: https://github.com/lincolnloop/python-qrcode/pull/486
 [#496]: https://github.com/lincolnloop/python-qrcode/pull/496
 [#480]: https://github.com/lincolnloop/python-qrcode/issues/480
+[#487]: https://github.com/lincolnloop/python-qrcode/pull/487
+[#488]: https://github.com/lincolnloop/python-qrcode/pull/488
+[#490]: https://github.com/lincolnloop/python-qrcode/pull/490
+[#492]: https://github.com/lincolnloop/python-qrcode/pull/492
+[#493]: https://github.com/lincolnloop/python-qrcode/pull/493
+[#494]: https://github.com/lincolnloop/python-qrcode/pull/494
+[#495]: https://github.com/lincolnloop/python-qrcode/pull/495

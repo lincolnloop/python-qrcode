@@ -231,3 +231,36 @@ def test_interp_color_preserves_alpha_in_both_orders():
     assert mask.interp_color((0, 0, 200, 100), (200, 0, 0), 0.5) == (100, 0, 100, 177)
     assert mask.interp_color((200, 0, 0), (0, 0, 200, 0), 1.0) == (0, 0, 200, 0)
     assert mask.interp_color((200, 0, 0), (0, 0, 200), 0.5) == (100, 0, 100)
+
+
+@pytest.mark.parametrize("factory", ["png", *SVG])
+def test_mask_colors_accept_other_whole_numbers(factory):
+    class Whole:
+        """An integer which isn't an int, like those from numpy."""
+
+        def __init__(self, value):
+            self.value = value
+
+        def __index__(self):
+            return self.value
+
+    qr = qrcode.QRCode(image_factory=factory)
+    qr.add_data("whole numbers")
+    mask = masks.HorizontalGradientColorMask(
+        back_color=(Whole(255), Whole(255), Whole(255)),
+        left_color=[Whole(DARK[0]), DARK[1], DARK[2]],
+        right_color=(TEAL[0], Whole(TEAL[1]), TEAL[2]),
+    )
+    expected = masks.HorizontalGradientColorMask(WHITE, DARK, TEAL)
+
+    def drawn(color_mask):
+        return re.sub(
+            rb"qr-[0-9a-f]{32}",
+            b"qr-id",
+            qr.make_image(color_mask=color_mask).to_bytes(),
+        )
+
+    assert drawn(mask) == drawn(expected)
+
+    with pytest.raises(ValueError, match="Invalid color"):
+        qr.make_image(color_mask=masks.SolidFillColorMask(back_color=(True, 0, 0)))

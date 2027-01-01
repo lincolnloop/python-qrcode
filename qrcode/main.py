@@ -96,7 +96,15 @@ def _check_box_size(size):
 
 
 def _check_border(size):
-    if int(size) < 0:
+    # int() truncates toward zero, so a border of -0.5 would become 0 and
+    # slip past a check on the truncated value; check the value itself too.
+    # A size which cannot be compared with 0 (such as a string) is left to
+    # the int() check, which is what has always accepted or rejected it.
+    try:
+        negative = size < 0
+    except TypeError:
+        negative = False
+    if negative or int(size) < 0:
         raise ValueError(
             f"Invalid border value (was {size}, expected 0 or larger than that)"
         )

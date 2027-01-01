@@ -1,5 +1,6 @@
 import math
 import warnings
+from operator import index
 from typing import NamedTuple
 
 from qrcode.image.styles.embedded import eight_bit, upright
@@ -275,13 +276,26 @@ class ImageColorMask(QRColorMask):
         # The PNG and SVG writers read the source directly.
         from PIL import Image  # noqa: PLC0415
 
+        def prepare(source):
+            source = eight_bit(source)
+            if not source.has_transparency_data:
+                return source.convert(image.mode).resize(image.size)
+
+            # Blend the artwork over the background before painting the modules.
+            # Converting to RGB first would expose the colors of clear pixels.
+            mask = source.convert("RGBA").resize(image.size)
+            if image.mode == "RGBA":
+                return Image.alpha_composite(image, mask)
+            result = image.copy()
+            result.paste(mask, mask=mask)
+            return result
+
         self.paint_color = styledPilImage.paint_color
         if self.color_mask_image is not None:
-            source = eight_bit(self.color_mask_image).convert(image.mode)
+            self.color_img = prepare(self.color_mask_image)
         else:
             with Image.open(self.color_mask_path) as original:
-                source = eight_bit(upright(original)).convert(image.mode)
-        self.color_img = source.resize(image.size)
+                self.color_img = prepare(upright(original))
 
     def get_fg_pixel(self, image, x, y):
         return self.color_img.getpixel((x, y))
@@ -317,6 +331,25 @@ def _is_plain(mask, cls) -> bool:
     )
 
 
+def _whole_numbers(color) -> tuple[int, ...]:
+    """
+    The channels of an RGB or RGBA colour as ``int``, from whole numbers of any
+    type, such as those from numpy. Raises ``ValueError`` for anything else.
+    """
+    try:
+        channels = tuple(color)
+        values = tuple(map(index, channels))
+    except TypeError:
+        raise ValueError(f"Invalid color {color!r}") from None
+    if (
+        len(values) not in (3, 4)
+        or not all(0 <= value <= 255 for value in values)
+        or any(isinstance(channel, bool) for channel in channels)
+    ):
+        raise ValueError(f"Invalid color {color!r}")
+    return values
+
+
 def _mask_colors(mask, fill_color, back_color, *, allow_image=False):
     """Resolve the built-in masks supported by the standard-library writers."""
     if fill_color is not None or back_color is not None:
@@ -325,13 +358,9 @@ def _mask_colors(mask, fill_color, back_color, *, allow_image=False):
         )
 
     def rgba(color):
-        if (
-            not isinstance(color, (tuple, list))
-            or len(color) not in (3, 4)
-            or not all(type(c) is int and 0 <= c <= 255 for c in color)
-        ):
-            raise ValueError(f"Invalid color {color!r}")
-        return (*color, 255) if len(color) == 3 else tuple(color)
+        if not isinstance(color, (tuple, list)):
+            raise ValueError(f"Invalid color {color!r}")  # noqa: TRY004 (as for any colour)
+        return (*_whole_numbers(color), 255)[:4]
 
     if allow_image and _is_plain(mask, ImageColorMask):
         return None, rgba(mask.back_color), mask
