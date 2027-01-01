@@ -577,6 +577,95 @@ def test_save_greyscale_png(style):
     assert original.mode == "RGB"
 
 
+@pytest.mark.parametrize(
+    ("style", "mode"),
+    [
+        ({"fill_color": "#222", "back_color": "#eee"}, "L"),
+        ({"eye_color": "#555"}, "L"),
+        ({"embedded_image": Image.new("RGB", (9, 9), "gray")}, "L"),
+        ({"embedded_image": Image.new("RGB", (9, 9), "red")}, "RGB"),
+        ({"eye_color": "red"}, "RGB"),
+        ({"fill_color": "navy"}, "RGB"),
+        ({"back_color": "transparent"}, "RGBA"),
+    ],
+)
+@pytest.mark.parametrize("options", [{}, {"optimize": True, "dpi": (300, 300)}])
+def test_styled_png_is_greyscale_only_without_colour(style, mode, options):
+    img = qrcode.make(
+        "test", image_factory="pil", body="rounded", error_correction="H", **style
+    )
+    with Image.open(io.BytesIO(img.to_bytes(**options))) as saved:
+        assert saved.mode == mode
+        assert saved.convert(img.mode).tobytes() == img.get_image().tobytes()
+
+
+def test_only_png_is_saved_in_greyscale():
+    img = qrcode.make("test", image_factory="pil", body="rounded")
+    with Image.open(io.BytesIO(img.to_bytes(format="JPEG"))) as saved:
+        assert saved.mode == "RGB"
+
+
+class EachModule(PilImage):
+    """Overriding this has each module of a styled code drawn by itself."""
+
+    def drawrect_context(self, row, col, qr):
+        super().drawrect_context(row, col, qr)
+
+
+@pytest.mark.parametrize("body", [b for b in PilImage.drawer_aliases if b != "square"])
+@pytest.mark.parametrize(
+    "style",
+    [
+        {},
+        {"alignment": "body"},
+        {"eye": "leaf", "eye_color": "red"},
+        {"eye": "leaf", "alignment": "square", "back_color": "transparent"},
+        {"eye": moduledrawers.pil.RoundedModuleDrawer(0.5), "fill_color": "white"},
+    ],
+)
+@pytest.mark.parametrize(("box_size", "border"), [(1, 0), (7, 4)])
+def test_tiles_are_drawn_all_at_once_as_one_by_one(body, style, box_size, border):
+    qr = qrcode.QRCode(version=7, box_size=box_size, border=border)
+    qr.add_data(UNICODE_TEXT)
+    img = qr.make_image(image_factory=PilImage, body=body, **style).get_image()
+    each = qr.make_image(image_factory=EachModule, body=body, **style).get_image()
+    assert img.mode == each.mode
+    assert img.tobytes() == each.tobytes()
+
+
+def test_tiles_of_a_rectangular_code():
+    qr = qrcode.RMQRCode()
+    qr.add_data("01234567")
+    img = qr.make_image(image_factory=PilImage, body="rounded").get_image()
+    each = qr.make_image(image_factory=EachModule, body="rounded").get_image()
+    assert img.tobytes() == each.tobytes()
+
+
+def test_tiles_of_a_drawer_subclass_are_drawn_one_by_one():
+    class Counting(moduledrawers.pil.RoundedModuleDrawer):
+        calls = 0
+
+        def drawrect(self, box, is_active):
+            Counting.calls += 1
+            super().drawrect(box, is_active)
+
+    qr = qrcode.QRCode(version=1)
+    qr.add_data("test")
+    qr.make_image(image_factory=PilImage, body=Counting())
+    assert Counting.calls == 21 * 21 - 3 * 49
+
+
+def test_tiles_keep_what_a_subclass_drew():
+    class Marked(PilImage):
+        def init_new_image(self):
+            super().init_new_image()
+            self._img.paste(RED, (0, 0, *self._img.size))
+
+    img = qrcode.make("test", image_factory=Marked, body="rounded").get_image()
+    # The light separator beside the first finder pattern.
+    assert img.getpixel((40 + 75, 45)) == RED
+
+
 def test_save_styled_png_after_adding_colour():
     img = qrcode.make("test", image_factory="pil", body="rounded")
     img.save(io.BytesIO())

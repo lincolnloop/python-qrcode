@@ -22,6 +22,7 @@ from qrcode.image.styles.embedded import (
     upright,
     validate_ratio,
 )
+from qrcode.image.styles.eyes import EyeDrawer
 from qrcode.image.styles.moduledrawers.pil import (
     CircleModuleDrawer,
     GappedCircleModuleDrawer,
@@ -40,6 +41,18 @@ if TYPE_CHECKING:
 
 # Each dark module (a byte of 1) opaque in a mask, and each light one clear.
 _DARK_MASK = bytes.maketrans(b"\x01", b"\xff")
+# The drawers which _draw_tiles() knows to paint the same tile for each module
+# with the same neighbours. A subclass may not.
+_TILE_DRAWERS = (
+    GappedSquareModuleDrawer,
+    CircleModuleDrawer,
+    GappedCircleModuleDrawer,
+    RoundedModuleDrawer,
+    VerticalBarsDrawer,
+    HorizontalBarsDrawer,
+)
+# The options for saving a PNG which don't depend on the mode of the image.
+_PNG_SIZE_OPTIONS = {"compress_level", "compress_type", "dpi", "optimize"}
 # The fewest pixels in a colour image for which _draw_all_modules() scales up
 # a pixel for each module rather than drawing them one by one.
 _RESCALE_PIXELS = 1 << 18
@@ -264,6 +277,8 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
     def _draw_all_modules(self) -> bool:
         # A pixel for each module, scaled up, is the same as a square for each
         # dark one, unless a subclass draws its own or places them elsewhere.
+        if self.needs_context and self._draw_tiles():
+            return True
         cls = type(self)
         if (
             self.needs_context
@@ -313,6 +328,97 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
             return
         self.color_mask.initialize(self, self._img)
         super().init_new_image()
+
+    def _draw_tiles(self) -> bool:
+        """
+        Build the rows of a styled body from the drawers' tiles, and paste them
+        in one go, rather than pasting a tile for each module.
+        """
+        cls = type(self)
+        drawers = (self.module_drawer, self.eye_drawer, self.alignment_drawer)
+        if (
+            cls.drawrect_context is not PilImage.drawrect_context
+            or cls.pixel_box is not PilImage.pixel_box
+            or type(self.module_drawer) not in _TILE_DRAWERS
+            or any(
+                type(drawer) not in (*_TILE_DRAWERS, SquareModuleDrawer, EyeDrawer)
+                for drawer in drawers
+            )
+        ):
+            return False
+
+        box = self.box_size
+        width = len(self.modules[0])
+        height = len(self.modules)
+        # Which drawer each module is for, if not that of the body.
+        places = {}
+        whole = []
+        for drawer, positions, size in (
+            (self.alignment_drawer, self.alignment_positions, 5),
+            (self.eye_drawer, self.eye_positions, 7),
+        ):
+            if type(drawer) is EyeDrawer:
+                whole.append((drawer, positions))
+            for top, left in positions:
+                for row in range(top, top + size):
+                    for col in range(left, left + size):
+                        places[row, col] = drawer
+
+        pixel = len(self._img.getbands())
+        blank = (bytes(box * pixel),) * box
+        solid = (bytes(self.paint_color) * box,) * box
+        tiles: dict[tuple, tuple[bytes, ...]] = {}
+
+        def tile(drawer, corners):
+            data = drawer.tile(corners).tobytes()
+            step = box * pixel
+            return tuple(data[i : i + step] for i in range(0, len(data), step))
+
+        # A light row around the code, and a light module at the end of each,
+        # which is also the one before the first (at -1).
+        rows = [bytes([*map(bool, row), 0]) for row in self.modules]
+        edge = bytes(width + 1)
+        dark = bytearray()
+        lines = []
+        for y, (above, row, below) in enumerate(
+            zip([edge, *rows], rows, [*rows[1:], edge], strict=False)
+        ):
+            parts = []
+            for x in range(width):
+                drawer = places.get((y, x), self.module_drawer)
+                if not row[x] or type(drawer) is EyeDrawer:
+                    parts.append(blank)
+                    dark.append(0)
+                    continue
+                dark.append(255)
+                if type(drawer) is SquareModuleDrawer:
+                    parts.append(solid)
+                    continue
+                # Only these neighbours matter to the shapes.
+                near = drawer.needs_neighbors and (
+                    above[x],
+                    row[x + 1],
+                    below[x],
+                    row[x - 1],
+                )
+                key = (drawer, near)
+                if key not in tiles:
+                    corners = drawer.shape.corners(*near or ())
+                    tiles[key] = tile(drawer, corners)
+                parts.append(tiles[key])
+            lines += map(b"".join, zip(*parts, strict=True))
+
+        size = (width * box, height * box)
+        body = Image.frombytes(self._img.mode, size, b"".join(lines))
+        # Leave alone whatever a subclass has drawn behind the light modules.
+        mask = Image.frombytes("L", (width, height), bytes(dark))
+        mask = mask.resize(size, Image.Resampling.NEAREST)
+        offset = self.border * box
+        self._img.paste(body, (offset, offset), mask)
+        for drawer, positions in whole:
+            for top, left in positions:
+                drawer.drawrect(self.pixel_box(top, left), True)
+        return True
 
     def draw_eye(self, x, y, contours):
         # Rasterize only the pattern at higher resolution. Leave the colour
@@ -396,33 +502,20 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         img = self._img
         if img.mode == "1" and (mode := _BILEVEL_MODES.get(format.upper())):
             img = img.convert(mode)
-        elif (
-            img.mode == "RGB"
-            and format.upper() == "PNG"
-            and not kwargs
-            and not img.info
-        ):
-            img = self._png_for_save()
+        elif format.upper() == "PNG" and kwargs.keys() <= _PNG_SIZE_OPTIONS:
+            img = self._without_colour(img)
         img.save(stream, format=format, **kwargs)
 
-    def _png_for_save(self):
-        img = self._img
-        mask = getattr(self, "color_mask", None)
-        if (
-            not isinstance(mask, SolidFillColorMask)
-            or mask.front_color != (0, 0, 0)
-            or mask.back_color != (255, 255, 255)
-            or self.eye_color is not None
-            or self.embedded_image is not None
-        ):
+    @staticmethod
+    def _without_colour(img):
+        """The same picture in greyscale, if it is ``RGB`` but only grey."""
+        # Metadata, such as a transparent colour or a profile, is for RGB.
+        if img.mode != "RGB" or img.info:
             return img
-
-        # A subclass or a caller may still have added colour. A greyscale
-        # RGB image can have at most 256 distinct colours.
-        colors = img.getcolors(256)
-        if colors and all(r == g == b for _, (r, g, b) in colors):
-            return img.getchannel("R")
-        return img
+        # Checked from the pixels, as a logo, a subclass or a caller drawing on
+        # the image may have added colour.
+        red, green, blue = img.split()
+        return red if red == green == blue else img
 
     def _format_for_path(self, path) -> str:
         return save_format(self, path)

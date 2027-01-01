@@ -3,6 +3,17 @@
 ## 9.0rc5 (unreleased)
 
 
+**Changed:**
+
+- The Pillow factory draws rounded, circle, bar and gapped bodies about three
+  times as fast, from whole rows rather than a module at a time. The pictures
+  are the same. Custom drawers look up the neighbours of a module faster too.
+  (Carlos Sant'Anna in [#496] and Chris Beaven, for [#482])
+
+- A styled code made with Pillow is saved as a greyscale PNG if it has no
+  colour in it, which is faster and about a third smaller. `get_image()` still
+  returns an `RGB` image. (Vanilla99 in [#486], for [#482])
+
 **Fixed:**
 
 - Named eyes and SVG bars are also drawn in the right place by a subclass which
@@ -956,4 +967,7 @@
 [#477]: https://github.com/lincolnloop/python-qrcode/pull/477
 [#478]: https://github.com/lincolnloop/python-qrcode/pull/478
 [#479]: https://github.com/lincolnloop/python-qrcode/pull/479
+[#482]: https://github.com/lincolnloop/python-qrcode/issues/482
+[#486]: https://github.com/lincolnloop/python-qrcode/pull/486
+[#496]: https://github.com/lincolnloop/python-qrcode/pull/496
 [#480]: https://github.com/lincolnloop/python-qrcode/issues/480

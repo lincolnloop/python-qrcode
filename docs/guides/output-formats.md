@@ -48,7 +48,7 @@ The built-in PNG and SVG factories use temporary files for desktop previews; use
 
 The default factory is `PngImage` unless Pillow is installed, in which case it’s `PilImage`. Both smooth custom shapes and accept hex colors and RGB or RGBA tuples.
 
-With `PilImage`, a styled black-and-white code with the default colors and no logo can be saved as an 8-bit grayscale PNG. `get_image()` still returns the editable RGB image. Adding color to it, attaching metadata or passing extra Pillow save options keeps the PNG in RGB.
+With `PilImage`, a styled code with only black, white and grays is saved as an 8-bit grayscale PNG, which is smaller and faster to write. `get_image()` still returns an RGB image, and a PNG with any color in it, such as from a logo, is saved in RGB. So is one with metadata, or with Pillow save options other than `compress_level`, `compress_type`, `dpi` and `optimize`.
 
 For solid colors, the built-in `"png"` writer keeps plain squares at 1 bit per pixel. For curves and fractional gaps, it samples a 4 × 4 grid per pixel and stores 16 shades in a 4-bit PNG. This also works with transparent backgrounds. Set `antialias=False` for smaller, two-color files or processes such as engraving. An [`eye_color`](styling.md#eye-color) different from the fill adds its own shades, in an 8-bit PNG.
 

@@ -49,6 +49,12 @@ class _TileDrawer(StyledPilQRModuleDrawer):
         super().initialize(*args, **kwargs)
         self.tiles = {}
 
+    def tile(self, corners):
+        """The image of a dark module with these corners rounded."""
+        if corners not in self.tiles:
+            self.tiles[corners] = self._tile(corners)
+        return self.tiles[corners]
+
     def _tile(self, corners):
         size = self.img.box_size
         scale = size * ANTIALIASING_FACTOR
@@ -71,9 +77,7 @@ class _TileDrawer(StyledPilQRModuleDrawer):
             corners = self.shape.corners(
                 is_active.N, is_active.E, is_active.S, is_active.W
             )
-        if corners not in self.tiles:
-            self.tiles[corners] = self._tile(corners)
-        self.img._img.paste(self.tiles[corners], box[0])
+        self.img._img.paste(self.tile(corners), box[0])
 
 
 class GappedSquareModuleDrawer(_TileDrawer):
