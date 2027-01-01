@@ -264,3 +264,68 @@ def test_mask_colors_accept_other_whole_numbers(factory):
 
     with pytest.raises(ValueError, match="Invalid color"):
         qr.make_image(color_mask=masks.SolidFillColorMask(back_color=(True, 0, 0)))
+
+
+@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("box_size", [1, 3, 4])
+@pytest.mark.parametrize("body", ["square", "circle"])
+@pytest.mark.parametrize("back", [(255, 255, 255), (250, 240, 20), (255, 255, 255, 0)])
+@pytest.mark.parametrize(
+    "name", ["Radial", "Square", "Horizontal", "Vertical", "Image"]
+)
+def test_pillow_masks_match_each_pixel(name, back, body, box_size, version):
+    Image = pytest.importorskip("PIL.Image", reason="Requires PIL")
+    cls = getattr(masks, f"{name}{'' if name == 'Image' else 'Gradient'}ColorMask")
+
+    class EachPixel(cls):
+        """An override has the colour of each pixel worked out on its own."""
+
+        def get_bg_pixel(self, image, x, y):
+            return super().get_bg_pixel(image, x, y)
+
+    if name == "Image":
+        art = Image.merge("RGB", [Image.radial_gradient("L")] * 3)
+        colors = {"color_mask_image": art}
+    else:
+        ends = {
+            "Horizontal": ("left_color", "right_color"),
+            "Vertical": ("top_color", "bottom_color"),
+        }.get(name, ("center_color", "edge_color"))
+        colors = dict(zip(ends, ((200, 30, 77), (20, 90, 10)), strict=True))
+
+    qr = qrcode.QRCode(version=version, box_size=box_size, border=1)
+    qr.add_data("x")
+    fast, slow = (
+        qr.make_image(
+            image_factory="pil", body=body, color_mask=mask(back_color=back, **colors)
+        ).get_image()
+        for mask in (cls, EachPixel)
+    )
+    assert fast.mode == slow.mode
+    assert fast.tobytes() == slow.tobytes()
+
+
+def test_pillow_gradient_keeps_a_channel_which_does_not_change():
+    pytest.importorskip("PIL", reason="Requires PIL")
+    mask = masks.HorizontalGradientColorMask(
+        left_color=(200, 30, 77), right_color=(200, 90, 10)
+    )
+    img = qrcode.make("x", image_factory="pil", color_mask=mask).get_image()
+    assert {red for _, (red, _, _) in img.getcolors(1000)} == {200, 255}
+
+
+def test_pillow_gradient_over_other_colors():
+    """A subclass may draw more colours than the mask can tell apart."""
+    pytest.importorskip("PIL", reason="Requires PIL")
+    from qrcode.image.pil import PilImage
+
+    class Colorful(PilImage):
+        def process(self):
+            self._img.putpixel((0, 0), (0, 255, 255))
+            self._img.putpixel((1, 0), (0, 0, 255))
+            super().process()
+
+    mask = masks.VerticalGradientColorMask()
+    img = qrcode.make("x", image_factory=Colorful, color_mask=mask).get_image()
+    assert img.getpixel((0, 0)) != (255, 255, 255)
+    assert img.getpixel((2, 0)) == (255, 255, 255)
