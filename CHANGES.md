@@ -8,6 +8,10 @@
 - Named eyes and SVG bars are also drawn in the right place by a subclass which
   overrides `pixel_box()` and calls the drawers itself in `drawrect_context()`.
 
+- A negative fractional border, such as `border=-0.5`, raises `ValueError`
+  like `border=-1`, instead of being silently treated as a border of 0.
+  (Saifullah Fayyaz in [#492])
+
 - The SVG factories take colours made of whole numbers of any type, such as
   those from numpy, as the `png` and Pillow factories do. So do the SVG and
   `png` factories for the colours of a colour mask.
@@ -972,4 +976,7 @@
 [#487]: https://github.com/lincolnloop/python-qrcode/pull/487
 [#488]: https://github.com/lincolnloop/python-qrcode/pull/488
 [#490]: https://github.com/lincolnloop/python-qrcode/pull/490
+[#492]: https://github.com/lincolnloop/python-qrcode/pull/492
+[#493]: https://github.com/lincolnloop/python-qrcode/pull/493
+[#494]: https://github.com/lincolnloop/python-qrcode/pull/494
 [#495]: https://github.com/lincolnloop/python-qrcode/pull/495
