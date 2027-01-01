@@ -655,6 +655,23 @@ def test_tiles_of_a_drawer_subclass_are_drawn_one_by_one():
     assert Counting.calls == 21 * 21 - 3 * 49
 
 
+def test_tiles_follow_a_subclass_which_says_where_the_eyes_are():
+    class NoEyes(PilImage):
+        def is_eye(self, row, col):
+            return False
+
+    class NoEyesEachModule(NoEyes, EachModule):
+        pass
+
+    options = {"body": "rounded", "eye_color": None}
+    img, each, usual = (
+        qrcode.make("test", image_factory=factory, **options).get_image().tobytes()
+        for factory in (NoEyes, NoEyesEachModule, PilImage)
+    )
+    assert img == each
+    assert img != usual
+
+
 def test_tiles_keep_what_a_subclass_drew():
     class Marked(PilImage):
         def init_new_image(self):

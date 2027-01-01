@@ -41,6 +41,8 @@ if TYPE_CHECKING:
 
 # Each dark module (a byte of 1) opaque in a mask, and each light one clear.
 _DARK_MASK = bytes.maketrans(b"\x01", b"\xff")
+# The methods which choose how and where each module of a styled code is drawn.
+_HOOKS = ("drawrect_context", "pixel_box", "_drawer_for", "is_eye", "is_alignment")
 # The drawers which _draw_tiles() knows to paint the same tile for each module
 # with the same neighbours. A subclass may not.
 _TILE_DRAWERS = (
@@ -331,14 +333,13 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
 
     def _draw_tiles(self) -> bool:
         """
-        Build the rows of a styled body from the drawers' tiles, and paste them
-        in one go, rather than pasting a tile for each module.
+        Build each row of a styled body from the drawers' tiles, and paste it in
+        one go, rather than pasting a tile for each module.
         """
         cls = type(self)
         drawers = (self.module_drawer, self.eye_drawer, self.alignment_drawer)
         if (
-            cls.drawrect_context is not PilImage.drawrect_context
-            or cls.pixel_box is not PilImage.pixel_box
+            any(getattr(cls, hook) is not getattr(PilImage, hook) for hook in _HOOKS)
             or type(self.module_drawer) not in _TILE_DRAWERS
             or any(
                 type(drawer) not in (*_TILE_DRAWERS, SquareModuleDrawer, EyeDrawer)
@@ -349,7 +350,6 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
 
         box = self.box_size
         width = len(self.modules[0])
-        height = len(self.modules)
         # Which drawer each module is for, if not that of the body.
         places = {}
         whole = []
@@ -370,7 +370,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         tiles: dict[tuple, tuple[bytes, ...]] = {}
 
         def tile(drawer, corners):
-            data = drawer.tile(corners).tobytes()
+            data = drawer._cached_tile(corners).tobytes()
             step = box * pixel
             return tuple(data[i : i + step] for i in range(0, len(data), step))
 
@@ -378,12 +378,13 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         # which is also the one before the first (at -1).
         rows = [bytes([*map(bool, row), 0]) for row in self.modules]
         edge = bytes(width + 1)
-        dark = bytearray()
-        lines = []
+        offset = self.border * box
+        size = (width * box, box)
         for y, (above, row, below) in enumerate(
             zip([edge, *rows], rows, [*rows[1:], edge], strict=False)
         ):
             parts = []
+            dark = bytearray()
             for x in range(width):
                 drawer = places.get((y, x), self.module_drawer)
                 if not row[x] or type(drawer) is EyeDrawer:
@@ -406,15 +407,15 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
                     corners = drawer.shape.corners(*near or ())
                     tiles[key] = tile(drawer, corners)
                 parts.append(tiles[key])
-            lines += map(b"".join, zip(*parts, strict=True))
-
-        size = (width * box, height * box)
-        body = Image.frombytes(self._img.mode, size, b"".join(lines))
-        # Leave alone whatever a subclass has drawn behind the light modules.
-        mask = Image.frombytes("L", (width, height), bytes(dark))
-        mask = mask.resize(size, Image.Resampling.NEAREST)
-        offset = self.border * box
-        self._img.paste(body, (offset, offset), mask)
+            # A row at a time, so as not to hold a second copy of a large image.
+            pixels = b"".join(map(b"".join, zip(*parts, strict=True)))
+            # Leave alone whatever a subclass has drawn behind the light modules.
+            mask = Image.frombytes("L", (width, 1), bytes(dark))
+            self._img.paste(
+                Image.frombytes(self._img.mode, size, pixels),
+                (offset, offset + y * box),
+                mask.resize(size, Image.Resampling.NEAREST),
+            )
         for drawer, positions in whole:
             for top, left in positions:
                 drawer.drawrect(self.pixel_box(top, left), True)
