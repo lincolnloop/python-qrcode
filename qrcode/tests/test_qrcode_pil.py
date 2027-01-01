@@ -266,6 +266,35 @@ def test_image_color_mask_modes(mode, back_color):
     assert source.tobytes() == original
 
 
+@pytest.mark.parametrize("back_color", [(240, 200, 160), (240, 200, 160, 128)])
+def test_image_color_mask_blends_with_background(back_color):
+    # Two pixels of the same dark module: one clear and one half opaque.
+    source = Image.new("RGBA", (58, 58), (0, 0, 0, 128))
+    source.putpixel((8, 8), (255, 0, 0, 0))
+    mask = colormasks.ImageColorMask(back_color=back_color, color_mask_image=source)
+    img = qrcode.make(
+        "QR", version=1, box_size=2, image_factory=PilImage, color_mask=mask
+    ).get_image()
+
+    expected = Image.new("RGBA", source.size, back_color)
+    expected.alpha_composite(source)
+    assert img.getpixel((8, 8)) == back_color
+    assert img.getpixel((9, 8)) == expected.convert(img.mode).getpixel((9, 8))
+    assert img.getpixel((0, 0)) == back_color
+
+
+def test_image_color_mask_palette_transparency(tmp_path):
+    source = Image.new("P", (2, 2))
+    source.putpalette([0, 0, 0])
+    path = tmp_path / "mask.png"
+    source.save(path, transparency=0)
+    mask = colormasks.ImageColorMask(color_mask_path=path)
+
+    img = qrcode.make("QR", image_factory=PilImage, color_mask=mask).get_image()
+
+    assert img.getpixel((40, 40)) == (255, 255, 255)
+
+
 @pytest.mark.parametrize("mode", ["L", "P"])
 def test_image_color_mask_modes_from_file(mode, tmp_path):
     source = Image.new("RGB", (2, 2), (20, 40, 60)).convert(mode)
@@ -617,6 +646,15 @@ def test_save_kind_is_deprecated(tmp_path, body):
         img.save(io.BytesIO(), kind="PNG", format="JPEG")
     with pytest.deprecated_call():
         img.save(io.BytesIO(), kind="png", format="PNG")
+
+
+@pytest.mark.parametrize("body", ["square", "rounded"])
+@pytest.mark.parametrize("color", ["#ff0000ff", (255, 0, 0, 255)])
+def test_pil_opaque_rgba_fill_can_be_saved_as_jpeg(body, color):
+    img = qrcode.make("alpha", image_factory="pil", body=body, fill_color=color)
+    assert img.mode == "RGB"
+    assert img.getpixel((45, 45)) == (255, 0, 0)
+    img.save(io.BytesIO(), format="JPEG")
 
 
 @pytest.mark.parametrize("body", ["square", "rounded"])

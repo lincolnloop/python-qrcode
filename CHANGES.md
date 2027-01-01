@@ -17,6 +17,19 @@
 
 - A negative fractional border, such as `border=-0.5`, raises `ValueError`
   like `border=-1`, instead of being silently treated as a border of 0.
+  (Saifullah Fayyaz in [#492])
+
+- The SVG factories take colours made of whole numbers of any type, such as
+  those from numpy, as the `png` and Pillow factories do. So do the SVG and
+  `png` factories for the colours of a colour mask.
+  (Volkan Tuncay in [#488] and waw666waw666 in [#495])
+
+- With Pillow, a code with an opaque RGBA fill, such as `"#1d3557ff"`, is `RGB`,
+  so it can be saved as a JPEG. (ECHOQWETVG in [#487])
+
+- With Pillow, image colour masks blend transparent and translucent pixels with
+  the background, as the `png` factory does, rather than showing the colour
+  behind them. (cangercat in [#490])
 
 
 ## 9.0rc4 (29 December 2026)
