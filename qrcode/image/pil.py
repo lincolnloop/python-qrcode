@@ -202,6 +202,9 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
 
         if (
             not self.needs_context
+            # A subclass which draws each module itself has them all drawn that
+            # way, as with StyledPilImage.
+            and type(self).drawrect_context is PilImage.drawrect_context
             and type(self.module_drawer) is SquareModuleDrawer
             and type(self.eye_drawer) is SquareModuleDrawer
             and type(self.alignment_drawer) is SquareModuleDrawer

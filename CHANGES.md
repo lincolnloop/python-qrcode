@@ -31,6 +31,10 @@
   the background, as the `png` factory does, rather than showing the colour
   behind them. (cangercat in [#490])
 
+- Overriding `drawrect_context()` in a `PilImage` subclass, say to leave modules
+  out, has an effect for plain black or coloured codes too, as it does in a
+  subclass of the deprecated `StyledPilImage`.
+
 
 ## 9.0rc4 (29 December 2026)
 

@@ -782,3 +782,24 @@ def test_subclass_can_move_named_eyes():
 
     expected = draw(PilImage).crop((1, 1, 321, 321))
     assert draw(Nudged).crop((0, 0, 320, 320)).tobytes() == expected.tobytes()
+
+
+@pytest.mark.parametrize("options", [{}, {"fill_color": "red"}, {"body": "circle"}])
+def test_subclass_can_leave_modules_out(options):
+    class Hole(PilImage):
+        def drawrect_context(self, row, col, qr):
+            if not (8 <= row < 13 and 8 <= col < 13):
+                super().drawrect_context(row, col, qr)
+
+    qr = qrcode.QRCode(version=1)
+    qr.add_data("test")
+    # The same rows and columns, after a quiet zone of four modules of ten pixels.
+    box = (120, 120, 170, 170)
+    full = qr.make_image(image_factory=PilImage, **options).convert("RGB")
+    img = qr.make_image(image_factory=Hole, **options).convert("RGB")
+
+    assert full.crop(box).getcolors() != [(2500, WHITE)]
+    assert img.crop(box).getcolors() == [(2500, WHITE)]
+    # Nothing else is missing.
+    img.paste(full.crop(box), box)
+    assert img.tobytes() == full.tobytes()
