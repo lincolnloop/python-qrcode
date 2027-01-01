@@ -449,6 +449,23 @@ def test_version_refits_when_more_data_is_added(factory, more):
     assert qr.get_matrix() == fresh.get_matrix()
 
 
+@pytest.mark.parametrize("factory", [qrcode.QRCode, MicroQRCode, qrcode.RMQRCode])
+def test_version_refits_after_editing_a_chunk(factory):
+    chunk = QRData("1")
+    qr = factory()
+    qr.add_data(chunk)
+    small = qr.version
+
+    chunk.data = b"1" * (40 if factory is qrcode.QRCode else 20)
+    fresh = factory()
+    fresh.add_data(chunk)
+    assert fresh.version != small
+    assert qr.version == fresh.version
+
+    qr.data_list[:] = [QRData("1")]
+    assert qr.version == small
+
+
 def test_appending_keeps_an_explicit_version():
     qr = qrcode.QRCode(version=1)
     qr.add_data("1")

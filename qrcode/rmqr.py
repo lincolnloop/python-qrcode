@@ -421,6 +421,7 @@ class RMQRCode(VersionChunksQRCode[GenericImage]):
         The name of the version, such as ``"R13x43"``: the one asked for, or
         else the best fit for the data.
         """
+        self._sync_items()
         if self._version is None:
             self.best_fit()
         return self._version  # type: ignore[return-value]
