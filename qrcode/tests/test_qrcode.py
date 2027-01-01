@@ -77,6 +77,22 @@ def test_invalid_border():
         qrcode.QRCode(border=-1)
 
 
+@pytest.mark.parametrize("border", [-0.5, -0.1])
+def test_negative_fractional_border(border):
+    # int() truncates toward zero, so these used to be stored as a border
+    # of 0 instead of being rejected like -1.
+    with pytest.raises(ValueError, match="Invalid border"):
+        qrcode.QRCode(border=border)
+
+    qr = qrcode.QRCode()
+    qr.add_data("test")
+    with pytest.raises(ValueError, match="Invalid border"):
+        qr.get_matrix(border=border)
+    qr.border = border
+    with pytest.raises(ValueError, match="Invalid border"):
+        qr.make_image()
+
+
 def test_overflow():
     qr = qrcode.QRCode(version=1)
     qr.add_data("abcdefghijklmno")
