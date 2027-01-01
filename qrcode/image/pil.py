@@ -202,9 +202,6 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
 
         if (
             not self.needs_context
-            # A subclass which draws each module itself has them all drawn that
-            # way, as with StyledPilImage.
-            and type(self).drawrect_context is PilImage.drawrect_context
             and type(self.module_drawer) is SquareModuleDrawer
             and type(self.eye_drawer) is SquareModuleDrawer
             and type(self.alignment_drawer) is SquareModuleDrawer
@@ -212,7 +209,12 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
             and self.embedded_image is None
             and self.eye_color is None
         ):
-            return self._plain_image(**kwargs)
+            img = self._plain_image(**kwargs)
+            if type(self).drawrect_context is not PilImage.drawrect_context:
+                # Have a subclass draw each module, in the same plain image.
+                self.needs_context = True
+                self.paint_color = self.fill_color
+            return img
 
         self.needs_context = self.needs_processing = True
         self.color_mask = self._get_color_mask(kwargs)
@@ -311,7 +313,9 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
     def init_new_image(self):
         if not self.needs_context:
             return
-        self.color_mask.initialize(self, self._img)
+        # A plain image has no mask, even if a subclass draws its modules.
+        if getattr(self, "color_mask", None) is not None:
+            self.color_mask.initialize(self, self._img)
         super().init_new_image()
 
     def draw_eye(self, x, y, contours):
