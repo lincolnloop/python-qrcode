@@ -23,6 +23,11 @@
   colour in it, which is faster and about a third smaller. `get_image()` still
   returns an `RGB` image. (Vanilla99 in [#486], for [#482])
 
+- Gradients and image masks are applied many times faster by the Pillow factory:
+  a version 40 code takes about 0.2 seconds or less rather than about 4. The
+  pictures are the same, but for a channel which is equal in both colours of a
+  gradient. Rounding no longer makes it a level darker in places.
+
 - `embedded_image_ratio` is a fraction of the width of the code, as documented,
   rather than of the whole image. A larger border used to make the logo
   larger, until it covered too much of the code to be read. With the default
