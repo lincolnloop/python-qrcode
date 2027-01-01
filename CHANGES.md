@@ -37,6 +37,9 @@
 
 **Fixed:**
 
+- With Pillow, a code with an opaque RGBA background, such as `"#ffffffff"`,
+  can be saved as a JPEG. Its image keeps the alpha channel for editing.
+
 - `version` is worked out again when it is read after a chunk in `data_list` was
   edited or replaced, rather than being too small until the next render.
   (404rez in [#485])

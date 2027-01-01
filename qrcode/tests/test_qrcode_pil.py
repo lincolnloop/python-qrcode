@@ -848,6 +848,25 @@ def test_pil_opaque_rgba_fill_can_be_saved_as_jpeg(body, color):
 
 
 @pytest.mark.parametrize("body", ["square", "rounded"])
+@pytest.mark.parametrize("color", ["#e8efffff", (232, 239, 255, 255)])
+def test_pil_opaque_rgba_background_can_be_saved_as_jpeg(tmp_path, body, color):
+    img = qrcode.make("alpha", image_factory="pil", body=body, back_color=color)
+    out = tmp_path / "code.jpg"
+    img.save(out)
+    with Image.open(out) as saved:
+        assert saved.format == "JPEG"
+        assert saved.getpixel((0, 0)) == pytest.approx((232, 239, 255), abs=2)
+    assert img.mode == "RGBA"
+
+
+def test_pil_jpeg_does_not_discard_transparency():
+    img = qrcode.make("alpha", image_factory="pil", back_color="#ffffffff")
+    img.get_image().putpixel((0, 0), (255, 255, 255, 254))
+    with pytest.raises(OSError, match="RGBA"):
+        img.save(io.BytesIO(), format="JPEG")
+
+
+@pytest.mark.parametrize("body", ["square", "rounded"])
 @pytest.mark.parametrize("color", ["#ff000080", (255, 0, 0, 128)])
 def test_pil_translucent_fill(body, color):
     img = qrcode.make("alpha", image_factory="pil", body=body, fill_color=color)
