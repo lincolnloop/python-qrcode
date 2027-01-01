@@ -304,18 +304,30 @@ def test_a_fragment_is_written_without_a_declaration_in_ascii():
 
 @pytest.mark.parametrize(
     "drawers",
-    [{}, {"eye": svg.svg_drawers.SvgSquareDrawer(size_ratio=Decimal("0.5"))}],
-    ids=["same", "smaller-eyes"],
+    [
+        {},
+        {"eye": svg.svg_drawers.SvgSquareDrawer(size_ratio=Decimal("0.5"))},
+        {"eye": "leaf"},
+        {"eye": "leaf", "eye_color": "red", "alignment": "body"},
+        {"eye": "leaf", "alignment": "square"},
+        {"eye_color": "red", "alignment": "bevel"},
+    ],
+    ids=["same", "smaller-eyes", "leaf", "colored", "square", "bevel"],
 )
 def test_squares_are_drawn_all_at_once_as_one_by_one(drawers):
+    class Bulk(svg.SvgImage):
+        def _draw_all_modules(self):
+            assert super()._draw_all_modules()
+            return True
+
     class OneByOne(svg.SvgImage):
         def drawrect_context(self, row, col, qr):
             super().drawrect_context(row, col, qr)
 
-    qr = qrcode.QRCode()
+    qr = qrcode.QRCode(version=7, box_size=3)
     qr.add_data("01234567")
 
-    img = qr.make_image(image_factory=svg.SvgImage, **drawers)
+    img = qr.make_image(image_factory=Bulk, **drawers)
     one_by_one = qr.make_image(image_factory=OneByOne, **drawers)
     assert str(img) == str(one_by_one)
 
@@ -344,6 +356,12 @@ def test_a_subclass_can_move_the_squares():
 )
 @pytest.mark.parametrize("moved", [1, -1])
 def test_a_subclass_can_move_bars_and_named_eyes(factory, style, moved):
+    class EachModule(factory):
+        """Which SvgPathImage doesn't merge, as it doesn't the moved ones."""
+
+        def drawrect_context(self, row, col, qr):
+            super().drawrect_context(row, col, qr)
+
     class Moved(factory):
         def pixel_box(self, row, col):
             return super().pixel_box(row + moved, col + moved)
@@ -365,7 +383,7 @@ def test_a_subclass_can_move_bars_and_named_eyes(factory, style, moved):
             drawer.drawrect(self.pixel_box(row, col), is_active)
 
     # The same as in a wider or narrower border.
-    expected = shapes(factory, 4 + moved)
+    expected = shapes(EachModule, 4 + moved)
     assert shapes(Moved, 4) == expected
     # However the drawers are called.
     assert shapes(MovedDirectly, 4) == expected

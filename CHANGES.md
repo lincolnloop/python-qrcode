@@ -3,6 +3,17 @@
 ## 9.0rc5 (unreleased)
 
 
+**Changed:**
+
+- Codes with a square body and named eyes or alignment patterns, or an
+  `eye_color`, are made faster by the Pillow and SVG factories, as the squares
+  are drawn all at once. (volkan-creator in [#483], nihad-ibrahimov in [#489]
+  and Chris Beaven, for [#481])
+
+- `SvgPathImage` and `SvgPathFillImage` merge the squares of a code with named
+  eyes or alignment patterns too, which makes files about a fifth of the size.
+  The path is then in modules, with a `transform`, as it is for plain squares.
+
 **Fixed:**
 
 - `qr` says to use `--output` when there is no stdout to write to, as under
@@ -979,6 +990,9 @@
 [#477]: https://github.com/lincolnloop/python-qrcode/pull/477
 [#478]: https://github.com/lincolnloop/python-qrcode/pull/478
 [#479]: https://github.com/lincolnloop/python-qrcode/pull/479
+[#481]: https://github.com/lincolnloop/python-qrcode/issues/481
+[#483]: https://github.com/lincolnloop/python-qrcode/pull/483
+[#489]: https://github.com/lincolnloop/python-qrcode/pull/489
 [#480]: https://github.com/lincolnloop/python-qrcode/issues/480
 [#487]: https://github.com/lincolnloop/python-qrcode/pull/487
 [#488]: https://github.com/lincolnloop/python-qrcode/pull/488
