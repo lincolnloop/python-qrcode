@@ -197,6 +197,31 @@ def test_svg_invalid_colors_and_formats():
         img.to_bytes(format="PNG")
 
 
+@pytest.mark.parametrize("factory", ["svg", "svg-path", "svg-fragment"])
+@pytest.mark.parametrize("option", ["fill_color", "back_color", "eye_color"])
+def test_svg_color_of_other_whole_numbers(factory, option):
+    class Whole:
+        """An integer which isn't an int, like those from numpy."""
+
+        def __init__(self, value):
+            self.value = value
+
+        def __index__(self):
+            return self.value
+
+    whole = qrcode.make(
+        "test",
+        image_factory=factory,
+        **{option: (Whole(200), Whole(0), Whole(0), Whole(255))},
+    )
+    plain = qrcode.make("test", image_factory=factory, **{option: (200, 0, 0, 255)})
+    assert whole.to_bytes() == plain.to_bytes()
+
+    for bad in ((True, 0, 0), (1.5, 0, 0), (Whole(256), 0, 0)):
+        with pytest.raises(ValueError, match="Invalid color"):
+            qrcode.make("test", image_factory=factory, **{option: bad})
+
+
 def test_svg_direct_svg_method_keeps_subclass_background():
     class CustomBg(svg.SvgImage):
         background = "ivory"

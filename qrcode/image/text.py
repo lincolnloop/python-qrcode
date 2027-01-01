@@ -6,6 +6,7 @@ rows to each line of text.
 from __future__ import annotations
 
 import os
+from itertools import groupby
 
 from qrcode.image.base import MAX_MODULES, BaseImage, _format_or_kind
 
@@ -15,6 +16,7 @@ from qrcode.image.base import MAX_MODULES, BaseImage, _format_or_kind
 _BLOCKS = ("\xa0", "\u2580", "\u2584", "\u2588")
 
 _TTY_BACKGROUND = "\x1b[48;5;232m"
+_TTY_DARK_FOREGROUND = "\x1b[38;5;232m"
 _TTY_FOREGROUND = "\x1b[38;5;255m"
 _TTY_RESET = "\x1b[0m"
 
@@ -78,6 +80,15 @@ class TextImage(BaseImage):
 
         output = []
         for row in range(-border, height + border, 2):
+            if self.tty and not border and row == height - 1:
+                # A space would take the terminal's background, which may be
+                # light. Paint both colours as upper halves, leaving the
+                # unused lower halves in the terminal's own background.
+                for active, run in groupby(modules[row]):
+                    output.append(_TTY_DARK_FOREGROUND if active else _TTY_FOREGROUND)
+                    output.append(_BLOCKS[1] * len(list(run)))
+                output.append(_TTY_RESET + "\n")
+                continue
             if self.tty:
                 if row < height + border - 1:
                     output.append(_TTY_BACKGROUND)

@@ -188,9 +188,6 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
 
         front = color("fill_color", "black")
         back = color("back_color", "white")
-        # A translucent fill needs an image with an alpha channel.
-        if len(front) == 4 and len(back) == 3:
-            back = (*back, 255)
         return SolidFillColorMask(front_color=front, back_color=back)
 
     def warnings_for(self, qr: QRCode) -> Iterator[str]:
