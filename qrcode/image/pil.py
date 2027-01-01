@@ -311,33 +311,38 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         return True
 
     def _draw_square_body(self) -> bool:
+        """
+        Paint the squares of a styled image through one mask, then draw the
+        patterns which aren't squares over the gaps left for them.
+        """
+        patterns = (
+            (self.eye_drawer, self.eye_positions, 7),
+            (self.alignment_drawer, self.alignment_positions, 5),
+        )
         if (
             type(self).drawrect_context is not PilImage.drawrect_context
             or type(self.module_drawer) is not SquareModuleDrawer
-            or type(self.eye_drawer) is not EyeDrawer
-            or type(self.alignment_drawer) not in (SquareModuleDrawer, EyeDrawer)
+            or any(type(d) not in (SquareModuleDrawer, EyeDrawer) for d, *_ in patterns)
         ):
             return False
 
-        # Leave each styled pattern blank for its drawer to paint as a whole.
-        rows = list(map(bytearray, self.modules))
-        patterns = [(self.eye_drawer, self.eye_positions, 7)]
-        if type(self.alignment_drawer) is EyeDrawer:
-            patterns.append((self.alignment_drawer, self.alignment_positions, 5))
-        for _, positions, size in patterns:
+        rows = [bytearray(map(bool, row)) for row in self.modules]
+        whole = [pattern for pattern in patterns if type(pattern[0]) is EyeDrawer]
+        for _, positions, size in whole:
             for top, left in positions:
                 for row in rows[top : top + size]:
                     row[left : left + size] = bytes(size)
 
-        size_px = (len(rows[0]), len(rows))
-        mask = Image.frombytes("L", size_px, b"".join(rows).translate(_DARK_MASK))
+        size = (len(rows[0]), len(rows))
+        mask = Image.frombytes("L", size, b"".join(rows).translate(_DARK_MASK))
         if self.box_size != 1:
             mask = mask.resize(
-                tuple(n * self.box_size for n in size_px), Image.Resampling.NEAREST
+                (size[0] * self.box_size, size[1] * self.box_size),
+                Image.Resampling.NEAREST,
             )
         offset = self.border * self.box_size
         self._img.paste(self.paint_color, (offset, offset), mask)
-        for drawer, positions, _ in patterns:
+        for drawer, positions, _ in whole:
             for top, left in positions:
                 drawer.drawrect(self.pixel_box(top, left), True)
         return True
@@ -349,8 +354,17 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         super().init_new_image()
 
     def draw_eye(self, x, y, contours):
-        # Rasterize only the pattern at higher resolution. Leave the colour
-        # mask to process it together with the rest of the image.
+        # Leave the colour mask to process it with the rest of the image. The
+        # alignment patterns, of which there can be 46, are all the same.
+        masks = self.__dict__.setdefault("_pattern_masks", {})
+        key = (self.box_size, *map(tuple, contours))
+        if key not in masks:
+            masks[key] = self._pattern_mask(contours)
+        mask = masks[key]
+        self._img.paste(self.paint_color, (x, y, x + mask.width, y + mask.height), mask)
+
+    def _pattern_mask(self, contours):
+        # Rasterize only the pattern at higher resolution.
         # 7 modules for a finder, 5 for an alignment pattern.
         width = round(max(px for corner in contours[0] for px, _ in corner))
         size = width * self.box_size
@@ -373,8 +387,7 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
                     t = step / 16
                     points.append((sample(*xs, t), sample(*ys, t)))
             draw.polygon(points, fill=fill)
-        mask = mask.resize((size, size), Image.Resampling.BOX)
-        self._img.paste(self.paint_color, (x, y, x + size, y + size), mask)
+        return mask.resize((size, size), Image.Resampling.BOX)
 
     def process(self):
         # Keep the eyes as drawn, to colour them apart from the rest.

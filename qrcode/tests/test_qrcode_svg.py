@@ -331,6 +331,12 @@ def test_a_subclass_can_move_the_squares():
 )
 @pytest.mark.parametrize("moved", [1, -1])
 def test_a_subclass_can_move_bars_and_named_eyes(factory, style, moved):
+    class EachModule(factory):
+        """Which SvgPathImage doesn't merge, as it doesn't the moved ones."""
+
+        def drawrect_context(self, row, col, qr):
+            super().drawrect_context(row, col, qr)
+
     class Moved(factory):
         def pixel_box(self, row, col):
             return super().pixel_box(row + moved, col + moved)
@@ -352,7 +358,7 @@ def test_a_subclass_can_move_bars_and_named_eyes(factory, style, moved):
             drawer.drawrect(self.pixel_box(row, col), is_active)
 
     # The same as in a wider or narrower border.
-    expected = shapes(factory, 4 + moved)
+    expected = shapes(EachModule, 4 + moved)
     assert shapes(Moved, 4) == expected
     # However the drawers are called.
     assert shapes(MovedDirectly, 4) == expected

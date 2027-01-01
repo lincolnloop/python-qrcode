@@ -565,9 +565,14 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         return True
 
     def draw_eye(self, x, y, contours):
+        scale = self.box_size
+        if self._merge_modules:
+            # Alongside the merged squares, which are in modules.
+            x, y, scale = x / scale, y / scale, 1
+
         def point(pair):
             px, py = pair
-            return f"{x + px * self.box_size:.10g},{y + py * self.box_size:.10g}"
+            return f"{x + px * scale:.10g},{y + py * scale:.10g}"
 
         parts = []
         for corners in contours:
@@ -794,7 +799,8 @@ class SvgPathImage(SvgImage):
     between individual QR points).
 
     Square modules are merged into the outlines of the dark areas, which makes
-    a much smaller file. Other module drawers add a shape for each module, and
+    a much smaller file, also with named eyes and alignment patterns, which are
+    a shape each. Other module drawers add a shape for each module, and
     so does a subclass which overrides ``drawrect_context()`` or ``pixel_box()``.
     """
 
@@ -816,22 +822,27 @@ class SvgPathImage(SvgImage):
     def new_image(self, **kwargs):
         self._subpaths: list[str] = []
         # Whole squares can be merged, which process() does from the matrix,
-        # unless a subclass overrides how they are drawn or placed.
+        # unless a subclass overrides how they are drawn or placed. Named eyes
+        # and alignment patterns are added to them as shapes of their own.
         cls = type(self)
         self._merge_modules = (
             cls.drawrect_context is SvgPathImage.drawrect_context
             and cls.pixel_box is SvgPathImage.pixel_box
+            and cls.draw_eye is SvgPathImage.draw_eye
+            and cls._add_shape_path is SvgPathImage._add_shape_path
+            and self._is_whole_square(self.module_drawer)
             and all(
-                type(drawer) is svg_drawers.SvgPathSquareDrawer
-                and drawer.size_ratio == 1
-                for drawer in (
-                    self.module_drawer,
-                    self.eye_drawer,
-                    self.alignment_drawer,
-                )
+                type(drawer) is EyeDrawer or self._is_whole_square(drawer)
+                for drawer in (self.eye_drawer, self.alignment_drawer)
             )
         )
         return super().new_image(**kwargs)
+
+    @staticmethod
+    def _is_whole_square(drawer) -> bool:
+        return (
+            type(drawer) is svg_drawers.SvgPathSquareDrawer and drawer.size_ratio == 1
+        )
 
     def _draw_all_modules(self) -> bool:
         # process() draws merged squares from the matrix.
@@ -848,11 +859,7 @@ class SvgPathImage(SvgImage):
             attrib["fill-opacity"] = self._fill_opacity
         eyes = "".join(self._eye_subpaths) if self._eye_fill is not None else ""
         if self._merge_modules:
-            modules = self.modules
-            if self._eye_fill is not None:
-                eye_modules, modules = self._split_eyes()
-                eyes = _outline_path(eye_modules, self.border)
-            attrib["d"] = _outline_path(modules, self.border)
+            attrib["d"], eyes = self._merged_paths()
             # Both fill rules draw the outlines the same.
             attrib["fill-rule"] = "evenodd"
             # They are in modules, which keeps the numbers short.
@@ -873,15 +880,43 @@ class SvgPathImage(SvgImage):
             self._img.append(ET.Element(ET.QName("path"), eye_attrib))
         super().process()
 
-    def _split_eyes(self):
-        """The dark modules in the eyes, and those which aren't."""
-        eyes = [[False] * self.width for _ in self.modules]
-        rest = [list(row) for row in self.modules]
-        for top, left in self.eye_positions:
-            for row in range(top, top + 7):
-                eyes[row][left : left + 7] = rest[row][left : left + 7]
-                rest[row][left : left + 7] = [False] * 7
-        return eyes, rest
+    def _merged_paths(self) -> tuple[str, str]:
+        """
+        The outlines of the squares with any named patterns as shapes, and the
+        same for the eyes if they have a colour of their own.
+        """
+        modules, eyes = self.modules, ""
+        if type(self.eye_drawer) is EyeDrawer:
+            _, modules = self._split(modules, self.eye_positions, 7)
+            eyes = self._pattern_shapes(self.eye_drawer, self.eye_positions)
+        elif self._eye_fill is not None:
+            eye_modules, modules = self._split(modules, self.eye_positions, 7)
+            eyes = _outline_path(eye_modules, self.border)
+        shapes = ""
+        if type(self.alignment_drawer) is EyeDrawer:
+            _, modules = self._split(modules, self.alignment_positions, 5)
+            shapes = self._pattern_shapes(
+                self.alignment_drawer, self.alignment_positions
+            )
+        body = _outline_path(modules, self.border) + shapes
+        return (body + eyes, "") if self._eye_fill is None else (body, eyes)
+
+    def _pattern_shapes(self, drawer, positions) -> str:
+        self._subpaths = []
+        for row, col in positions:
+            drawer.drawrect(self.pixel_box(row, col), True)
+        return "".join(self._subpaths)
+
+    @staticmethod
+    def _split(modules, positions, size):
+        """The dark modules in the patterns at these places, and the others."""
+        patterns = [[False] * len(row) for row in modules]
+        rest = [list(row) for row in modules]
+        for top, left in positions:
+            for row in range(top, top + size):
+                patterns[row][left : left + size] = rest[row][left : left + size]
+                rest[row][left : left + size] = [False] * size
+        return patterns, rest
 
 
 class SvgFillImage(SvgImage):

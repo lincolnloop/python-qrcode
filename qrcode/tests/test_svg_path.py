@@ -269,6 +269,59 @@ def test_other_drawers_still_draw_each_module(drawers):
     assert "transform" not in path.attrib
 
 
+class EachModule(svg.SvgPathImage):
+    """Overriding this has every module drawn by itself, in pixels."""
+
+    def drawrect_context(self, row, col, qr):
+        super().drawrect_context(row, col, qr)
+
+
+@pytest.mark.parametrize("eye_color", [None, "red"])
+@pytest.mark.parametrize(
+    "style",
+    [
+        {"eye": "leaf"},
+        {"eye": "leaf", "alignment": "body"},
+        {"eye": "rounded", "eye_center": "circle", "alignment": "square"},
+        {"alignment": "bevel"},
+    ],
+)
+def test_named_patterns_are_drawn_beside_merged_squares(style, eye_color):
+    # With a box size of one, a module is a pixel, so that the shapes of the
+    # patterns are written the same whether or not the squares are merged.
+    qr = qrcode.QRCode(version=7, box_size=1, border=4)
+    qr.add_data("patterns")
+    merged = qr.make_image(image_factory=svg.SvgPathImage, eye_color=eye_color, **style)
+    each = qr.make_image(image_factory=EachModule, eye_color=eye_color, **style)
+
+    def split(img):
+        """The modules drawn as squares, and the shapes of the patterns."""
+        size = img.pixel_size
+        modules = [[False] * size for _ in range(size)]
+        shapes = []
+        for path in img.get_image().findall("path"):
+            d = path.get("d")
+            # Only the shapes of patterns end with a capital.
+            start = re.search(r"M[^Mz]*Z|$", d).start()
+            squares = "".join(re.findall(r"M[^Zz]*z", d)) if img is each else d[:start]
+            shapes.append(re.findall(r"M[^MzZ]*Z", d))
+            source = f'<svg xmlns="{SVG[1:-1]}" viewBox="0 0 {size} {size}">'
+            source += f'<path d="{squares}"/></svg>'
+            for row, more in zip(modules, path_matrix(source, size), strict=True):
+                row[:] = map(any, zip(row, more, strict=True))
+        return modules, [sorted(part) for part in shapes]
+
+    assert split(merged) == split(each)
+    assert len(merged.to_bytes()) < len(each.to_bytes()) / 2
+
+
+def test_named_patterns_are_scaled_with_merged_squares():
+    img = qrcode.make("x", image_factory=svg.SvgPathImage, box_size=3, eye="leaf")
+    assert img.path.get("transform") == "scale(3)"
+    # The finder's pointed corner, just inside the quiet zone of four.
+    assert "M4,4" in img.path.get("d")
+
+
 def test_a_square_for_each_module_is_the_same_picture():
     # A subclass of the square drawer is not merged into outlines.
     qr = qrcode.QRCode(version=1)

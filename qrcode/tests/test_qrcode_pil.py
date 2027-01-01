@@ -17,18 +17,37 @@ if Image:
     from qrcode.image.styles import colormasks, moduledrawers
 
 
+@pytest.mark.parametrize("eye", [None, "leaf"])
 @pytest.mark.parametrize("alignment", [None, "body", "square", "rounded"])
-def test_square_body_with_styled_eyes_matches_individual_modules(alignment):
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"eye_color": "red"}, {"fill_color": "navy", "back_color": "transparent"}],
+)
+@pytest.mark.parametrize(("box_size", "border"), [(1, 0), (3, 4)])
+def test_styled_squares_are_drawn_all_at_once(
+    eye, alignment, options, box_size, border
+):
     class Individual(PilImage):
         def drawrect_context(self, row, col, qr):
             super().drawrect_context(row, col, qr)
 
-    qr = qrcode.QRCode(version=7, box_size=3)
+    qr = qrcode.QRCode(version=7, box_size=box_size, border=border)
     qr.add_data(UNICODE_TEXT)
-    options = {"eye": "leaf", "eye_color": "red", "alignment": alignment}
-    expected = qr.make_image(image_factory=Individual, **options)
-    actual = qr.make_image(image_factory=PilImage, **options)
-    assert actual.get_image().tobytes() == expected.get_image().tobytes()
+    options = {"eye": eye, "alignment": alignment, **options}
+    expected = qr.make_image(image_factory=Individual, **options).get_image()
+    actual = qr.make_image(image_factory=PilImage, **options).get_image()
+    assert actual.mode == expected.mode
+    assert actual.tobytes() == expected.tobytes()
+
+
+def test_styled_squares_keep_what_a_subclass_drew():
+    class Marked(PilImage):
+        def init_new_image(self):
+            super().init_new_image()
+            self._img.putpixel((1, 1), RED)
+
+    img = qrcode.make("test", image_factory=Marked, eye="leaf")
+    assert img.get_image().getpixel((1, 1)) == RED
 
 
 def test_render_pil():
