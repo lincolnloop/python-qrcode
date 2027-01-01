@@ -315,6 +315,16 @@ def test_named_patterns_are_drawn_beside_merged_squares(style, eye_color):
     assert len(merged.to_bytes()) < len(each.to_bytes()) / 2
 
 
+@pytest.mark.parametrize(("eye", "merged"), [(None, True), ("leaf", False)])
+def test_a_subclass_drawing_its_own_eyes_still_merges_plain_squares(eye, merged):
+    class OwnEyes(svg.SvgPathImage):
+        def draw_eye(self, x, y, contours):
+            super().draw_eye(x, y, contours)
+
+    img = qrcode.make("x", image_factory=OwnEyes, eye=eye)
+    assert ("transform" in img.path.attrib) == merged
+
+
 def test_named_patterns_are_scaled_with_merged_squares():
     img = qrcode.make("x", image_factory=svg.SvgPathImage, box_size=3, eye="leaf")
     assert img.path.get("transform") == "scale(3)"

@@ -828,11 +828,14 @@ class SvgPathImage(SvgImage):
         self._merge_modules = (
             cls.drawrect_context is SvgPathImage.drawrect_context
             and cls.pixel_box is SvgPathImage.pixel_box
-            and cls.draw_eye is SvgPathImage.draw_eye
-            and cls._add_shape_path is SvgPathImage._add_shape_path
             and self._is_whole_square(self.module_drawer)
             and all(
-                type(drawer) is EyeDrawer or self._is_whole_square(drawer)
+                self._is_whole_square(drawer)
+                or (
+                    type(drawer) is EyeDrawer
+                    and cls.draw_eye is SvgPathImage.draw_eye
+                    and cls._add_shape_path is SvgPathImage._add_shape_path
+                )
                 for drawer in (self.eye_drawer, self.alignment_drawer)
             )
         )

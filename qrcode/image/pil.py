@@ -357,7 +357,8 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         # Leave the colour mask to process it with the rest of the image. The
         # alignment patterns, of which there can be 46, are all the same.
         masks = self.__dict__.setdefault("_pattern_masks", {})
-        key = (self.box_size, *map(tuple, contours))
+        # Text, as a caller's points may be in lists.
+        key = (self.box_size, repr(contours))
         if key not in masks:
             masks[key] = self._pattern_mask(contours)
         mask = masks[key]

@@ -40,6 +40,19 @@ def test_styled_squares_are_drawn_all_at_once(
     assert actual.tobytes() == expected.tobytes()
 
 
+def test_eye_points_may_be_lists():
+    class Lists(PilImage):
+        def draw_eye(self, x, y, contours):
+            lists = [[[list(p) for p in corner] for corner in c] for c in contours]
+            super().draw_eye(x, y, lists)
+
+    img, usual = (
+        qrcode.make("test", image_factory=factory, eye="leaf").get_image()
+        for factory in (Lists, PilImage)
+    )
+    assert img.tobytes() == usual.tobytes()
+
+
 def test_styled_squares_keep_what_a_subclass_drew():
     class Marked(PilImage):
         def init_new_image(self):
