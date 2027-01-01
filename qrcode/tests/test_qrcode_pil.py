@@ -974,6 +974,40 @@ def test_subclass_can_move_named_eyes():
     assert draw(Nudged).crop((0, 0, 320, 320)).tobytes() == expected.tobytes()
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        "square",
+        "gapped-square",
+        "circle",
+        "gapped-circle",
+        "rounded",
+        "horizontal-bars",
+        "vertical-bars",
+    ],
+)
+def test_subclass_can_shrink_the_modules(body):
+    class Inset(PilImage):
+        def pixel_box(self, row, col):
+            (x0, y0), (x1, y1) = super().pixel_box(row, col)
+            return (x0 + 2, y0 + 2), (x1 - 2, y1 - 2)
+
+    def draw(factory, box_size):
+        qr = qrcode.QRCode(version=1, box_size=box_size, border=0)
+        qr.add_data("test")
+        img = qr.make_image(image_factory=factory, body=body)
+        return img.get_image().convert("RGB")
+
+    # Each module is as it is in a code of that size, with a gap around it.
+    small = draw(PilImage, 6)
+    expected = Image.new("RGB", (210, 210), "white")
+    for y in range(21):
+        for x in range(21):
+            module = small.crop((x * 6, y * 6, x * 6 + 6, y * 6 + 6))
+            expected.paste(module, (x * 10 + 2, y * 10 + 2))
+    assert draw(Inset, 10).tobytes() == expected.tobytes()
+
+
 @pytest.mark.parametrize("options", [{}, {"fill_color": "red"}, {"body": "circle"}])
 def test_subclass_can_leave_modules_out(options):
     class Hole(PilImage):

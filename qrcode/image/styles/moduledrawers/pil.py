@@ -49,23 +49,24 @@ class _TileDrawer(StyledPilQRModuleDrawer):
         super().initialize(*args, **kwargs)
         self.tiles = {}
 
-    def _cached_tile(self, corners):
+    def _cached_tile(self, corners, size=None):
         """The image of a dark module with these corners rounded."""
-        if corners not in self.tiles:
-            self.tiles[corners] = self._tile(corners)
-        return self.tiles[corners]
+        size = size or (self.img.box_size, self.img.box_size)
+        key = corners, size
+        if key not in self.tiles:
+            self.tiles[key] = self._tile(corners, size)
+        return self.tiles[key]
 
-    def _tile(self, corners):
-        size = self.img.box_size
-        scale = size * ANTIALIASING_FACTOR
+    def _tile(self, corners, size):
+        scale = max(size) * ANTIALIASING_FACTOR
         mask = Image.new("L", (scale, scale))
         draw = ImageDraw.Draw(mask)
         for y, (start, end) in enumerate(self.shape.spans(scale, corners)):
             if end > start:
                 draw.line((start, y, end - 1, y), fill=255)
-        mask = mask.resize((size, size), Image.Resampling.BOX)
-        tile = Image.new(self.img.mode, (size, size), self.img.color_mask.back_color)
-        tile.paste(self.img.paint_color, (0, 0, size, size), mask)
+        mask = mask.resize(size, Image.Resampling.BOX)
+        tile = Image.new(self.img.mode, size, self.img.color_mask.back_color)
+        tile.paste(self.img.paint_color, (0, 0, *size), mask)
         return tile
 
     def drawrect(self, box, is_active: "bool | ActiveWithNeighbors"):
@@ -77,7 +78,10 @@ class _TileDrawer(StyledPilQRModuleDrawer):
             corners = self.shape.corners(
                 is_active.N, is_active.E, is_active.S, is_active.W
             )
-        self.img._img.paste(self._cached_tile(corners), box[0])
+        (x0, y0), (x1, y1) = box
+        # A subclass can make its modules smaller, by overriding pixel_box().
+        size = (x1 - x0 + 1, y1 - y0 + 1)
+        self.img._img.paste(self._cached_tile(corners, size), box[0])
 
 
 class GappedSquareModuleDrawer(_TileDrawer):
