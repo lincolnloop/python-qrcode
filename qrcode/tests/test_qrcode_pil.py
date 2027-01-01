@@ -28,8 +28,8 @@ def test_styled_squares_are_drawn_all_at_once(
     eye, alignment, options, box_size, border
 ):
     class Individual(PilImage):
-        def drawrect_context(self, row, col, qr):
-            super().drawrect_context(row, col, qr)
+        def pixel_box(self, row, col):
+            return super().pixel_box(row, col)
 
     qr = qrcode.QRCode(version=7, box_size=box_size, border=border)
     qr.add_data(UNICODE_TEXT)
@@ -972,3 +972,50 @@ def test_subclass_can_move_named_eyes():
 
     expected = draw(PilImage).crop((1, 1, 321, 321))
     assert draw(Nudged).crop((0, 0, 320, 320)).tobytes() == expected.tobytes()
+
+
+@pytest.mark.parametrize("options", [{}, {"fill_color": "red"}, {"body": "circle"}])
+def test_subclass_can_leave_modules_out(options):
+    class Hole(PilImage):
+        def drawrect_context(self, row, col, qr):
+            if not (8 <= row < 13 and 8 <= col < 13):
+                super().drawrect_context(row, col, qr)
+
+    qr = qrcode.QRCode(version=1)
+    qr.add_data("test")
+    # The same rows and columns, after a quiet zone of four modules of ten pixels.
+    box = (120, 120, 170, 170)
+    full = qr.make_image(image_factory=PilImage, **options).convert("RGB")
+    img = qr.make_image(image_factory=Hole, **options).convert("RGB")
+
+    assert full.crop(box).getcolors() != [(2500, WHITE)]
+    assert img.crop(box).getcolors() == [(2500, WHITE)]
+    # Nothing else is missing.
+    img.paste(full.crop(box), box)
+    assert img.tobytes() == full.tobytes()
+
+
+@pytest.mark.filterwarnings("ignore:StyledPilImage:DeprecationWarning")
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"fill_color": "red"}, {"back_color": "transparent"}, {"body": "circle"}],
+)
+def test_subclass_can_move_from_styled_pil_image(options):
+    from qrcode.image.styledpil import StyledPilImage
+
+    class Clear:
+        """Draws with the colours and the mask which a styled image has."""
+
+        def drawrect_context(self, row, col, qr):
+            super().drawrect_context(row, col, qr)
+            if (row, col) in ((9, 9), (10, 10)):
+                colour = self.paint_color if row == 9 else self.color_mask.back_color
+                (left, top), (right, bottom) = self.pixel_box(row, col)
+                self._img.paste(tuple(colour), (left, top, right + 1, bottom + 1))
+
+    old, new = (
+        qrcode.make("test", image_factory=type("Moved", (Clear, base), {}), **options)
+        for base in (StyledPilImage, PilImage)
+    )
+    assert new.mode == old.mode
+    assert new.tobytes() == old.tobytes()
