@@ -19,6 +19,8 @@
 - `qr` says to use `--output` when there is no stdout to write to, as under
   `pythonw`, rather than failing with a traceback. (vamshi10296 in [#494])
 
+- `qr --version` no longer fails with a traceback when there is no stdout.
+
 - `get_ascii(tty=True)` and `qr` draw the last row of a code without a border on
   a light terminal too. Its dark modules were the colour of the terminal.
   (tryu-ai in [#493])
