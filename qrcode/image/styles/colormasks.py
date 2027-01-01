@@ -1,6 +1,6 @@
 import math
 import warnings
-from operator import index
+from operator import index, itemgetter
 from typing import NamedTuple
 
 from qrcode.image.styles.embedded import eight_bit, upright
@@ -47,6 +47,8 @@ class QRColorMask:
         self.paint_color = styledPilImage.paint_color
 
     def apply_mask(self, image, use_cache=False):
+        if _apply_built_in(self, image):
+            return
         width, height = image.size
         pixels = image.load()
         fg_color_cache = {} if use_cache else None
@@ -377,3 +379,142 @@ def _mask_colors(mask, fill_color, back_color, *, allow_image=False):
     else:
         raise TypeError("Unsupported color_mask. Custom masks require Pillow.")
     return None, rgba(mask.back_color), _Gradient(kind, rgba(start), rgba(end))
+
+
+def _apply_built_in(mask, image) -> bool:
+    """
+    Apply a gradient or image mask with whole-image operations, which is much
+    faster than working out each pixel. Returns whether it could.
+    """
+    try:
+        _, back, paint = _mask_colors(mask, None, None, allow_image=True)
+    except (TypeError, ValueError):
+        # A custom mask, or colours which only the pixel by pixel way takes.
+        return False
+    bands = len(image.getbands())
+    back, paint_color = back[:bands], tuple(mask.paint_color)
+    if (
+        image.mode not in ("RGB", "RGBA")
+        or len(mask.back_color) != bands
+        or len(paint_color) != bands
+        or back == paint_color
+    ):
+        return False
+
+    # The canvas holds modules in paint_color on back_color, with blends of the
+    # two on antialiased edges. They can be told apart by one channel, unless a
+    # subclass has drawn something else.
+    channel = max(range(bands), key=lambda i: abs(paint_color[i] - back[i]))
+    colors = [color for _, color in image.getcolors(256) or ()]
+    if not colors or len({color[channel] for color in colors}) != len(colors):
+        return False
+    canvas = image.getchannel(channel)
+
+    if isinstance(paint, _Gradient):
+        front = _gradient_image(mask, paint, image.mode, image.size)
+    else:
+        front = mask.color_img
+        if front.mode != image.mode or front.size != image.size:
+            return False
+
+    sources = front.split()
+    results = list(sources)
+    for color in colors:
+        norm = 0 if color == back else mask.extrap_color(back, paint_color, color)
+        if norm == 1:
+            continue
+        where = canvas.point([255 * (v == color[channel]) for v in range(256)])
+        for i, source in enumerate(sources):
+            if norm == 0:
+                blend = back[i]
+            else:
+                levels = [_mix(mask, back[i], v, norm) for v in range(256)]
+                blend = source.point(levels)
+            if results[i] is source:
+                results[i] = source.copy()
+            results[i].paste(blend, (0, 0), where)
+
+    from PIL import Image  # noqa: PLC0415
+
+    image.paste(Image.merge(image.mode, results))
+    return True
+
+
+def _mix(mask, start, end, position) -> int:
+    """Part of the way between two levels, which rounding can't take outside."""
+    if start == end:
+        # Rounding down could give one less, such as an alpha of 254.
+        return start
+    return max(0, min(255, mask.interp_num(start, end, position)))
+
+
+def _gradient_image(mask, gradient, mode, size):
+    """The colours of a gradient for every pixel of an image."""
+    from PIL import Image  # noqa: PLC0415
+
+    width, height = size
+    bands = len(mode)
+    kind, start, end = gradient
+
+    def color(position):
+        return bytes(_mix(mask, start[i], end[i], position) for i in range(bands))
+
+    if kind == "horizontal":
+        row = b"".join(color(x / width) for x in range(width))
+        line = Image.frombytes(mode, (width, 1), row)
+        return line.resize(size, Image.Resampling.NEAREST)
+    if kind == "vertical":
+        column = b"".join(color(y / width) for y in range(height))
+        line = Image.frombytes(mode, (1, height), column)
+        return line.resize(size, Image.Resampling.NEAREST)
+
+    middle = width / 2
+    if kind == "square":
+        across = [color(abs(x - middle) / middle) for x in range(width)]
+        row = b"".join(across)
+        rows = []
+        for y in range(height):
+            # Nearer the middle than this row is, the row decides the colour.
+            far = abs(y - middle)
+            first = math.ceil(middle - far)
+            last = min(width, math.floor(middle + far) + 1)
+            rows.append(
+                row[: first * bands]
+                + color(far / middle) * (last - first)
+                + row[last * bands :]
+            )
+        return Image.frombytes(mode, size, b"".join(rows))
+
+    # Radial: look up each channel by the squared distance from the middle. As
+    # the middle can be half a pixel, the squares are kept whole without the
+    # quarter which every one of them then has.
+    squares = [math.floor((x - middle) ** 2) for x in range(width)]
+    part = 2 * (middle % 1) ** 2
+    most = squares[0] + max(squares[0], math.floor((height - 1 - middle) ** 2))
+    longest = math.sqrt(2) * middle
+
+    def level(channel, square):
+        position = math.sqrt(square + part) / longest
+        return _mix(mask, start[channel], end[channel], position)
+
+    pick = itemgetter(*squares)
+    channels = []
+    for i in range(bands):
+        # A channel has few levels, each for a range of distances.
+        table = bytearray()
+        while len(table) <= most:
+            value = level(i, len(table))
+            low, high = len(table), most + 1
+            while high - low > 1:
+                between = (low + high) // 2
+                if level(i, between) == value:
+                    low = between
+                else:
+                    high = between
+            table += bytes([value]) * (high - len(table))
+        view = memoryview(table)
+        rows = [
+            bytes(pick(view[math.floor((y - middle) ** 2) :])) for y in range(height)
+        ]
+        channels.append(Image.frombytes("L", size, b"".join(rows)))
+    return Image.merge(mode, channels)
