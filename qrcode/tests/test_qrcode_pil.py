@@ -28,8 +28,8 @@ def test_styled_squares_are_drawn_all_at_once(
     eye, alignment, options, box_size, border
 ):
     class Individual(PilImage):
-        def drawrect_context(self, row, col, qr):
-            super().drawrect_context(row, col, qr)
+        def pixel_box(self, row, col):
+            return super().pixel_box(row, col)
 
     qr = qrcode.QRCode(version=7, box_size=box_size, border=border)
     qr.add_data(UNICODE_TEXT)
