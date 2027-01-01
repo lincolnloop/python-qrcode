@@ -8,11 +8,17 @@
 - Named eyes and SVG bars are also drawn in the right place by a subclass which
   overrides `pixel_box()` and calls the drawers itself in `drawrect_context()`.
 
-- The SVG factories take a colour made of whole numbers of any type, such as
-  those from numpy, as the `png` and Pillow factories do, rather than raising
-  `ValueError` for it.
-- With Pillow, image masks blend transparent and translucent pixels with the
-  background, as in the built-in PNG writer.
+- The SVG factories take colours made of whole numbers of any type, such as
+  those from numpy, as the `png` and Pillow factories do. So do the SVG and
+  `png` factories for the colours of a colour mask.
+  (Volkan Tuncay in [#488] and waw666waw666 in [#495])
+
+- With Pillow, a code with an opaque RGBA fill, such as `"#1d3557ff"`, is `RGB`,
+  so it can be saved as a JPEG. (ECHOQWETVG in [#487])
+
+- With Pillow, image colour masks blend transparent and translucent pixels with
+  the background, as the `png` factory does, rather than showing the colour
+  behind them. (cangercat in [#490])
 
 
 ## 9.0rc4 (29 December 2026)
@@ -963,3 +969,7 @@
 [#478]: https://github.com/lincolnloop/python-qrcode/pull/478
 [#479]: https://github.com/lincolnloop/python-qrcode/pull/479
 [#480]: https://github.com/lincolnloop/python-qrcode/issues/480
+[#487]: https://github.com/lincolnloop/python-qrcode/pull/487
+[#488]: https://github.com/lincolnloop/python-qrcode/pull/488
+[#490]: https://github.com/lincolnloop/python-qrcode/pull/490
+[#495]: https://github.com/lincolnloop/python-qrcode/pull/495

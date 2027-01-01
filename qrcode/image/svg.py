@@ -8,12 +8,16 @@ import warnings
 import xml.etree.ElementTree as ET
 from decimal import Decimal
 from itertools import compress
-from operator import index
 from typing import TYPE_CHECKING, Literal, overload
 
 import qrcode.image.base
 from qrcode.image.base import _external_stacklevel, _format_or_kind
-from qrcode.image.styles.colormasks import ImageColorMask, _Gradient, _mask_colors
+from qrcode.image.styles.colormasks import (
+    ImageColorMask,
+    _Gradient,
+    _mask_colors,
+    _whole_numbers,
+)
 from qrcode.image.styles.embedded import logo_box, logo_warnings, validate_ratio
 from qrcode.image.styles.moduledrawers import svg as svg_drawers
 
@@ -136,18 +140,7 @@ def _format_svg_color(color) -> tuple[str | None, str | None]:
         if stripped.lower() == "transparent":
             return None, None
         return stripped, None
-    try:
-        channels = tuple(color)
-        # Any whole numbers, such as those from numpy, as in the PNG factory.
-        rgba = tuple(map(index, channels))
-    except TypeError:
-        raise ValueError(f"Invalid color {color!r}") from None
-    if (
-        len(rgba) not in (3, 4)
-        or not all(0 <= c <= 255 for c in rgba)
-        or any(isinstance(c, bool) for c in channels)
-    ):
-        raise ValueError(f"Invalid color {color!r}")
+    rgba = _whole_numbers(color)
     r, g, b = rgba[:3]
     if len(rgba) == 4:
         a = rgba[3]

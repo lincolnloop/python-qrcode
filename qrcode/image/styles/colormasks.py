@@ -331,6 +331,25 @@ def _is_plain(mask, cls) -> bool:
     )
 
 
+def _whole_numbers(color) -> tuple[int, ...]:
+    """
+    The channels of an RGB or RGBA colour as ``int``, from whole numbers of any
+    type, such as those from numpy. Raises ``ValueError`` for anything else.
+    """
+    try:
+        channels = tuple(color)
+        values = tuple(map(index, channels))
+    except TypeError:
+        raise ValueError(f"Invalid color {color!r}") from None
+    if (
+        len(values) not in (3, 4)
+        or not all(0 <= value <= 255 for value in values)
+        or any(isinstance(channel, bool) for channel in channels)
+    ):
+        raise ValueError(f"Invalid color {color!r}")
+    return values
+
+
 def _mask_colors(mask, fill_color, back_color, *, allow_image=False):
     """Resolve the built-in masks supported by the standard-library writers."""
     if fill_color is not None or back_color is not None:
@@ -339,19 +358,9 @@ def _mask_colors(mask, fill_color, back_color, *, allow_image=False):
         )
 
     def rgba(color):
-        try:
-            # Any whole numbers, such as those from numpy.
-            values = tuple(map(index, color))
-        except TypeError:
-            raise ValueError(f"Invalid color {color!r}") from None
-        if (
-            not isinstance(color, (tuple, list))
-            or len(values) not in (3, 4)
-            or not all(0 <= c <= 255 for c in values)
-            or any(isinstance(c, bool) for c in color)
-        ):
-            raise ValueError(f"Invalid color {color!r}")
-        return (*values, 255) if len(values) == 3 else values
+        if not isinstance(color, (tuple, list)):
+            raise ValueError(f"Invalid color {color!r}")  # noqa: TRY004 (as for any colour)
+        return (*_whole_numbers(color), 255)[:4]
 
     if allow_image and _is_plain(mask, ImageColorMask):
         return None, rgba(mask.back_color), mask
