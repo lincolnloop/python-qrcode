@@ -17,6 +17,52 @@ if Image:
     from qrcode.image.styles import colormasks, moduledrawers
 
 
+@pytest.mark.parametrize("eye", [None, "leaf"])
+@pytest.mark.parametrize("alignment", [None, "body", "square", "rounded"])
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"eye_color": "red"}, {"fill_color": "navy", "back_color": "transparent"}],
+)
+@pytest.mark.parametrize(("box_size", "border"), [(1, 0), (3, 4)])
+def test_styled_squares_are_drawn_all_at_once(
+    eye, alignment, options, box_size, border
+):
+    class Individual(PilImage):
+        def drawrect_context(self, row, col, qr):
+            super().drawrect_context(row, col, qr)
+
+    qr = qrcode.QRCode(version=7, box_size=box_size, border=border)
+    qr.add_data(UNICODE_TEXT)
+    options = {"eye": eye, "alignment": alignment, **options}
+    expected = qr.make_image(image_factory=Individual, **options).get_image()
+    actual = qr.make_image(image_factory=PilImage, **options).get_image()
+    assert actual.mode == expected.mode
+    assert actual.tobytes() == expected.tobytes()
+
+
+def test_eye_points_may_be_lists():
+    class Lists(PilImage):
+        def draw_eye(self, x, y, contours):
+            lists = [[[list(p) for p in corner] for corner in c] for c in contours]
+            super().draw_eye(x, y, lists)
+
+    img, usual = (
+        qrcode.make("test", image_factory=factory, eye="leaf").get_image()
+        for factory in (Lists, PilImage)
+    )
+    assert img.tobytes() == usual.tobytes()
+
+
+def test_styled_squares_keep_what_a_subclass_drew():
+    class Marked(PilImage):
+        def init_new_image(self):
+            super().init_new_image()
+            self._img.putpixel((1, 1), RED)
+
+    img = qrcode.make("test", image_factory=Marked, eye="leaf")
+    assert img.get_image().getpixel((1, 1)) == RED
+
+
 def test_render_pil():
     qr = qrcode.QRCode()
     qr.add_data(UNICODE_TEXT)
@@ -591,6 +637,150 @@ def test_save_black_and_white_without_bilevel_support(tmp_path, name, expected):
     img.save(out)
     assert out.read_bytes().startswith(expected)
     assert img.mode == "1"
+
+
+@pytest.mark.parametrize("style", [{"body": "rounded"}, {"eye": "leaf"}])
+def test_save_greyscale_png(style):
+    img = qrcode.make("test", image_factory="pil", **style)
+    original = img.get_image()
+    out = io.BytesIO()
+    img.save(out)
+    with Image.open(out) as saved:
+        assert saved.mode == "L"
+        assert saved.convert("RGB") == original
+    assert img.get_image() is original
+    assert original.mode == "RGB"
+
+
+@pytest.mark.parametrize(
+    ("style", "mode"),
+    [
+        ({"fill_color": "#222", "back_color": "#eee"}, "L"),
+        ({"eye_color": "#555"}, "L"),
+        ({"embedded_image": Image.new("RGB", (9, 9), "gray")}, "L"),
+        ({"embedded_image": Image.new("RGB", (9, 9), "red")}, "RGB"),
+        ({"eye_color": "red"}, "RGB"),
+        ({"fill_color": "navy"}, "RGB"),
+        ({"back_color": "transparent"}, "RGBA"),
+    ],
+)
+@pytest.mark.parametrize("options", [{}, {"optimize": True, "dpi": (300, 300)}])
+def test_styled_png_is_greyscale_only_without_colour(style, mode, options):
+    img = qrcode.make(
+        "test", image_factory="pil", body="rounded", error_correction="H", **style
+    )
+    with Image.open(io.BytesIO(img.to_bytes(**options))) as saved:
+        assert saved.mode == mode
+        assert saved.convert(img.mode).tobytes() == img.get_image().tobytes()
+
+
+def test_only_png_is_saved_in_greyscale():
+    img = qrcode.make("test", image_factory="pil", body="rounded")
+    with Image.open(io.BytesIO(img.to_bytes(format="JPEG"))) as saved:
+        assert saved.mode == "RGB"
+
+
+class EachModule(PilImage):
+    """Overriding this has each module of a styled code drawn by itself."""
+
+    def drawrect_context(self, row, col, qr):
+        super().drawrect_context(row, col, qr)
+
+
+@pytest.mark.parametrize("body", [b for b in PilImage.drawer_aliases if b != "square"])
+@pytest.mark.parametrize(
+    "style",
+    [
+        {},
+        {"alignment": "body"},
+        {"eye": "leaf", "eye_color": "red"},
+        {"eye": "leaf", "alignment": "square", "back_color": "transparent"},
+        {"eye": moduledrawers.pil.RoundedModuleDrawer(0.5), "fill_color": "white"},
+    ],
+)
+@pytest.mark.parametrize(("box_size", "border"), [(1, 0), (7, 4)])
+def test_tiles_are_drawn_all_at_once_as_one_by_one(body, style, box_size, border):
+    qr = qrcode.QRCode(version=7, box_size=box_size, border=border)
+    qr.add_data(UNICODE_TEXT)
+    img = qr.make_image(image_factory=PilImage, body=body, **style).get_image()
+    each = qr.make_image(image_factory=EachModule, body=body, **style).get_image()
+    assert img.mode == each.mode
+    assert img.tobytes() == each.tobytes()
+
+
+def test_tiles_of_a_rectangular_code():
+    qr = qrcode.RMQRCode()
+    qr.add_data("01234567")
+    img = qr.make_image(image_factory=PilImage, body="rounded").get_image()
+    each = qr.make_image(image_factory=EachModule, body="rounded").get_image()
+    assert img.tobytes() == each.tobytes()
+
+
+def test_tiles_of_a_drawer_subclass_are_drawn_one_by_one():
+    class Counting(moduledrawers.pil.RoundedModuleDrawer):
+        calls = 0
+
+        def drawrect(self, box, is_active):
+            Counting.calls += 1
+            super().drawrect(box, is_active)
+
+    qr = qrcode.QRCode(version=1)
+    qr.add_data("test")
+    qr.make_image(image_factory=PilImage, body=Counting())
+    assert Counting.calls == 21 * 21 - 3 * 49
+
+
+def test_tiles_follow_a_subclass_which_says_where_the_eyes_are():
+    class NoEyes(PilImage):
+        def is_eye(self, row, col):
+            return False
+
+    class NoEyesEachModule(NoEyes, EachModule):
+        pass
+
+    options = {"body": "rounded", "eye_color": None}
+    img, each, usual = (
+        qrcode.make("test", image_factory=factory, **options).get_image().tobytes()
+        for factory in (NoEyes, NoEyesEachModule, PilImage)
+    )
+    assert img == each
+    assert img != usual
+
+
+def test_tiles_keep_what_a_subclass_drew():
+    class Marked(PilImage):
+        def init_new_image(self):
+            super().init_new_image()
+            self._img.paste(RED, (0, 0, *self._img.size))
+
+    img = qrcode.make("test", image_factory=Marked, body="rounded").get_image()
+    # The light separator beside the first finder pattern.
+    assert img.getpixel((40 + 75, 45)) == RED
+
+
+def test_save_styled_png_after_adding_colour():
+    img = qrcode.make("test", image_factory="pil", body="rounded")
+    img.save(io.BytesIO())
+    img.get_image().putpixel((0, 0), RED)
+    out = io.BytesIO()
+    img.save(out)
+    with Image.open(out) as saved:
+        assert saved.mode == "RGB"
+        assert saved.getpixel((0, 0)) == RED
+
+
+@pytest.mark.parametrize("as_option", [True, False])
+def test_save_styled_png_with_transparency(as_option):
+    img = qrcode.make("test", image_factory="pil", body="rounded")
+    options = {"transparency": WHITE}
+    if not as_option:
+        img.get_image().info.update(options)
+        options = {}
+    out = io.BytesIO()
+    img.save(out, **options)
+    with Image.open(out) as saved:
+        assert saved.mode == "RGB"
+        assert saved.info["transparency"] == WHITE
 
 
 @pytest.mark.parametrize("body", ["square", "rounded"])

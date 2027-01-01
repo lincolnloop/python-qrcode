@@ -3,6 +3,27 @@
 ## 9.0rc5 (unreleased)
 
 
+**Changed:**
+
+- Codes with a square body and named eyes or alignment patterns, or an
+  `eye_color`, are made faster by the Pillow and SVG factories, as the squares
+  are drawn all at once. (volkan-creator in [#483], nihad-ibrahimov in [#489]
+  and Chris Beaven, for [#481])
+
+- `SvgPathImage` and `SvgPathFillImage` merge the squares of a code with named
+  eyes or alignment patterns too, which makes files about a fifth of the size.
+  The path is then in modules, with a `transform`, as it is for plain squares.
+
+- The Pillow factory draws rounded, circle, bar and gapped bodies about three
+  times as fast, from whole rows rather than a module at a time. The pictures
+  are the same. Custom drawers look up the neighbours of a module faster too.
+  (Carlos Sant'Anna in [#496] and Chris Beaven, for [#482])
+
+- A styled code made with Pillow is saved as a greyscale PNG if it has no
+  colour in it, which is faster and about a third smaller. `get_image()` still
+  returns an `RGB` image. (Vanilla99 in [#486], for [#482])
+
+
 **Fixed:**
 
 - `qr` says to use `--output` when there is no stdout to write to, as under
@@ -984,10 +1005,16 @@
 [#478]: https://github.com/lincolnloop/python-qrcode/pull/478
 [#479]: https://github.com/lincolnloop/python-qrcode/pull/479
 [#480]: https://github.com/lincolnloop/python-qrcode/issues/480
+[#481]: https://github.com/lincolnloop/python-qrcode/issues/481
+[#482]: https://github.com/lincolnloop/python-qrcode/issues/482
+[#483]: https://github.com/lincolnloop/python-qrcode/pull/483
+[#486]: https://github.com/lincolnloop/python-qrcode/pull/486
 [#487]: https://github.com/lincolnloop/python-qrcode/pull/487
 [#488]: https://github.com/lincolnloop/python-qrcode/pull/488
+[#489]: https://github.com/lincolnloop/python-qrcode/pull/489
 [#490]: https://github.com/lincolnloop/python-qrcode/pull/490
 [#492]: https://github.com/lincolnloop/python-qrcode/pull/492
 [#493]: https://github.com/lincolnloop/python-qrcode/pull/493
 [#494]: https://github.com/lincolnloop/python-qrcode/pull/494
 [#495]: https://github.com/lincolnloop/python-qrcode/pull/495
+[#496]: https://github.com/lincolnloop/python-qrcode/pull/496

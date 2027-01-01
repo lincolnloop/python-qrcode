@@ -1063,10 +1063,21 @@ class QRCode(Generic[GenericImage]):
     def active_with_neighbors(self, row: int, col: int) -> ActiveWithNeighbors:
         modules = self.modules
         if 0 < row < len(modules) - 1 and 0 < col < len(modules[row]) - 1:
-            # Every neighbour is in the code, away from its edges.
-            near = slice(col - 1, col + 2)
-            nine = modules[row - 1][near] + modules[row][near] + modules[row + 1][near]
-            return ActiveWithNeighbors(*map(bool, nine))
+            # Read the interior directly instead of slicing and joining three
+            # rows for every module of a neighbour-aware drawer.
+            above, center, below = modules[row - 1], modules[row], modules[row + 1]
+            left, right = col - 1, col + 1
+            return ActiveWithNeighbors(
+                bool(above[left]),
+                bool(above[col]),
+                bool(above[right]),
+                bool(center[left]),
+                bool(center[col]),
+                bool(center[right]),
+                bool(below[left]),
+                bool(below[col]),
+                bool(below[right]),
+            )
         context: list[bool] = []
         for r in range(row - 1, row + 2):
             for c in range(col - 1, col + 2):
