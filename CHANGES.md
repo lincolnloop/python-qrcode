@@ -17,7 +17,6 @@
 
 - A negative fractional border, such as `border=-0.5`, raises `ValueError`
   like `border=-1`, instead of being silently treated as a border of 0.
-  (Saifullah Fayyaz in [#492])
 
 
 ## 9.0rc4 (29 December 2026)
