@@ -8,6 +8,13 @@
 - Named eyes and SVG bars are also drawn in the right place by a subclass which
   overrides `pixel_box()` and calls the drawers itself in `drawrect_context()`.
 
+- `qr` says to use `--output` when there is no stdout to write to, as under
+  `pythonw`, rather than failing with a traceback. (vamshi10296 in [#494])
+
+- `get_ascii(tty=True)` and `qr` draw the last row of a code without a border on
+  a light terminal too. Its dark modules were the colour of the terminal.
+  (tryu-ai in [#493])
+
 
 ## 9.0rc4 (29 December 2026)
 
@@ -957,3 +964,5 @@
 [#478]: https://github.com/lincolnloop/python-qrcode/pull/478
 [#479]: https://github.com/lincolnloop/python-qrcode/pull/479
 [#480]: https://github.com/lincolnloop/python-qrcode/issues/480
+[#493]: https://github.com/lincolnloop/python-qrcode/pull/493
+[#494]: https://github.com/lincolnloop/python-qrcode/pull/494
