@@ -173,6 +173,14 @@ def test_no_stdout_is_an_error(options, capsys, monkeypatch):
     assert "No stdout: use --output" in capsys.readouterr().err
 
 
+def test_version_without_stdout(capsys, monkeypatch):
+    monkeypatch.setattr(sys, "stdout", None)
+    with pytest.raises(SystemExit) as exc:
+        main(["--version"])
+    assert exc.value.code == 0
+    assert capsys.readouterr().err.strip()
+
+
 def test_output_file_without_stdout(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "stdout", None)
     out = tmp_path / "code.txt"

@@ -104,7 +104,8 @@ class _VersionAction(argparse.Action):
             version = metadata.version("qrcode")
         except metadata.PackageNotFoundError:
             version = "unknown"
-        sys.stdout.write(f"{version}\n")
+        # As argparse does for --help, there being no stdout under pythonw.
+        print(version, file=sys.stdout or sys.stderr)
         parser.exit()
 
 
