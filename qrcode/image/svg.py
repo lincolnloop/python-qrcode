@@ -8,6 +8,7 @@ import warnings
 import xml.etree.ElementTree as ET
 from decimal import Decimal
 from itertools import compress
+from operator import index
 from typing import TYPE_CHECKING, Literal, overload
 
 import qrcode.image.base
@@ -136,11 +137,15 @@ def _format_svg_color(color) -> tuple[str | None, str | None]:
             return None, None
         return stripped, None
     try:
-        rgba = tuple(color)
+        channels = tuple(color)
+        # Any whole numbers, such as those from numpy, as in the PNG factory.
+        rgba = tuple(map(index, channels))
     except TypeError:
         raise ValueError(f"Invalid color {color!r}") from None
-    if len(rgba) not in (3, 4) or not all(
-        isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= 255 for c in rgba
+    if (
+        len(rgba) not in (3, 4)
+        or not all(0 <= c <= 255 for c in rgba)
+        or any(isinstance(c, bool) for c in channels)
     ):
         raise ValueError(f"Invalid color {color!r}")
     r, g, b = rgba[:3]
