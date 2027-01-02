@@ -48,6 +48,15 @@ class BaseSvgQRModuleDrawer(QRModuleDrawer):
             y + self.box_half,
         )
 
+    def _all_coords(self) -> list[Coords]:
+        """The coordinates of each module on the diagonal from the top left."""
+        img = self.img
+        corners = [
+            (i + img.border) * img.box_size
+            for i in range(max(img.width, img.modules_height))
+        ]
+        return [self.coords(((corner, corner),)) for corner in corners]
+
 
 class SvgQRModuleDrawer(BaseSvgQRModuleDrawer):
     tag = "rect"
@@ -79,6 +88,20 @@ class SvgSquareDrawer(SvgQRModuleDrawer):
             height=self.unit_size,
         )
 
+    def row_painter(self, own):
+        root, tag, size = self.img._img, self.tag, self.unit_size
+        starts = [self.img.units(coords.x0) for coords in self._all_coords()]
+        add = ET.SubElement
+
+        def paint(row, cols):
+            y = starts[row]
+            for col in cols:
+                add(
+                    root, tag, {"x": starts[col], "y": y, "width": size, "height": size}
+                )
+
+        return paint
+
 
 class SvgCircleDrawer(SvgQRModuleDrawer):
     supports_eyes = False
@@ -96,6 +119,18 @@ class SvgCircleDrawer(SvgQRModuleDrawer):
             cy=self.img.units(coords.yh),
             r=self.radius,
         )
+
+    def row_painter(self, own):
+        root, tag, radius = self.img._img, self.tag, self.radius
+        centres = [self.img.units(coords.xh) for coords in self._all_coords()]
+        add = ET.SubElement
+
+        def paint(row, cols):
+            cy = centres[row]
+            for col in cols:
+                add(root, tag, {"cx": centres[col], "cy": cy, "r": radius})
+
+        return paint
 
 
 class SvgPathQRModuleDrawer(BaseSvgQRModuleDrawer):
@@ -120,6 +155,24 @@ class SvgPathSquareDrawer(SvgPathQRModuleDrawer):
 
         return f"M{x0},{y0}H{x1}V{y1}H{x0}z"
 
+    def row_painter(self, own):
+        add = self.img._subpaths.append
+        spans = [
+            (self.img.units(c.x0, text=False), self.img.units(c.x1, text=False))
+            for c in self._all_coords()
+        ]
+        # The text of each column, around that of the row.
+        columns = [(f"M{x0},", f"H{x1}V", f"H{x0}z") for x0, x1 in spans]
+        rows = [(str(y0), str(y1)) for y0, y1 in spans]
+
+        def paint(row, cols):
+            y0, y1 = rows[row]
+            for col in cols:
+                start, across, back = columns[col]
+                add(f"{start}{y0}{across}{y1}{back}")
+
+        return paint
+
 
 class SvgPathCircleDrawer(SvgPathQRModuleDrawer):
     supports_eyes = False
@@ -141,6 +194,26 @@ class SvgPathCircleDrawer(SvgPathQRModuleDrawer):
         # x,y is the point the arc is drawn to
 
         return f"M{x0},{yh}A{radius},{radius} 0 0 0 {x1},{yh}A{radius},{radius} 0 0 0 {x0},{yh}z"
+
+    def row_painter(self, own):
+        add = self.img._subpaths.append
+        units = self.img.units
+        all_coords = self._all_coords()
+        radius = units(self.box_half, text=False)
+        arc = f"A{radius},{radius} 0 0 0 "
+        rows = [str(units(c.yh, text=False)) for c in all_coords]
+        columns = [
+            (units(c.x0, text=False), units(c.x1, text=False)) for c in all_coords
+        ]
+
+        def paint(row, cols):
+            y = rows[row]
+            there, back = f",{y}{arc}", f",{y}z"
+            for col in cols:
+                x0, x1 = columns[col]
+                add(f"M{x0}{there}{x1}{there}{x0}{back}")
+
+        return paint
 
 
 class SvgConnectedDrawer(QRModuleDrawer):
@@ -200,22 +273,88 @@ class SvgConnectedDrawer(QRModuleDrawer):
                 break
             self.covered.add((row, col))
             length += box
+        img._add_shape_path(self._bar_path(x, y, length, joined_before, joined_after))
+
+    def _bar_path(self, x, y, length, joined_before, joined_after):
+        """The path of a bar whose last module starts length after its first."""
+        box = self.img.box_size
+        horizontal = self.shape.join_x
         rx, ry = self.shape.width * box / 2, self.shape.height * box / 2
         # An end which meets a module of another drawer, such as one in an
         # alignment pattern, is straight and reaches the edge.
         along = rx if horizontal else ry
         before = along if joined_before else 0
+        if horizontal:
+            start = f"M{x + rx - before:g},{y + box / 2 - ry:g}"
+        else:
+            start = f"M{x + box / 2 + rx:g},{y + ry - before:g}"
+        # The rest is relative, so the same for each bar of this length.
+        key = (length, bool(joined_before), bool(joined_after))
+        if key not in self.paths:
+            self.paths[key] = self._bar_outline(rx, ry, *key)
+        return start + self.paths[key]
+
+    def _bar_outline(self, rx, ry, length, joined_before, joined_after):
+        along = rx if self.shape.join_x else ry
+        before = along if joined_before else 0
         length += before + (along if joined_after else 0)
         arc = f"a{rx:g},{ry:g} 0 0 1 "
-        if horizontal:
+        if self.shape.join_x:
             end = f"v{2 * ry:g}" if joined_after else f"{arc}0,{2 * ry:g}"
             start = "" if joined_before else f"{arc}0,{-2 * ry:g}"
-            path = f"M{x + rx - before:g},{y + box / 2 - ry:g}h{length:g}{end}h{-length:g}{start}z"
-        else:
-            end = f"h{-2 * rx:g}" if joined_after else f"{arc}{-2 * rx:g},0"
-            start = "" if joined_before else f"{arc}{2 * rx:g},0"
-            path = f"M{x + box / 2 + rx:g},{y + ry - before:g}v{length:g}{end}v{-length:g}{start}z"
-        img._add_shape_path(path)
+            return f"h{length:g}{end}h{-length:g}{start}z"
+        end = f"h{-2 * rx:g}" if joined_after else f"{arc}{-2 * rx:g},0"
+        start = "" if joined_before else f"{arc}{2 * rx:g},0"
+        return f"v{length:g}{end}v{-length:g}{start}z"
+
+    def row_painter(self, own):
+        img = self.img
+        add, box = img._add_shape_path, img.box_size
+        # A light row and column after the last, which are also before the first.
+        modules = [[*row, False] for row in img.modules]
+        modules.append([False] * len(modules[0]))
+        corners = [
+            (i + img.border) * box for i in range(max(img.width, img.modules_height))
+        ]
+        if self.shape.join_x != self.shape.join_y:
+            # Along the bars, which are in columns if they are vertical.
+            horizontal = self.shape.join_x
+            lines = modules if horizontal else list(zip(*modules, strict=True))
+            owned = own if horizontal else list(zip(*own, strict=True))
+
+            def paint_bars(row, cols):
+                for col in cols:
+                    across, start = (row, col) if horizontal else (col, row)
+                    line, mine = lines[across], owned[across]
+                    joined_before = line[start - 1]
+                    if joined_before and mine[start - 1]:
+                        # Drawn with the module it joins.
+                        continue
+                    end = start + 1
+                    while line[end] and mine[end]:
+                        end += 1
+                    length = (end - 1 - start) * box
+                    x, y = corners[col], corners[row]
+                    add(self._bar_path(x, y, length, joined_before, line[end]))
+
+            return paint_bars
+
+        dx, dy, _ = self._path((False,) * 4)
+        xs = [f"M{x + dx:g}," for x in corners]
+        ys = [f"{y + dy:g}" for y in corners]
+        paths = {}
+
+        def paint(row, cols):
+            above, line, below = modules[row - 1], modules[row], modules[row + 1]
+            y = ys[row]
+            for col in cols:
+                near = above[col], line[col + 1], below[col], line[col - 1]
+                path = paths.get(near)
+                if path is None:
+                    path = paths[near] = self._path(self.shape.corners(*near))[2]
+                add(f"{xs[col]}{y}{path}")
+
+        return paint
 
     def _path(self, corners):
         # Start at the top midpoint. Each quadrant is an arc or two lines.
@@ -247,6 +386,19 @@ class SvgConnectedDrawer(QRModuleDrawer):
             else:
                 parts.append(f"v{y:g}h{x:g}")
         return box / 2, box / 2 - hy, "".join(parts) + "z"
+
+
+# The drawers with a row_painter(own), which returns a function to draw the dark
+# modules of a row, given its number and their columns, as drawrect() would one by
+# one. own has a row of bytes for each of the code: 1 if the module is this
+# drawer's. A subclass may draw something else, so these are exact types.
+ROW_DRAWERS = (
+    SvgSquareDrawer,
+    SvgCircleDrawer,
+    SvgPathSquareDrawer,
+    SvgPathCircleDrawer,
+    SvgConnectedDrawer,
+)
 
 
 def body_aliases(square, circle):

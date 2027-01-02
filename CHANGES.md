@@ -28,6 +28,10 @@
   pictures are the same, but for a channel which is equal in both colours of a
   gradient. Rounding no longer makes it a level darker in places.
 
+- The SVG factories draw styled bodies several times as fast, from whole rows
+  rather than a module at a time, and write the markup faster. The built-in
+  `png` factory draws them a little faster too. The files are the same.
+
 - Text output, such as `str(img)`, `print_ascii()` and `qr` in a terminal, is
   made several times as fast, from a pair of rows at a time. The text is the
   same. `print_tty()` writes whole rows too, which is nearly twice as fast.
