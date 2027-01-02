@@ -1055,9 +1055,9 @@ def test_split_is_kept():
         qr.make()
         assert dp.call_count == splits
         qr.add_data("more")
-        # Both of the items again, for M4 only.
+        # Only the new item, for M4 only.
         assert list(qr._splits) == [(3, 6, 5, 5, 4)]
-        assert dp.call_count == splits + 2
+        assert dp.call_count == splits + 1
         qr.clear()
         assert qr._splits == {}
 

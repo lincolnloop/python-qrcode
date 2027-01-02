@@ -34,6 +34,33 @@ def test_oversized_total_is_not_split(monkeypatch):
         qr.make()
 
 
+def test_oversized_append_falls_back_to_bytes_and_clear_resets_bound(monkeypatch):
+    qr = qrcode.QRCode()
+    qr.add_data(b"1234567890")
+    with monkeypatch.context() as patch:
+        patch.setattr(util, "optimal_data_chunks", _unreachable)
+        qr.add_data(b"x" * 3000)
+        # Once over the limit, further appends need no measuring either.
+        patch.setattr(util, "fewest_data_bits", _unreachable)
+        qr.add_data(b"123")
+    assert [c.mode for c in qr.data_list] == [util.MODE_8BIT_BYTE] * 3
+    qr.clear()
+    qr.add_data(b"1234567890")
+    assert qr.data_list[0].mode == util.MODE_NUMBER
+
+
+def test_oversized_mixed_additions_recheck_after_edit():
+    qr = qrcode.QRCode()
+    qr.add_data(b"1234567890")
+    qr.add_data(b"x" * 3000, optimize=False)
+    assert [c.mode for c in qr.data_list] == [util.MODE_8BIT_BYTE] * 2
+    qr.data_list[1].data = b"x"
+    qr.add_data(b"1234567890")
+    assert qr.data_list[-1].mode == util.MODE_NUMBER
+    qr.make()
+    assert qr.version == 2
+
+
 @pytest.mark.parametrize("optimize", [True, False])
 @pytest.mark.parametrize(
     "data",

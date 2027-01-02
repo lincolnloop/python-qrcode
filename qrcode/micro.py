@@ -365,7 +365,7 @@ class MicroQRCode(VersionChunksQRCode[GenericImage]):
         write_data_list(buffer, chunks, version)
 
     def _create_data(self, version: int) -> list[int]:
-        return create_data(version, self.error_correction, self.data_list)
+        return create_data(version, self.error_correction, self._chunks)
 
     def best_fit(self, start: int | None = None) -> int:
         """

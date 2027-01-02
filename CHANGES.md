@@ -5,6 +5,9 @@
 
 **Changed:**
 
+- Repeated calls to `add_data()` reuse the splits of earlier inputs. Choosing
+  the smallest encoding for mixed text is faster and uses less memory.
+
 - Standard QR Codes use less memory and are faster to make. Data is placed
   in whole stretches of columns, and all eight masks are scored from the
   same packed rows. Each version caches a compact layout in place of a

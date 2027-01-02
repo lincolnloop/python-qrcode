@@ -616,6 +616,95 @@ def _count_splits(monkeypatch):
     return calls
 
 
+def test_add_data_splits_each_item_once_per_header_size(monkeypatch):
+    calls = _count_splits(monkeypatch)
+    qr = qrcode.QRCode()
+    items = [f"ID{i:06d}".encode() for i in range(100)]
+    for item in items:
+        qr.add_data(item)
+    assert calls == [1] * len(items)
+    qr.make()
+    assert 10 <= qr.version <= 26
+    assert calls == [1] * len(items) + [10] * len(items)
+    assert [chunk.data for chunk in qr.data_list] == items
+
+
+def test_append_after_fitting_uses_requested_header_widths():
+    qr = qrcode.QRCode()
+    qr.add_data(b"abc123456def")
+    qr.add_data(b"x" * 300)
+    qr.make()
+    assert qr.version >= 10
+    assert qr.data_list[0].data == b"abc123456def"
+    qr.add_data(b"tail")
+    assert [c.data for c in qr.data_list] == [
+        b"abc",
+        b"123456",
+        b"def",
+        b"x" * 300,
+        b"tail",
+    ]
+    qr.make()
+    assert [c.data for c in qr.data_list] == [b"abc123456def", b"x" * 300, b"tail"]
+
+
+def test_appending_after_changing_version_resplits_the_prefix():
+    qr = qrcode.QRCode(version=9)
+    qr.add_data(b"abc123456def")
+    qr.version = 10
+    qr.add_data(b"tail")
+    assert [c.data for c in qr.data_list] == [b"abc123456def", b"tail"]
+
+
+@pytest.mark.parametrize("factory", [qrcode.QRCode, MicroQRCode, qrcode.RMQRCode])
+def test_append_keeps_fixed_chunks_and_detects_edits(factory):
+    chunk = QRData(b"1")
+    qr = factory()
+    qr.add_data(chunk)
+    qr.add_data(b"2")
+    chunk.data = b"3"
+    qr.add_data(b"4")
+    assert qr.data_list[0] is chunk
+    assert [c.data for c in qr.data_list] == [b"3", b"2", b"4"]
+    fresh = factory()
+    for value in (b"3", b"2", b"4"):
+        fresh.add_data(value)
+    assert qr.get_matrix() == fresh.get_matrix()
+
+
+@pytest.mark.parametrize("refit", [False, True])
+def test_append_does_not_share_old_generated_chunks(refit):
+    qr = qrcode.QRCode()
+    qr.add_data(b"abc123456def")
+    if refit:
+        qr.add_data(b"x" * 300)
+    old = qr.data_list
+    if refit:
+        qr.make()
+        old[0].data = b"edit to the old version"
+    qr.add_data(b"tail")
+    old[0].data = b"edit after appending"
+    assert [c.data for c in qr.data_list[:3]] == [b"abc", b"123456", b"def"]
+    assert qr.data_list[-1].data == b"tail"
+
+
+def test_append_does_not_combine_items_or_rescan_earlier_bytes(monkeypatch):
+    qr = qrcode.QRCode()
+    qr.add_data(b"one")
+    seen = []
+    measure = qrcode.util.fewest_data_bits
+
+    def count(data):
+        seen.append(data)
+        return measure(data)
+
+    monkeypatch.setattr(qrcode.util, "fewest_data_bits", count)
+    qr.add_data(b"two")
+    qr.add_data(b"three")
+    assert seen == [b"two", b"three"]
+    assert [c.data for c in qr.data_list] == [b"one", b"two", b"three"]
+
+
 def test_best_fit_uses_the_split_of_add_data(monkeypatch):
     calls = _count_splits(monkeypatch)
     qr = qrcode.QRCode()

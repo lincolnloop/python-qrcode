@@ -22,7 +22,7 @@ class VersionChunksQRCode(QRCode[GenericImage]):
         """Encode data_list for this version."""
         raise NotImplementedError  # pragma: no cover
 
-    def _split_items(self, version) -> list[util.QRData]:
+    def _split_items(self, version, previous=None) -> list[util.QRData]:
         """Optimize supported inputs and leave oversized chunks for validation."""
         mode_sizes, indicator_bits = self._count_sizes(version)
         header = {
@@ -30,8 +30,11 @@ class VersionChunksQRCode(QRCode[GenericImage]):
             for mode, size in mode_sizes.items()
             if mode in util._SIXTH_BITS
         }
-        chunks = []
-        for item in self._items:
+        if previous is None:
+            chunks, items = [], self._items
+        else:
+            chunks, items = previous, self._items[-1:]
+        for item in items:
             if isinstance(item, util.QRData):
                 chunks.append(item)
             elif not item:

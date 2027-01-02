@@ -4,6 +4,7 @@ Use the same script with PYTHONPATH pointing at another checkout to compare
 revisions. Times exclude imports and drawing. Cold runs clear the layout and
 error correction caches. The memory columns show Python allocations during
 a separate cold run, after dropping the QRCode (retained) and at peak.
+The input benchmarks use warm caches and include fitting the version.
 """
 # ruff: noqa: S311, T201
 
@@ -54,6 +55,11 @@ def memory(cases):
     return f"{(held - other) / 1024:12.1f} {peak / 1024:9.1f}"
 
 
+def median_ms(func, number):
+    times = timeit.repeat(func, number=number, repeat=5)
+    return statistics.median(times) * 1000 / number
+
+
 def timings(version, data):
     def warm():
         make(version, data)
@@ -62,13 +68,27 @@ def timings(version, data):
         clear_caches()
         warm()
 
-    def median_ms(func):
-        number = max(3, 70 // version)
-        times = timeit.repeat(func, number=number, repeat=5)
-        return statistics.median(times) * 1000 / number
-
     warm()
-    return f"{median_ms(warm):8.3f} {median_ms(cold):8.3f}"
+    number = max(3, 70 // version)
+    return f"{median_ms(warm, number):8.3f} {median_ms(cold, number):8.3f}"
+
+
+def measure_input(label, parts, *, optimize=True):
+    def build():
+        qr = QRCode()
+        for part in parts:
+            qr.add_data(part, optimize=optimize)
+        qr.make()
+
+    build()
+    number = max(1, int(0.02 / timeit.timeit(build, number=1)))
+    elapsed = median_ms(build, number)
+    gc.collect()
+    tracemalloc.start()
+    build()
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    print(f"{label:24} {elapsed:8.3f} {peak / 1024:9.1f}")
 
 
 if __name__ == "__main__":
@@ -78,3 +98,14 @@ if __name__ == "__main__":
         data = random.Random(version).randbytes(length)
         print(f"{version:7} {timings(version, data)} {memory([(version, data)])}")
     print(f"{'1-40':>7} {'':17} {memory([(v, b'abc') for v in range(1, 41)])}")
+
+    print("\ninput                     warm ms  peak KiB")
+    ids = [f"ID{i:06d}".encode() for i in range(200)]
+    for n in (50, 100, 200):
+        measure_input(f"{n} separate IDs", ids[:n])
+    measure_input("100 IDs, optimize=False", ids[:100], optimize=False)
+    measure_input("URL", [b"https://example.org/products/ABC-12345?ref=summer"])
+    line = b'{"id":1234567890123456,"state":"SENT","name":"Jane Smith"}\n'
+    measure_input("2,000 mixed bytes", [(line * 34)[:2000]])
+    measure_input("2,000 alphanumeric", [b"AB12CD34EF56GH78" * 125])
+    measure_input("2,000 binary bytes", [random.Random(92).randbytes(2000)])

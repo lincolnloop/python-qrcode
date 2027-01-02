@@ -500,8 +500,12 @@ def fewest_bits(items, mode_sizes, indicator_bits: int) -> int:
     chunks. This takes far less time to work out than splitting and writing
     the data.
     """
-    bits = 0
-    to_split = []
+    bits, _ = _count_input(items, mode_sizes, indicator_bits)
+    return bits
+
+
+def _count_input(items, mode_sizes, indicator_bits, bits=0, has_raw_data=False):
+    """Extend a lower bound, counting the first raw data header just once."""
     for item in items:
         if isinstance(item, QRData):
             # Custom writers can emit fewer bits than their declared mode.
@@ -510,13 +514,13 @@ def fewest_bits(items, mode_sizes, indicator_bits: int) -> int:
             bits += (
                 indicator_bits + mode_sizes.get(item.mode, 0) + chunk_data_bits(item)
             )
-        else:
-            to_split.append(item)
-    if any(to_split):
-        # At least one chunk, and so one mode and length.
-        bits += indicator_bits + min(mode_sizes.values())
-        bits += sum(map(fewest_data_bits, to_split))
-    return bits
+        elif item:
+            if not has_raw_data:
+                # At least one chunk, and so one mode and length.
+                bits += indicator_bits + min(mode_sizes.values())
+                has_raw_data = True
+            bits += fewest_data_bits(item)
+    return bits, has_raw_data
 
 
 def _kanji_code(high: int, low: int) -> int | None:

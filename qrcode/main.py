@@ -683,12 +683,32 @@ class QRCode(Generic[GenericImage]):
         self.modules = [[]]
         self.modules_count = 0
         self.data_cache = None
-        self.data_list = []
         # Keep unsplit input so each version can choose its cheapest modes.
         self._items: list[util.QRData | bytes] = []
-        self._chunk_state: list[tuple[util.QRData, int, bytes]] = []
+        self._chunks: list[util.QRData] = []
+        self._chunk_state: list[tuple[util.QRData, int, bytes]] | None = None
+        self._min_bits = 0
+        self._has_raw_data = False
         self._splits: dict[tuple[int, ...], list[util.QRData]] = {}
         self._version = self._requested_version
+
+    @property
+    def data_list(self) -> list[util.QRData]:
+        """Current data chunks. Direct edits are treated as fixed input."""
+        self._watch_chunks()
+        return self._chunks
+
+    @data_list.setter
+    def data_list(self, chunks: list[util.QRData]) -> None:
+        self._watch_chunks()
+        self._chunks = chunks
+
+    def _watch_chunks(self) -> None:
+        # Until a caller can edit a chunk, the current split can grow in
+        # place without copying and comparing the whole list on each append.
+        if self._chunk_state is None:
+            self._chunks = list(self._chunks)
+            self._chunk_state = self._snapshot()
 
     def add_data(self, data: Any, optimize: bool | int = True) -> None:
         """
@@ -701,13 +721,40 @@ class QRCode(Generic[GenericImage]):
             other number now just turns optimizing on.)
         """
         self._sync_items()
-        if not isinstance(data, util.QRData):
+        supplied_chunk = isinstance(data, util.QRData)
+        if not supplied_chunk:
             data = util.to_bytestring(data) if optimize else util.QRData(data)
+
+        # Separate additions cannot share a segment. Keep the split for
+        # these header widths and discard any other trial versions.
+        version = self._requested_version or self._any_version
+        key = self._split_key(*self._count_sizes(version))
+        previous = self._previous_chunks(key)
+        if supplied_chunk:
+            self._watch_chunks()
         self._items.append(data)
         self._invalidate_data()
-        self._keep_chunks(
-            self._chunks_for(self._requested_version or self._any_version)
-        )
+        chunks = self._split_items(version, previous)
+        self._splits[key] = chunks
+        self._keep_chunks(chunks)
+
+    def _previous_chunks(self, key) -> list[util.QRData] | None:
+        previous = self._splits.get(key)
+        if previous is None or self._chunk_state is None:
+            return previous
+        # Only the current split has been checked for edits. An earlier
+        # one may still be in the caller's hands after a change of version.
+        if previous != self._chunks:
+            return None
+        # The old public list should keep its own generated chunks. Only
+        # explicitly fixed chunks stay shared across additions.
+        fixed = {id(item) for item in self._items if isinstance(item, util.QRData)}
+        if previous and not fixed:
+            self._chunk_state = None
+        return [
+            c if id(c) in fixed else util.QRData(c.data, mode=c.mode, check_data=False)
+            for c in previous
+        ]
 
     def _invalidate_data(self) -> None:
         """Discard the split, fitted version and codewords for the previous input."""
@@ -717,13 +764,15 @@ class QRCode(Generic[GenericImage]):
 
     def _snapshot(self) -> list[tuple[util.QRData, int, bytes]]:
         # A list copy alone still shares each mutable QRData with the caller.
-        return [(chunk, chunk.mode, chunk.data) for chunk in self.data_list]
+        return [(chunk, chunk.mode, chunk.data) for chunk in self._chunks]
 
     def _sync_items(self) -> None:
         """Treat direct edits to data_list as a new set of fixed chunks."""
+        if self._chunk_state is None:
+            return
         state = self._snapshot()
         if state != self._chunk_state:
-            self._items = list(self.data_list)
+            self._items = list(self._chunks)
             self._chunk_state = state
             self._invalidate_data()
 
@@ -742,14 +791,29 @@ class QRCode(Generic[GenericImage]):
             self._splits[key] = self._split_items(version)
         return self._splits[key]
 
-    def _split_items(self, version) -> list[util.QRData]:
-        # Avoid optimizing oversized inputs that can't fit even version 40.
-        too_much = (
-            util.fewest_bits(self._items, util.mode_sizes_for_version(40), 4)
-            > _MOST_BITS
-        )
-        chunks = []
-        for item in self._items:
+    def _split_items(self, version, previous=None) -> list[util.QRData]:
+        # An edit invalidates the previous split, so on append only the
+        # new item needs measuring.
+        if previous is None:
+            self._min_bits = 0
+            self._has_raw_data = False
+            chunks, items = [], self._items
+        else:
+            chunks, items = previous, self._items[-1:]
+        if self._min_bits <= _MOST_BITS:
+            self._min_bits, self._has_raw_data = util._count_input(
+                items,
+                util.mode_sizes_for_version(40),
+                4,
+                self._min_bits,
+                self._has_raw_data,
+            )
+            if self._min_bits > _MOST_BITS:
+                # On crossing the limit, replace all splits with byte chunks.
+                chunks, items = [], self._items
+
+        too_much = self._min_bits > _MOST_BITS
+        for item in items:
             if isinstance(item, util.QRData):
                 chunks.append(item)
             elif too_much:
@@ -761,10 +825,13 @@ class QRCode(Generic[GenericImage]):
         return chunks
 
     def _keep_chunks(self, chunks: list[util.QRData]) -> None:
-        # Preserve the public list when reused.
-        if self.data_list != chunks:
-            self.data_list = list(chunks)
-        self._chunk_state = self._snapshot()
+        if self._chunk_state is None:
+            self._chunks = chunks
+        else:
+            # Preserve the public list when reused.
+            if self._chunks != chunks:
+                self._chunks = list(chunks)
+            self._chunk_state = self._snapshot()
 
     def _ensure_made(self) -> None:
         if self.data_cache is not None:
@@ -903,7 +970,7 @@ class QRCode(Generic[GenericImage]):
             self._sync_items()
             self._keep_chunks(self._chunks_for(self.version))
             self.data_cache = util.create_data(
-                self.version, self.error_correction, self.data_list
+                self.version, self.error_correction, self._chunks
             )
         return self.data_cache
 
