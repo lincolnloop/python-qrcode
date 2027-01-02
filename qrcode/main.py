@@ -347,9 +347,8 @@ def _mask_tile(pattern: int) -> bytes:
 _COLUMN_COPY = Struct("6h")
 
 
-def _column_copies(modules: ModulesType) -> tuple[bytes, int]:
+def _column_copies(available: bytes, count: int) -> tuple[bytes, int]:
     """Group the QR walk into vertical stretches of one or two free columns."""
-    count = len(modules)
     stride = count + util._GAP
     copies = bytearray()
     offset = 0
@@ -358,7 +357,12 @@ def _column_copies(modules: ModulesType) -> tuple[bytes, int]:
         # the first row without Python treating it as a negative index.
         start = (rows.start + 1) * stride + col
         step = rows.step * stride
-        free = ((modules[r][col] is None, modules[r][col - 1] is None) for r in rows)
+        # Take the two columns from the availability map in walk order.
+        free = zip(
+            available[col::stride][:: rows.step],
+            available[col - 1 :: stride][:: rows.step],
+            strict=True,
+        )
         for (right, left), group in groupby(free):
             height = len(list(group))
             stop = start + height * step
@@ -383,11 +387,19 @@ class _QRLayout:
     def __init__(self, version: int):
         modules = _qr_template(version)
         self.count = len(modules)
-        self.copies, self.length = _column_copies(modules)
-        self.available = util._dark_bits(
-            bytes(x is None for x in row) for row in modules
+        # Encode light, dark and unset once. The unset positions are both
+        # the cells to fill in the column walk and those to mask afterwards.
+        encode = {False: 0, True: 1, None: 2}.__getitem__
+        gap = bytes(util._GAP)
+        template = gap.join(bytes(map(encode, row)) for row in modules) + gap
+        available = template.translate(
+            bytes.maketrans(b"\x00\x01\x02", b"\x00\x00\x01")
         )
-        self.fixed = util._dark_bits(bytes(x is True for x in row) for row in modules)
+        self.copies, self.length = _column_copies(available, self.count)
+        self.available = int(available.translate(util._BIT_DIGITS), 2)
+        self.fixed = int(
+            template.translate(bytes.maketrans(b"\x00\x01\x02", b"010")), 2
+        )
         self.masks: dict[int, int] = {}
         self.levels = {0: 0}
 
