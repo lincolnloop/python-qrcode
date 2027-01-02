@@ -639,10 +639,10 @@ def test_add_data_splits_each_item_once_per_header_size(monkeypatch):
     items = [f"ID{i:06d}".encode() for i in range(100)]
     for item in items:
         qr.add_data(item)
-    assert calls == [1] * len(items)
+    assert calls == []
     qr.make()
     assert 10 <= qr.version <= 26
-    assert calls == [1] * len(items) + [10] * len(items)
+    assert calls == [10] * len(items)
     assert [chunk.data for chunk in qr.data_list] == items
 
 
@@ -708,6 +708,7 @@ def test_append_does_not_share_old_generated_chunks(refit):
 def test_append_does_not_combine_items_or_rescan_earlier_bytes(monkeypatch):
     qr = qrcode.QRCode()
     qr.add_data(b"one")
+    assert qr.data_list[0].data == b"one"
     seen = []
     measure = qrcode.util.fewest_data_bits
 
@@ -722,24 +723,79 @@ def test_append_does_not_combine_items_or_rescan_earlier_bytes(monkeypatch):
     assert [c.data for c in qr.data_list] == [b"one", b"two", b"three"]
 
 
-def test_best_fit_uses_the_split_of_add_data(monkeypatch):
+def test_best_fit_uses_the_split_of_data_list(monkeypatch):
     calls = _count_splits(monkeypatch)
     qr = qrcode.QRCode()
     qr.add_data("abc123")
+    assert qr.data_list[0].data == b"abc"
+    assert calls == [1]
     qr.make()
-
     assert calls == [1]
 
 
-def test_best_fit_skips_versions_too_small_for_the_data(monkeypatch):
+@pytest.mark.parametrize("version", [None, 10])
+def test_best_fit_skips_versions_too_small_for_the_data(monkeypatch, version):
     calls = _count_splits(monkeypatch)
-    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L)
+    qr = qrcode.QRCode(
+        version=version, error_correction=qrcode.constants.ERROR_CORRECT_L
+    )
     qr.add_data("a1b2c3d4" * 300)
     qr.make()
 
-    # Split once by add_data, then only for versions 27 to 40.
     assert qr.version > 27
-    assert calls == [1, 27]
+    assert calls == [27]
+
+
+def test_deferred_split_still_uses_requested_version_after_failed_fit():
+    qr = qrcode.QRCode(version=10, error_correction="H")
+    data = b"abc123456def" + b"x" * 1800
+    qr.add_data(data)
+    with pytest.raises(DataOverflowError):
+        qr.best_fit()
+    qr.version = None
+    assert [c.data for c in qr.data_list] == [data]
+    qr.clear()
+    assert qr.data_list == []
+
+
+def test_data_list_before_fitting_uses_original_version_even_after_capacity():
+    qr = qrcode.QRCode()
+    data = b"abc123456def" + b"x" * 1800
+    qr.add_data(data)
+    assert qr.capacity() > 0
+    # Neither querying a different size nor setting a new version retroactively
+    # changes the split exposed by the preceding add_data().
+    qr.version = 27
+    assert [c.data for c in qr.data_list] == [b"abc", b"123456", data[9:]]
+    qr.make()
+    assert [c.data for c in qr.data_list] == [data]
+
+
+def test_data_list_edits_before_fitting_override_deferred_input():
+    qr = qrcode.QRCode()
+    qr.add_data(b"abc123456def" + b"x" * 1800)
+    qr.data_list[0].data = b"xy"
+    del qr.data_list[1:]
+    qr.make()
+    fresh = qrcode.QRCode()
+    fresh.add_data(b"xy")
+    assert qr.get_matrix() == fresh.get_matrix()
+
+
+def test_append_supplied_chunk_watches_edits_after_deferred_input(monkeypatch):
+    calls = _count_splits(monkeypatch)
+    qr = qrcode.QRCode()
+    qr.add_data(b"abc")
+    fixed = QRData("12")
+    qr.add_data(fixed)
+    fixed.data = b"34"
+    qr.make()
+    assert calls == [1]
+    assert qr.data_list[-1] is fixed
+    fresh = qrcode.QRCode()
+    fresh.add_data(b"abc")
+    fresh.add_data(b"34")
+    assert qr.get_matrix() == fresh.get_matrix()
 
 
 def test_best_fit_splits_again_when_data_list_was_changed(monkeypatch):

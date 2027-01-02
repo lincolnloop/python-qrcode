@@ -695,6 +695,7 @@ class QRCode(Generic[GenericImage]):
         # Keep unsplit input so each version can choose its cheapest modes.
         self._items: list[util.QRData | bytes] = []
         self._chunks: list[util.QRData] = []
+        self._pending_version: int | None = None
         self._chunk_state: list[tuple[util.QRData, int, bytes]] | None = None
         self._min_bits = 0
         self._has_raw_data = False
@@ -716,6 +717,8 @@ class QRCode(Generic[GenericImage]):
         # Until a caller can edit a chunk, the current split can grow in
         # place without copying and comparing the whole list on each append.
         if self._chunk_state is None:
+            if self._pending_version is not None:
+                self._keep_chunks(self._chunks_for(self._pending_version))
             self._chunks = list(self._chunks)
             self._chunk_state = self._snapshot()
 
@@ -739,13 +742,26 @@ class QRCode(Generic[GenericImage]):
         version = self._requested_version or self._any_version
         key = self._split_key(*self._count_sizes(version))
         previous = self._previous_chunks(key)
-        if supplied_chunk:
-            self._watch_chunks()
         self._items.append(data)
         self._invalidate_data()
+
+        # Let best_fit() rule out entire ranges of header widths before
+        # splitting private input. A caller reading data_list first still
+        # gets the split for the version in effect at this addition.
+        if (
+            type(self) is QRCode
+            and previous is None
+            and self._chunk_state is None
+            and not supplied_chunk
+        ):
+            self._pending_version = version
+            return
+
         chunks = self._split_items(version, previous)
         self._splits[key] = chunks
         self._keep_chunks(chunks)
+        if supplied_chunk:
+            self._watch_chunks()
 
     def _previous_chunks(self, key) -> list[util.QRData] | None:
         previous = self._splits.get(key)
@@ -834,6 +850,7 @@ class QRCode(Generic[GenericImage]):
         return chunks
 
     def _keep_chunks(self, chunks: list[util.QRData]) -> None:
+        self._pending_version = None
         if self._chunk_state is None:
             self._chunks = chunks
         else:
@@ -1023,7 +1040,7 @@ class QRCode(Generic[GenericImage]):
                 # it isn't split or written, which takes time for a lot.
                 needed = f"at least {fewest_bits}"
                 continue
-            # The split from add_data() is used if it suits these versions.
+            # Reuse an existing split if these versions have the same headers.
             data_list = self._chunks_for(first)
             needed_bits = util._data_bits(
                 data_list,

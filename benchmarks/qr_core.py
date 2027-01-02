@@ -4,7 +4,8 @@ Use the same script with PYTHONPATH pointing at another checkout to compare
 revisions. Times exclude imports and drawing. Cold runs clear the layout and
 error correction caches. The memory columns show Python allocations during
 a separate cold run, after dropping the QRCode (retained) and at peak.
-The input benchmarks use warm caches and include fitting the version.
+The input benchmarks use warm caches and include fitting unless a version
+is specified.
 """
 # ruff: noqa: S311, T201
 
@@ -73,12 +74,12 @@ def timings(version, data):
     return f"{median_ms(warm, number):8.3f} {median_ms(cold, number):8.3f}"
 
 
-def measure_input(label, parts, *, optimize=True):
+def measure_input(label, parts, *, optimize=True, version=None):
     def build():
-        qr = QRCode()
+        qr = QRCode(version=version)
         for part in parts:
             qr.add_data(part, optimize=optimize)
-        qr.make()
+        qr.make(fit=version is None)
 
     build()
     number = max(1, int(0.02 / timeit.timeit(build, number=1)))
@@ -104,7 +105,9 @@ if __name__ == "__main__":
     for n in (50, 100, 200):
         measure_input(f"{n} separate IDs", ids[:n])
     measure_input("100 IDs, optimize=False", ids[:100], optimize=False)
-    measure_input("URL", [b"https://example.org/products/ABC-12345?ref=summer"])
+    url = b"https://example.org/products/ABC-12345?ref=summer"
+    measure_input("URL", [url])
+    measure_input("URL, forced version 40", [url], version=40)
     line = b'{"id":1234567890123456,"state":"SENT","name":"Jane Smith"}\n'
     measure_input("2,000 mixed bytes", [(line * 34)[:2000]])
     measure_input("2,000 alphanumeric", [b"AB12CD34EF56GH78" * 125])

@@ -5,8 +5,10 @@
 
 **Changed:**
 
-- Repeated calls to `add_data()` reuse the splits of earlier inputs. Choosing
-  the smallest encoding for mixed text is faster and uses less memory.
+- Repeated calls to `add_data()` reuse the splits of earlier inputs. Standard
+  QR Codes can wait until fitting to split mixed text, skipping versions
+  that are too small. Reading or editing `data_list` still works before
+  fitting. Codes with room to spare fill the padding bytes in one go.
 
 - Standard QR Codes use less memory and are faster to make. Data is placed
   in whole stretches of columns, and all eight masks are scored from the

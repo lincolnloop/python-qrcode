@@ -37,6 +37,7 @@ def test_oversized_total_is_not_split(monkeypatch):
 def test_oversized_append_falls_back_to_bytes_and_clear_resets_bound(monkeypatch):
     qr = qrcode.QRCode()
     qr.add_data(b"1234567890")
+    assert qr.data_list[0].mode == util.MODE_NUMBER
     with monkeypatch.context() as patch:
         patch.setattr(util, "optimal_data_chunks", _unreachable)
         qr.add_data(b"x" * 3000)
