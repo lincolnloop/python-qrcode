@@ -510,3 +510,19 @@ def test_pillow_radial_gradient_mirrors(size, colors):
                 )
             )
             assert image.getpixel((x, y)) == expected
+
+
+@pytest.mark.parametrize("error", [0, -1, 1, -50, 50, 10**9, -(10**9)])
+@pytest.mark.parametrize("falling", [False, True])
+def test_level_table_corrects_guesses(error, falling):
+    def level(number):
+        value = min(200, math.isqrt(number))
+        return 255 - value if falling else value
+
+    def last(value):
+        value = 255 - value if falling else value
+        return (value + 1) ** 2 - 1 + error
+
+    table = masks._level_table(level, last, 50_000)
+
+    assert table == bytes(map(level, range(50_000)))

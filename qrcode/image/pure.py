@@ -522,6 +522,7 @@ class PngImage(BaseImage):
             scale = 255 / (size * math.sqrt(2))
             table = _level_table(
                 lambda square: round(math.sqrt(4 * square + part) * scale),
+                lambda step: (((step + 0.5) / scale) ** 2 - part) / 4,
                 2 * max(squares) + 1,
             )
             yield from _radial_rows(table, squares, squares)

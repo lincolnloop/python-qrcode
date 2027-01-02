@@ -450,17 +450,22 @@ def _mix(mask, start, end, position) -> int:
     return max(0, min(255, mask.interp_num(start, end, position)))
 
 
-def _level_table(level, length: int) -> bytes:
+def _level_table(level, last, length: int) -> bytes:
     """
     The level, from 0 to 255, for each number below ``length``. It should only
-    rise or only fall, as it is worked out just where it changes.
+    rise or only fall, as it is worked out just where it changes. ``last`` is a
+    guess at the last number with a level, which saves searching for it.
     """
     table = bytearray()
     while len(table) < length:
         value = level(len(table))
         low, high = len(table), length
+        guess = math.floor(last(value))
+        guesses = [guess + 1, guess]
         while high - low > 1:
-            between = (low + high) // 2
+            between = guesses.pop() if guesses else (low + high) // 2
+            if not low < between < high:
+                continue
             if level(between) == value:
                 low = between
             else:
@@ -534,14 +539,22 @@ def _gradient_image(mask, gradient, mode, size):
 
     def level(channel, square):
         position = math.sqrt(square + part) / longest
-        return _mix(mask, start[channel], end[channel], position)
+        return _mix(mask, *channel, position)
 
-    channels = []
-    for i in range(bands):
-        if start[i] == end[i]:
-            channels.append(Image.new("L", size, start[i]))
+    def last(channel, value):
+        first, final = channel
+        # Levels are rounded down, so a rising one changes at the next.
+        position = (value + (final > first) - first) / (final - first)
+        return (position * longest) ** 2 - part
+
+    length = max(across) + max(down) + 1
+    channels = {}
+    pairs = list(zip(start, end, strict=True))[:bands]
+    for pair in set(pairs):
+        if pair[0] == pair[1]:
+            channels[pair] = Image.new("L", size, pair[0])
             continue
-        table = _level_table(partial(level, i), max(across) + max(down) + 1)
+        table = _level_table(partial(level, pair), partial(last, pair), length)
         rows = _radial_rows(table, across, down)
-        channels.append(Image.frombytes("L", size, b"".join(rows)))
-    return Image.merge(mode, channels)
+        channels[pair] = Image.frombytes("L", size, b"".join(rows))
+    return Image.merge(mode, [channels[pair] for pair in pairs])
