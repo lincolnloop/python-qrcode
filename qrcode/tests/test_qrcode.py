@@ -193,8 +193,13 @@ def test_mask_pattern_of_the_iso_example():
 @pytest.mark.parametrize("version", [1, 2, 7, 32, 40])
 @pytest.mark.parametrize("level", range(4))
 def test_packed_masks_match_individual_trials(version, level):
+    class ModuleByModule(qrcode.QRCode):
+        """Subclasses use the original walk so they can move reserved modules."""
+
     qr = qrcode.QRCode(version=version, error_correction=level)
+    reference = ModuleByModule(version=version, error_correction=level)
     qr.add_data("abc123")
+    reference.add_data("abc123")
     with mock.patch.object(
         qrcode.util, "_packed_penalty", wraps=qrcode.util._packed_penalty
     ) as penalty:
@@ -202,14 +207,16 @@ def test_packed_masks_match_individual_trials(version, level):
     winner = qr.modules
     scores = []
     for pattern in range(8):
-        qr.makeImpl(False, pattern)
+        reference.makeImpl(False, pattern)
         assert penalty.call_args_list[pattern].args == (
-            qrcode.util._dark_bits(qr.modules),
-            len(qr.modules),
+            qrcode.util._dark_bits(reference.modules),
+            len(reference.modules),
         )
-        scores.append(qrcode.util.lost_point(qr.modules))
+        scores.append(qrcode.util.lost_point(reference.modules))
+        qr.makeImpl(False, pattern)
+        assert qr.modules == reference.modules
         if pattern == best:
-            assert winner == qr.modules
+            assert winner == reference.modules
     assert best == scores.index(min(scores))
 
 
@@ -241,11 +248,32 @@ def test_make_reuses_the_trial_of_the_best_mask(factory, monkeypatch):
     qr.add_data("01234567")
     qr.make()
 
-    patterns = 1 if factory is qrcode.QRCode else 4
-    assert calls == [(False, i) for i in range(patterns)]
+    # Standard QR unpacks the winner directly. Micro QR tries four matrices.
+    assert calls == ([] if factory is qrcode.QRCode else [(False, i) for i in range(4)])
     expected = factory(mask_pattern=qr.best_mask_pattern())
     expected.add_data("01234567")
     assert qr.get_matrix() == expected.get_matrix()
+
+
+def test_standard_qr_uses_only_packed_layouts():
+    from qrcode import main
+
+    main._qr_layout.cache_clear()
+    with (
+        mock.patch.dict(main.precomputed_qr_blanks, clear=True),
+        mock.patch.dict(main._data_placements, clear=True),
+    ):
+        qr = qrcode.QRCode(version=5, mask_pattern=3)
+        qr.add_data("single mask")
+        qr.make()
+        layout = main._qr_layout(5)
+        assert set(layout.masks) == {3}
+
+        qr.mask_pattern = None
+        qr.make()
+        assert set(layout.masks) == set(range(8))
+        assert not main.precomputed_qr_blanks
+        assert not main._data_placements
 
 
 def test_make_remakes_a_mask_which_was_not_the_last_trial():

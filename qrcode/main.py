@@ -3,7 +3,9 @@ from __future__ import annotations
 import sys
 import warnings
 from bisect import bisect_left
-from functools import cache
+from functools import cache, lru_cache
+from itertools import groupby
+from struct import Struct
 from typing import TYPE_CHECKING, Any, Generic, NamedTuple, TypeVar, cast, overload
 
 from qrcode import constants, exceptions, util
@@ -267,6 +269,13 @@ def _setup_type_info(
     modules[count - 8][8] = not test
 
 
+def _column_pairs(height: int, first: int, timing: int) -> Iterator[tuple[int, range]]:
+    rows = range(height - 1, -1, -1)
+    for right in range(first, 0, -2):
+        yield right - 1 if right <= timing else right, rows
+        rows = rows[::-1]
+
+
 def _data_modules(
     modules: ModulesType, width: int, height: int, first: int, timing: int = 0
 ) -> tuple[bytes, bytes]:
@@ -279,10 +288,7 @@ def _data_modules(
     """
     rows = bytearray()
     cols = bytearray()
-    row_range = range(height - 1, -1, -1)
-
-    for right in range(first, 0, -2):
-        col = right - 1 if right <= timing else right
+    for col, row_range in _column_pairs(height, first, timing):
         for row in row_range:
             this_row = modules[row]
             if this_row[col] is None:
@@ -291,9 +297,22 @@ def _data_modules(
             if this_row[col - 1] is None:
                 rows.append(row)
                 cols.append(col - 1)
-        row_range = row_range[::-1]
 
     return bytes(rows), bytes(cols)
+
+
+def _qr_template(version: int) -> ModulesType:
+    """Standard function patterns, with format bits clear and data unset."""
+    count = version * 4 + 17
+    modules: ModulesType = [[None] * count for _ in range(count)]
+    for row, col in ((0, 0), (count - 7, 0), (0, count - 7)):
+        _setup_position_probe_pattern(modules, count, row, col)
+    _setup_position_adjust_pattern(modules, version)
+    _setup_timing_pattern(modules, count)
+    _setup_type_info(modules, count, 0, 0, test=True)
+    if version >= 7:
+        _setup_type_number(modules, count, version)
+    return modules
 
 
 def _data_placement(version: int) -> DataPlacement:
@@ -306,50 +325,115 @@ def _data_placement(version: int) -> DataPlacement:
     if placement is None:
         # From a matrix of our own, as neither a QRCode's (which a subclass may
         # set differently) nor the cached blank is sure to be the usual one.
-        count = version * 4 + 17
-        modules: ModulesType = [[None] * count for _ in range(count)]
-        for row, col in ((0, 0), (count - 7, 0), (0, count - 7)):
-            _setup_position_probe_pattern(modules, count, row, col)
-        _setup_position_adjust_pattern(modules, version)
-        _setup_timing_pattern(modules, count)
-        _setup_type_info(modules, count, 0, 0)
-        if version >= 7:
-            _setup_type_number(modules, count, version)
+        modules = _qr_template(version)
+        count = len(modules)
         placement = _placement_of(modules, _qr_walk(count))
         _data_placements[version] = placement
     return placement
 
 
 @cache
-def _mask_tile(pattern: int) -> tuple[bytes, ...]:
+def _mask_tile(pattern: int) -> bytes:
     # The row periods divide 12 (including 4 for mask 4), the column
     # periods divide 6. Repeat this tile instead of calling mask_func at
     # every module of every version.
     mask = util.mask_func(pattern)
-    return tuple(bytes(mask(i, j) for j in range(6)) for i in range(12))
+    return bytes(mask(i, j) for i in range(12) for j in range(6))
 
 
-@cache
-def _mask_changes(version: int) -> tuple[int, ...]:
-    """Bits to flip in the packed rows to change mask 0 to each mask."""
-    count = version * 4 + 17
-    rows, cols, _, _ = _data_placement(version)
-    data = [bytearray(count) for _ in range(count)]
-    for row, col in zip(rows, cols, strict=True):
-        data[row][col] = 1
-    data_rows = util._dark_bits(data)
+# The start, stop and step of a destination slice and of its source slice.
+# Six signed shorts take 12 bytes per copy. Even version 40 fits, including
+# the top padding row and the gaps between lines (178 * 181 < 32768).
+_COLUMN_COPY = Struct("6h")
 
-    masks = []
-    for pattern in range(8):
-        tile = _mask_tile(pattern)
-        lines = [(line * (count // 6 + 1))[:count] for line in tile]
-        across = util._dark_bits((lines * (count // 12 + 1))[:count])
-        # The format word is a linear BCH code XOR a constant. Taking
-        # differences cancels both the constant and the correction level.
-        info = [bytearray(count) for _ in range(count)]
-        _setup_type_info(info, count, 0, pattern)
-        masks.append((across & data_rows) ^ util._dark_bits(info))
-    return tuple(mask ^ masks[0] for mask in masks)
+
+def _column_copies(modules: ModulesType) -> tuple[bytes, int]:
+    """Group the QR walk into vertical stretches of one or two free columns."""
+    count = len(modules)
+    stride = count + util._GAP
+    copies = bytearray()
+    offset = 0
+    for col, rows in _column_pairs(count, count - 1, 6):
+        # A spare zero row at the top lets an upward slice stop just above
+        # the first row without Python treating it as a negative index.
+        start = (rows.start + 1) * stride + col
+        step = rows.step * stride
+        free = ((modules[r][col] is None, modules[r][col - 1] is None) for r in rows)
+        for (right, left), group in groupby(free):
+            height = len(list(group))
+            stop = start + height * step
+            # With both columns free, alternate bits go to the right and
+            # left. Beside a reserved column the free one takes every bit.
+            width = right + left
+            end = offset + height * width
+            if right:
+                copies += _COLUMN_COPY.pack(start, stop, step, offset, end, width)
+            if left:
+                copies += _COLUMN_COPY.pack(
+                    start - 1, stop - 1, step, offset + right, end, width
+                )
+            start = stop
+            offset = end
+    return bytes(copies), offset
+
+
+class _QRLayout:
+    """How to build a standard QR matrix directly in the scorer's row order."""
+
+    def __init__(self, version: int):
+        modules = _qr_template(version)
+        self.count = len(modules)
+        self.copies, self.length = _column_copies(modules)
+        self.available = util._dark_bits(
+            bytes(x is None for x in row) for row in modules
+        )
+        self.fixed = util._dark_bits(bytes(x is True for x in row) for row in modules)
+        self.masks: dict[int, int] = {}
+        self.levels = {0: 0}
+
+    def _format(self, level: int, pattern: int) -> int:
+        info = [bytearray(self.count) for _ in range(self.count)]
+        _setup_type_info(info, self.count, level, pattern)
+        return util._dark_bits(info)
+
+    def mask(self, pattern: int) -> int:
+        # Only build the masks that are requested. A fixed mask skips the
+        # other seven, as well as their scores.
+        if pattern not in self.masks:
+            count = self.count
+            tile = _mask_tile(pattern)
+            lines = [
+                (tile[i : i + 6] * (count // 6 + 1))[:count]
+                for i in range(0, len(tile), 6)
+            ]
+            repeated = util._dark_bits((lines * (count // 12 + 1))[:count])
+            self.masks[pattern] = (
+                (repeated & self.available) | self.fixed | self._format(0, pattern)
+            )
+        return self.masks[pattern]
+
+    def place(self, data: list[int], level: int) -> int:
+        bits = _fit_bits(_codeword_bits(data), 8 * len(data), self.length)
+        digits = f"{bits:0{self.length}b}".encode()
+        grid = bytearray(b"0") * ((self.count + 1) * (self.count + util._GAP))
+        for start, stop, step, first, end, width in _COLUMN_COPY.iter_unpack(
+            self.copies
+        ):
+            grid[start:stop:step] = digits[first:end:width]
+
+        # The format word is a linear BCH code XOR a constant. The bits
+        # changed by a correction level are independent of the mask, so
+        # apply them once to the data before trying the masks.
+        if level not in self.levels:
+            self.levels[level] = self._format(level, 0) ^ self._format(0, 0)
+        return int(grid, 2) ^ self.levels[level]
+
+
+# One compact layout per QR version, shared by every correction level.
+# No payloads or finished matrices are retained.
+@lru_cache(maxsize=40)
+def _qr_layout(version: int) -> _QRLayout:
+    return _QRLayout(version)
 
 
 def _qr_walk(count: int) -> Walk:
@@ -375,6 +459,12 @@ def _codeword_bits(data) -> int:
         # Only the low eight bits of each codeword are used.
         codewords = bytes([codeword & 0xFF for codeword in data])
     return int.from_bytes(codewords, "big")
+
+
+def _fit_bits(bits: int, length: int, count: int) -> int:
+    """Fill spare modules with zeros, or drop bits that do not fit."""
+    spare = count - length
+    return bits << spare if spare >= 0 else bits >> -spare
 
 
 def _place_data(
@@ -421,11 +511,8 @@ def _place_data(
             2,
         )
 
-    # Line the data up with the mask as one big number, zeros filling any
-    # modules left over (or dropping any data there are no modules for).
     # A module is dark where its bit and the mask differ.
-    spare = len(rows) - length
-    bits = (bits << spare if spare >= 0 else bits >> -spare) ^ mask
+    bits = _fit_bits(bits, length, len(rows)) ^ mask
     digits = f"{bits:0{len(rows)}b}"
     for row, col, digit in zip(rows, cols, digits, strict=True):
         modules[row][col] = digit == "1"
@@ -764,9 +851,20 @@ class QRCode(Generic[GenericImage]):
         else:
             self.makeImpl(False, self.mask_pattern)
 
-    def makeImpl(self, test, mask_pattern):
-        self.modules_count = self.version * 4 + 17
+    def _packed_data(self) -> tuple[_QRLayout, int]:
+        layout = _qr_layout(self.version)
+        self.modules_count = layout.count
+        return layout, layout.place(self._codewords(), self.error_correction)
 
+    def makeImpl(self, test, mask_pattern):
+        if type(self) is QRCode and not test:
+            layout, rows = self._packed_data()
+            self.modules = util._unpack_rows(
+                rows ^ layout.mask(mask_pattern), self.modules_count
+            )
+            return
+
+        self.modules_count = self.version * 4 + 17
         # The blanks are shared by every code, so one which sets its patterns
         # differently neither uses them nor adds to them.
         shared = all(
@@ -785,6 +883,9 @@ class QRCode(Generic[GenericImage]):
         if self.version >= 7:
             self.setup_type_number(test)
 
+        self.map_data(self._codewords(), mask_pattern)
+
+    def _codewords(self) -> list[int]:
         if self.data_cache is None:
             # Split for this version, as it may not be the one last split for.
             self._sync_items()
@@ -792,7 +893,7 @@ class QRCode(Generic[GenericImage]):
             self.data_cache = util.create_data(
                 self.version, self.error_correction, self.data_list
             )
-        self.map_data(self.data_cache, mask_pattern)
+        return self.data_cache
 
     def _setup_blank(self):
         """
@@ -863,19 +964,15 @@ class QRCode(Generic[GenericImage]):
         if type(self) is not QRCode:
             return self._lowest_penalty(8, util.lost_point)
 
-        self._sync_items()
-        self.makeImpl(False, 0)
-        rows = util._dark_bits(self.modules)
-        changes = _mask_changes(self.version)
+        layout, rows = self._packed_data()
         scores = [
-            util._packed_penalty(rows ^ change, self.modules_count)
-            for change in changes
+            util._packed_penalty(rows ^ layout.mask(i), self.modules_count)
+            for i in range(8)
         ]
         pattern = scores.index(min(scores))
         # A direct call must leave an explicitly requested mask in place.
         keep = pattern if self.mask_pattern is None else self.mask_pattern
-        if keep:
-            self.modules = util._unpack_rows(rows ^ changes[keep], self.modules_count)
+        self.modules = util._unpack_rows(rows ^ layout.mask(keep), self.modules_count)
         if self.mask_pattern is None:
             self._mask_trial = (pattern, self.modules)
         return pattern

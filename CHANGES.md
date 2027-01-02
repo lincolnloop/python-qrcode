@@ -5,9 +5,11 @@
 
 **Changed:**
 
-- Standard QR Codes choose a mask faster by placing the data once and
-  scoring all eight masks with bit operations. Mixed data can also skip
-  the search for a split when a single byte segment is guaranteed to win.
+- Standard QR Codes use less memory and are faster to make. Data is placed
+  in whole stretches of columns, and all eight masks are scored from the
+  same packed rows. Each version caches a compact layout in place of a
+  blank matrix. Mixed data can also skip the search for a split when a
+  single byte segment is guaranteed to win.
 
 - Codes with a square body and named eyes or alignment patterns, or an
   `eye_color`, are made faster by the Pillow and SVG factories, as the squares

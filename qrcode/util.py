@@ -234,9 +234,10 @@ def _unpack_rows(rows, count):
     """Undo _dark_bits, dropping the gap after each row."""
     stride = count + _GAP
     digits = f"{rows:0{count * stride}b}".encode().translate(_BIT_VALUES)
-    return [
-        list(map(bool, digits[i : i + count])) for i in range(0, len(digits), stride)
-    ]
+    # A boolean view converts a whole row at a time, without a Python
+    # bool() call per module. Each list remains independently mutable.
+    bits = memoryview(digits).cast("?")
+    return [bits[i : i + count].tolist() for i in range(0, len(bits), stride)]
 
 
 def _dark_bits(lines):
