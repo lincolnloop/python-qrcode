@@ -834,10 +834,14 @@ def _pad_buffer(buffer: BitBuffer, bit_limit: int, terminator_bits: int) -> None
         )
     buffer.put(0, min(bit_limit - len(buffer), terminator_bits))
     buffer.put(0, min(-len(buffer) % 8, bit_limit - len(buffer)))
-    pad = PAD0
-    while bit_limit - len(buffer) >= 8:
-        buffer.put(pad, 8)
-        pad = PAD0 ^ PAD1 ^ pad
+    # The buffer is now full or byte-aligned. Append all complete pad
+    # codewords together, leaving any final partial codeword for Micro QR.
+    words = (bit_limit - len(buffer)) // 8
+    if words:
+        buffer.buffer.extend(bytes((PAD0, PAD1)) * (words // 2))
+        if words % 2:
+            buffer.buffer.append(PAD0)
+        buffer.length += words * 8
     buffer.put(0, bit_limit - len(buffer))
 
 

@@ -226,6 +226,21 @@ def test_bit_buffer_put():
         assert len(buffer) == len(expected)
 
 
+@pytest.mark.parametrize("words", [0, 1, 2, 3, 2281])
+@pytest.mark.parametrize("tail", [0, 4])
+def test_padding_writes_whole_pairs_and_partial_final_word(words, tail):
+    buffer = util.BitBuffer()
+    buffer.put(0b101, 3)
+    limit = 8 + 8 * words + tail
+    util._pad_buffer(buffer, limit, 4)
+
+    expected = [0b10100000] + [0xEC if i % 2 == 0 else 0x11 for i in range(words)]
+    if tail:
+        expected.append(0)
+    assert buffer.buffer == expected
+    assert len(buffer) == limit
+
+
 @pytest.mark.parametrize("ec_count", [3, 7, 30])
 def test_rs_remainder(ec_count):
     generator = base.Polynomial([1], 0)
