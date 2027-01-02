@@ -309,8 +309,10 @@ class PngImage(BaseImage):
             0,
         )
         # A 16 KiB window and smaller zlib buffers roughly halve peak memory
-        # in our PNG benchmarks with little change in file size.
-        compressor = zlib.compressobj(self.compress_level, wbits=14, memLevel=6)
+        # in our PNG benchmarks with little change in file size. Rows with a byte
+        # or more for each pixel are longer, and repeat from further back.
+        window = 15 if depth == 8 else 14
+        compressor = zlib.compressobj(self.compress_level, wbits=window, memLevel=6)
         pixels = [
             compressor.compress(block) for block in lines or self._iter_scanlines()
         ]
