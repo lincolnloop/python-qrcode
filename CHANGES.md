@@ -37,6 +37,11 @@
 
 **Fixed:**
 
+- With Pillow, a code with an opaque RGBA background, such as `"#ffffffff"`,
+  is `RGB`, so it can be saved as a JPEG. This goes for colour masks too, which
+  gave an `RGBA` image in 8.x. Convert the image to `RGBA` to make parts of it
+  transparent afterwards. (goshrum in [#507])
+
 - `version` is worked out again when it is read after a chunk in `data_list` was
   edited or replaced, rather than being too small until the next render.
   (404rez in [#485])
@@ -1042,3 +1047,4 @@
 [#494]: https://github.com/lincolnloop/python-qrcode/pull/494
 [#495]: https://github.com/lincolnloop/python-qrcode/pull/495
 [#496]: https://github.com/lincolnloop/python-qrcode/pull/496
+[#507]: https://github.com/lincolnloop/python-qrcode/pull/507

@@ -163,7 +163,7 @@ For PNG, change `image_factory` to `"png"` and save as `gradient.png`. Choose a 
 
 </div>
 
-Masks in `qrcode.image.styles.colormasks` accept RGB or RGBA tuples. An RGBA background enables transparency.
+Masks in `qrcode.image.styles.colormasks` accept RGB or RGBA tuples. The image has an alpha channel only if one of the colors isn't opaque.
 
 | Class | Parameters & defaults |
 | --- | --- |
