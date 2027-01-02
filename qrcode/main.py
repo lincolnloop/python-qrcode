@@ -3,6 +3,9 @@ from __future__ import annotations
 import sys
 import warnings
 from bisect import bisect_left
+from functools import cache, lru_cache
+from itertools import groupby
+from struct import Struct
 from typing import TYPE_CHECKING, Any, Generic, NamedTuple, TypeVar, cast, overload
 
 from qrcode import constants, exceptions, util
@@ -15,6 +18,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 ModulesType = list[list[bool | None]]
+# Pattern writers also fill a private byte template with 0, 1 and 2 (unset).
+_ModuleGrid = ModulesType | list[bytearray]
+_UNSET = 2
 # Cache modules generated just based on the QR Code version
 precomputed_qr_blanks: dict[int, ModulesType] = {}
 # The methods which set the patterns of a blank, and can be overridden.
@@ -172,7 +178,7 @@ def copy_2d_array(x):
 
 
 def _setup_position_probe_pattern(
-    modules: ModulesType,
+    modules: _ModuleGrid,
     count: int,
     row: int,
     col: int,
@@ -196,20 +202,24 @@ def _setup_position_probe_pattern(
             )
 
 
-def _setup_timing_pattern(modules: ModulesType, count: int) -> None:
+def _setup_timing_pattern(
+    modules: _ModuleGrid, count: int, unset: int | None = None
+) -> None:
     for i in range(8, count - 8):
-        if modules[i][6] is None:
+        if modules[i][6] == unset:
             modules[i][6] = i % 2 == 0
-        if modules[6][i] is None:
+        if modules[6][i] == unset:
             modules[6][i] = i % 2 == 0
 
 
-def _setup_position_adjust_pattern(modules: ModulesType, version: int) -> None:
+def _setup_position_adjust_pattern(
+    modules: _ModuleGrid, version: int, unset: int | None = None
+) -> None:
     pos = util.pattern_position(version)
 
     for row in pos:
         for col in pos:
-            if modules[row][col] is not None:
+            if modules[row][col] != unset:
                 continue
 
             for r in range(-2, 3):
@@ -220,7 +230,7 @@ def _setup_position_adjust_pattern(modules: ModulesType, version: int) -> None:
 
 
 def _setup_type_number(
-    modules: ModulesType, count: int, version: int, test=False
+    modules: _ModuleGrid, count: int, version: int, test=False
 ) -> None:
     bits = util.BCH_type_number(version)
 
@@ -230,8 +240,17 @@ def _setup_type_number(
         modules[i % 3 + count - 8 - 3][i // 3] = mod
 
 
+def _format_positions(count: int) -> Iterator[tuple[int, int]]:
+    """Row in column 8 and column in row 8, low format bit first."""
+    # Skip the timing patterns at row and column 6.
+    for i, row in enumerate((0, 1, 2, 3, 4, 5, 7, 8)):
+        yield row, count - 1 - i
+    for i, col in enumerate((7, 5, 4, 3, 2, 1, 0)):
+        yield count - 7 + i, col
+
+
 def _setup_type_info(
-    modules: ModulesType,
+    modules: _ModuleGrid,
     count: int,
     error_correction: int,
     mask_pattern: int,
@@ -240,30 +259,20 @@ def _setup_type_info(
     data = (error_correction << 3) | mask_pattern
     bits = util.BCH_type_info(data)
 
-    # vertical
-    for i in range(15):
+    for i, (row, col) in enumerate(_format_positions(count)):
         mod = not test and ((bits >> i) & 1) == 1
-
-        if i < 6:
-            modules[i][8] = mod
-        elif i < 8:
-            modules[i + 1][8] = mod
-        else:
-            modules[count - 15 + i][8] = mod
-
-    # horizontal
-    for i in range(15):
-        mod = not test and ((bits >> i) & 1) == 1
-
-        if i < 8:
-            modules[8][count - i - 1] = mod
-        elif i < 9:
-            modules[8][15 - i - 1 + 1] = mod
-        else:
-            modules[8][15 - i - 1] = mod
+        modules[row][8] = mod
+        modules[8][col] = mod
 
     # fixed module
     modules[count - 8][8] = not test
+
+
+def _column_pairs(height: int, first: int, timing: int) -> Iterator[tuple[int, range]]:
+    rows = range(height - 1, -1, -1)
+    for right in range(first, 0, -2):
+        yield right - 1 if right <= timing else right, rows
+        rows = rows[::-1]
 
 
 def _data_modules(
@@ -278,10 +287,7 @@ def _data_modules(
     """
     rows = bytearray()
     cols = bytearray()
-    row_range = range(height - 1, -1, -1)
-
-    for right in range(first, 0, -2):
-        col = right - 1 if right <= timing else right
+    for col, row_range in _column_pairs(height, first, timing):
         for row in row_range:
             this_row = modules[row]
             if this_row[col] is None:
@@ -290,9 +296,20 @@ def _data_modules(
             if this_row[col - 1] is None:
                 rows.append(row)
                 cols.append(col - 1)
-        row_range = row_range[::-1]
 
     return bytes(rows), bytes(cols)
+
+
+def _fill_template(modules: _ModuleGrid, version: int, unset: int | None) -> None:
+    """Standard function patterns, with format bits clear and data unset."""
+    count = len(modules)
+    for row, col in ((0, 0), (count - 7, 0), (0, count - 7)):
+        _setup_position_probe_pattern(modules, count, row, col)
+    _setup_position_adjust_pattern(modules, version, unset)
+    _setup_timing_pattern(modules, count, unset)
+    _setup_type_info(modules, count, 0, 0, test=True)
+    if version >= 7:
+        _setup_type_number(modules, count, version)
 
 
 def _data_placement(version: int) -> DataPlacement:
@@ -307,16 +324,137 @@ def _data_placement(version: int) -> DataPlacement:
         # set differently) nor the cached blank is sure to be the usual one.
         count = version * 4 + 17
         modules: ModulesType = [[None] * count for _ in range(count)]
-        for row, col in ((0, 0), (count - 7, 0), (0, count - 7)):
-            _setup_position_probe_pattern(modules, count, row, col)
-        _setup_position_adjust_pattern(modules, version)
-        _setup_timing_pattern(modules, count)
-        _setup_type_info(modules, count, 0, 0)
-        if version >= 7:
-            _setup_type_number(modules, count, version)
+        _fill_template(modules, version, None)
         placement = _placement_of(modules, _qr_walk(count))
         _data_placements[version] = placement
     return placement
+
+
+@cache
+def _mask_tile(pattern: int) -> bytes:
+    # The row periods divide 12 (including 4 for mask 4), the column
+    # periods divide 6. Repeat this tile instead of calling mask_func at
+    # every module of every version.
+    mask = util.mask_func(pattern)
+    return bytes(mask(i, j) for i in range(12) for j in range(6))
+
+
+# The start, stop and step of a destination slice and of its source slice.
+# Six signed shorts take 12 bytes per copy. Even version 40 fits, including
+# the top padding row and the gaps between lines (178 * 181 < 32768).
+_COLUMN_COPY = Struct("6h")
+
+
+def _column_copies(available: bytes, count: int) -> tuple[bytes, int]:
+    """Group the QR walk into vertical stretches of one or two free columns."""
+    stride = count + util._GAP
+    copies = bytearray()
+    offset = 0
+    for col, rows in _column_pairs(count, count - 1, 6):
+        # A spare zero row at the top lets an upward slice stop just above
+        # the first row without Python treating it as a negative index.
+        start = (rows.start + 1) * stride + col
+        step = rows.step * stride
+        # Take the two columns from the availability map in walk order.
+        free = zip(
+            available[col::stride][:: rows.step],
+            available[col - 1 :: stride][:: rows.step],
+            strict=True,
+        )
+        for (right, left), group in groupby(free):
+            height = len(list(group))
+            stop = start + height * step
+            # With both columns free, alternate bits go to the right and
+            # left. Beside a reserved column the free one takes every bit.
+            width = right + left
+            end = offset + height * width
+            if right:
+                copies += _COLUMN_COPY.pack(start, stop, step, offset, end, width)
+            if left:
+                copies += _COLUMN_COPY.pack(
+                    start - 1, stop - 1, step, offset + right, end, width
+                )
+            start = stop
+            offset = end
+    return bytes(copies), offset
+
+
+class _QRLayout:
+    """How to build a standard QR matrix directly in the scorer's row order."""
+
+    def __init__(self, version: int):
+        self.count = version * 4 + 17
+        blank = bytearray([_UNSET]) * self.count
+        modules = [blank.copy() for _ in range(self.count)]
+        _fill_template(modules, version, _UNSET)
+        # The unset positions are both the cells to fill in the column walk
+        # and those to mask afterwards.
+        gap = bytes(util._GAP)
+        template = gap.join(modules) + gap
+        available = template.translate(
+            bytes.maketrans(b"\x00\x01\x02", b"\x00\x00\x01")
+        )
+        self.copies, self.length = _column_copies(available, self.count)
+        self.available = int(available.translate(util._BIT_DIGITS), 2)
+        self.fixed = int(
+            template.translate(bytes.maketrans(b"\x00\x01\x02", b"010")), 2
+        )
+        self.masks: dict[int, int] = {}
+        self.levels = {0: 0}
+
+    def _format(self, level: int, pattern: int) -> int:
+        # Pack the two copies of the format word directly. Each row starts
+        # at its most significant bit and ends with the scorer's gap.
+        stride = self.count + util._GAP
+
+        def module(row: int, col: int) -> int:
+            return 1 << ((self.count - row) * stride - 1 - col)
+
+        packed = module(self.count - 8, 8)  # fixed dark module
+        bits = util.BCH_type_info((level << 3) | pattern)
+        for i, (row, col) in enumerate(_format_positions(self.count)):
+            if bits & (1 << i):
+                packed |= module(row, 8) | module(8, col)
+        return packed
+
+    def mask(self, pattern: int) -> int:
+        # Only build the masks that are requested. A fixed mask skips the
+        # other seven, as well as their scores.
+        if pattern not in self.masks:
+            count = self.count
+            tile = _mask_tile(pattern)
+            lines = [
+                (tile[i : i + 6] * (count // 6 + 1))[:count]
+                for i in range(0, len(tile), 6)
+            ]
+            repeated = util._dark_bits((lines * (count // 12 + 1))[:count])
+            self.masks[pattern] = (
+                (repeated & self.available) | self.fixed | self._format(0, pattern)
+            )
+        return self.masks[pattern]
+
+    def place(self, data: list[int], level: int) -> int:
+        bits = _fit_bits(_codeword_bits(data), 8 * len(data), self.length)
+        digits = f"{bits:0{self.length}b}".encode()
+        grid = bytearray(b"0") * ((self.count + 1) * (self.count + util._GAP))
+        for start, stop, step, first, end, width in _COLUMN_COPY.iter_unpack(
+            self.copies
+        ):
+            grid[start:stop:step] = digits[first:end:width]
+
+        # The format word is a linear BCH code XOR a constant. The bits
+        # changed by a correction level are independent of the mask, so
+        # apply them once to the data before trying the masks.
+        if level not in self.levels:
+            self.levels[level] = self._format(level, 0) ^ self._format(0, 0)
+        return int(grid, 2) ^ self.levels[level]
+
+
+# One compact layout per QR version, shared by every correction level.
+# No payloads or finished matrices are retained.
+@lru_cache(maxsize=40)
+def _qr_layout(version: int) -> _QRLayout:
+    return _QRLayout(version)
 
 
 def _qr_walk(count: int) -> Walk:
@@ -342,6 +480,12 @@ def _codeword_bits(data) -> int:
         # Only the low eight bits of each codeword are used.
         codewords = bytes([codeword & 0xFF for codeword in data])
     return int.from_bytes(codewords, "big")
+
+
+def _fit_bits(bits: int, length: int, count: int) -> int:
+    """Fill spare modules with zeros, or drop bits that do not fit."""
+    spare = count - length
+    return bits << spare if spare >= 0 else bits >> -spare
 
 
 def _place_data(
@@ -388,11 +532,8 @@ def _place_data(
             2,
         )
 
-    # Line the data up with the mask as one big number, zeros filling any
-    # modules left over (or dropping any data there are no modules for).
     # A module is dark where its bit and the mask differ.
-    spare = len(rows) - length
-    bits = (bits << spare if spare >= 0 else bits >> -spare) ^ mask
+    bits = _fit_bits(bits, length, len(rows)) ^ mask
     digits = f"{bits:0{len(rows)}b}"
     for row, col, digit in zip(rows, cols, digits, strict=True):
         modules[row][col] = digit == "1"
@@ -551,12 +692,35 @@ class QRCode(Generic[GenericImage]):
         self.modules = [[]]
         self.modules_count = 0
         self.data_cache = None
-        self.data_list = []
         # Keep unsplit input so each version can choose its cheapest modes.
         self._items: list[util.QRData | bytes] = []
-        self._chunk_state: list[tuple[util.QRData, int, bytes]] = []
+        self._chunks: list[util.QRData] = []
+        self._pending_version: int | None = None
+        self._chunk_state: list[tuple[util.QRData, int, bytes]] | None = None
+        self._min_bits = 0
+        self._has_raw_data = False
         self._splits: dict[tuple[int, ...], list[util.QRData]] = {}
         self._version = self._requested_version
+
+    @property
+    def data_list(self) -> list[util.QRData]:
+        """Current data chunks. Direct edits are treated as fixed input."""
+        self._watch_chunks()
+        return self._chunks
+
+    @data_list.setter
+    def data_list(self, chunks: list[util.QRData]) -> None:
+        self._watch_chunks()
+        self._chunks = chunks
+
+    def _watch_chunks(self) -> None:
+        # Until a caller can edit a chunk, the current split can grow in
+        # place without copying and comparing the whole list on each append.
+        if self._chunk_state is None:
+            if self._pending_version is not None:
+                self._keep_chunks(self._chunks_for(self._pending_version))
+            self._chunks = list(self._chunks)
+            self._chunk_state = self._snapshot()
 
     def add_data(self, data: Any, optimize: bool | int = True) -> None:
         """
@@ -569,13 +733,53 @@ class QRCode(Generic[GenericImage]):
             other number now just turns optimizing on.)
         """
         self._sync_items()
-        if not isinstance(data, util.QRData):
+        supplied_chunk = isinstance(data, util.QRData)
+        if not supplied_chunk:
             data = util.to_bytestring(data) if optimize else util.QRData(data)
+
+        # Separate additions cannot share a segment. Keep the split for
+        # these header widths and discard any other trial versions.
+        version = self._requested_version or self._any_version
+        key = self._split_key(*self._count_sizes(version))
+        previous = self._previous_chunks(key)
         self._items.append(data)
         self._invalidate_data()
-        self._keep_chunks(
-            self._chunks_for(self._requested_version or self._any_version)
-        )
+
+        # Let best_fit() rule out entire ranges of header widths before
+        # splitting private input. A caller reading data_list first still
+        # gets the split for the version in effect at this addition.
+        if (
+            type(self) is QRCode
+            and previous is None
+            and self._chunk_state is None
+            and not supplied_chunk
+        ):
+            self._pending_version = version
+            return
+
+        chunks = self._split_items(version, previous)
+        self._splits[key] = chunks
+        self._keep_chunks(chunks)
+        if supplied_chunk:
+            self._watch_chunks()
+
+    def _previous_chunks(self, key) -> list[util.QRData] | None:
+        previous = self._splits.get(key)
+        if previous is None or self._chunk_state is None:
+            return previous
+        # Only the current split has been checked for edits. An earlier
+        # one may still be in the caller's hands after a change of version.
+        if previous != self._chunks:
+            return None
+        # The old public list should keep its own generated chunks. Only
+        # explicitly fixed chunks stay shared across additions.
+        fixed = {id(item) for item in self._items if isinstance(item, util.QRData)}
+        if previous and not fixed:
+            self._chunk_state = None
+        return [
+            c if id(c) in fixed else util.QRData(c.data, mode=c.mode, check_data=False)
+            for c in previous
+        ]
 
     def _invalidate_data(self) -> None:
         """Discard the split, fitted version and codewords for the previous input."""
@@ -585,13 +789,15 @@ class QRCode(Generic[GenericImage]):
 
     def _snapshot(self) -> list[tuple[util.QRData, int, bytes]]:
         # A list copy alone still shares each mutable QRData with the caller.
-        return [(chunk, chunk.mode, chunk.data) for chunk in self.data_list]
+        return [(chunk, chunk.mode, chunk.data) for chunk in self._chunks]
 
     def _sync_items(self) -> None:
         """Treat direct edits to data_list as a new set of fixed chunks."""
+        if self._chunk_state is None:
+            return
         state = self._snapshot()
         if state != self._chunk_state:
-            self._items = list(self.data_list)
+            self._items = list(self._chunks)
             self._chunk_state = state
             self._invalidate_data()
 
@@ -610,14 +816,29 @@ class QRCode(Generic[GenericImage]):
             self._splits[key] = self._split_items(version)
         return self._splits[key]
 
-    def _split_items(self, version) -> list[util.QRData]:
-        # Avoid optimizing oversized inputs that can't fit even version 40.
-        too_much = (
-            util.fewest_bits(self._items, util.mode_sizes_for_version(40), 4)
-            > _MOST_BITS
-        )
-        chunks = []
-        for item in self._items:
+    def _split_items(self, version, previous=None) -> list[util.QRData]:
+        # An edit invalidates the previous split, so on append only the
+        # new item needs measuring.
+        if previous is None:
+            self._min_bits = 0
+            self._has_raw_data = False
+            chunks, items = [], self._items
+        else:
+            chunks, items = previous, self._items[-1:]
+        if self._min_bits <= _MOST_BITS:
+            self._min_bits, self._has_raw_data = util._count_input(
+                items,
+                util.mode_sizes_for_version(40),
+                4,
+                self._min_bits,
+                self._has_raw_data,
+            )
+            if self._min_bits > _MOST_BITS:
+                # On crossing the limit, replace all splits with byte chunks.
+                chunks, items = [], self._items
+
+        too_much = self._min_bits > _MOST_BITS
+        for item in items:
             if isinstance(item, util.QRData):
                 chunks.append(item)
             elif too_much:
@@ -629,10 +850,14 @@ class QRCode(Generic[GenericImage]):
         return chunks
 
     def _keep_chunks(self, chunks: list[util.QRData]) -> None:
-        # Preserve the public list when reused.
-        if self.data_list != chunks:
-            self.data_list = list(chunks)
-        self._chunk_state = self._snapshot()
+        self._pending_version = None
+        if self._chunk_state is None:
+            self._chunks = chunks
+        else:
+            # Preserve the public list when reused.
+            if self._chunks != chunks:
+                self._chunks = list(chunks)
+            self._chunk_state = self._snapshot()
 
     def _ensure_made(self) -> None:
         if self.data_cache is not None:
@@ -731,9 +956,20 @@ class QRCode(Generic[GenericImage]):
         else:
             self.makeImpl(False, self.mask_pattern)
 
-    def makeImpl(self, test, mask_pattern):
-        self.modules_count = self.version * 4 + 17
+    def _packed_data(self) -> tuple[_QRLayout, int]:
+        layout = _qr_layout(self.version)
+        self.modules_count = layout.count
+        return layout, layout.place(self._codewords(), self.error_correction)
 
+    def makeImpl(self, test, mask_pattern):
+        if type(self) is QRCode and not test:
+            layout, rows = self._packed_data()
+            self.modules = util._unpack_rows(
+                rows ^ layout.mask(mask_pattern), self.modules_count
+            )
+            return
+
+        self.modules_count = self.version * 4 + 17
         # The blanks are shared by every code, so one which sets its patterns
         # differently neither uses them nor adds to them.
         shared = all(
@@ -752,14 +988,17 @@ class QRCode(Generic[GenericImage]):
         if self.version >= 7:
             self.setup_type_number(test)
 
+        self.map_data(self._codewords(), mask_pattern)
+
+    def _codewords(self) -> list[int]:
         if self.data_cache is None:
             # Split for this version, as it may not be the one last split for.
             self._sync_items()
             self._keep_chunks(self._chunks_for(self.version))
             self.data_cache = util.create_data(
-                self.version, self.error_correction, self.data_list
+                self.version, self.error_correction, self._chunks
             )
-        self.map_data(self.data_cache, mask_pattern)
+        return self.data_cache
 
     def _setup_blank(self):
         """
@@ -801,7 +1040,7 @@ class QRCode(Generic[GenericImage]):
                 # it isn't split or written, which takes time for a lot.
                 needed = f"at least {fewest_bits}"
                 continue
-            # The split from add_data() is used if it suits these versions.
+            # Reuse an existing split if these versions have the same headers.
             data_list = self._chunks_for(first)
             needed_bits = util._data_bits(
                 data_list,
@@ -826,7 +1065,22 @@ class QRCode(Generic[GenericImage]):
         """
         Find the most efficient mask pattern.
         """
-        return self._lowest_penalty(8, util.lost_point)
+        # Subclasses may reserve different modules or change how data is placed.
+        if type(self) is not QRCode:
+            return self._lowest_penalty(8, util.lost_point)
+
+        layout, rows = self._packed_data()
+        scores = [
+            util._packed_penalty(rows ^ layout.mask(i), self.modules_count)
+            for i in range(8)
+        ]
+        pattern = scores.index(min(scores))
+        # A direct call must leave an explicitly requested mask in place.
+        keep = pattern if self.mask_pattern is None else self.mask_pattern
+        self.modules = util._unpack_rows(rows ^ layout.mask(keep), self.modules_count)
+        if self.mask_pattern is None:
+            self._mask_trial = (pattern, self.modules)
+        return pattern
 
     def _lowest_penalty(self, patterns: int, penalty) -> int:
         """

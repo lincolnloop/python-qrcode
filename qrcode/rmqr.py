@@ -492,7 +492,7 @@ class RMQRCode(VersionChunksQRCode[GenericImage]):
         write_data_list(buffer, chunks, VERSIONS[version])
 
     def _create_data(self, version: str) -> list[int]:
-        return create_data(VERSIONS[version], self.error_correction, self.data_list)
+        return create_data(VERSIONS[version], self.error_correction, self._chunks)
 
     def _fit_start(self):
         # A wider fit can be shorter. Only a caller-specified version

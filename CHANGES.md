@@ -5,6 +5,15 @@
 
 **Changed:**
 
+- Standard QR Codes take less time and memory to make. In benchmarks with
+  binary data and automatic mask selection, generating the matrix with a
+  cached layout was about 5 times as fast as in 9.0rc4 for version 1 and
+  14 times as fast for version 40. The matrices are the same.
+
+- Adding data in several calls to `add_data()` is faster, especially for
+  mixed text. The encoder can skip splitting the data for versions too
+  small to hold it. You can still read or edit `data_list` before fitting.
+
 - Codes with a square body and named eyes or alignment patterns, or an
   `eye_color`, are made faster by the Pillow and SVG factories, as the squares
   are drawn all at once. (volkan-creator in [#483], nihad-ibrahimov in [#489]

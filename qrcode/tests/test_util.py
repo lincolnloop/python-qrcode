@@ -32,11 +32,21 @@ def test_lost_point(version, expected):
     assert lost_points == expected
 
 
-def test_lost_point_runs():
-    assert util._lost_point_level1(0b1111) == 0
-    assert util._lost_point_level1(0b11111) == 3
-    assert util._lost_point_level1(0b1111111) == 5
-    assert util._lost_point_level1(0b11111_0_111111) == 3 + 4
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("1111", 0),
+        ("11111", 3),
+        ("1111111", 5),
+        ("111110111111", 7),
+        ("111110000011111", 9),
+        ("0000001111111", 9),
+    ],
+)
+def test_lost_point_runs(line, expected):
+    dark = int(line, 2)
+    light = dark ^ ((1 << len(line)) - 1)
+    assert util._lost_point_level1(dark, light, 1) == expected
 
 
 def test_lost_point_blocks():
@@ -57,14 +67,6 @@ def _modules_with_row(pattern, start, size=21):
     return modules
 
 
-def _lost_point_level3(modules):
-    """The rule 3 penalty of the rows and of the columns."""
-    return sum(
-        util._lost_point_level3(util._dark_bits(lines))
-        for lines in (modules, zip(*modules, strict=True))
-    )
-
-
 @pytest.mark.parametrize(
     ("pattern", "start", "expected"),
     [
@@ -79,21 +81,21 @@ def _lost_point_level3(modules):
         # Dark within four modules on both sides.
         ("1" + "1011101" + "1", 6, 0),
         ("0001" + "1011101" + "1000", 5, 0),
+        # A partial group at the bottom edge still contains a dark module.
+        ("1" + "1011101" + "1", 12, 0),
         # Patterns which share modules each count, here the first and the last.
         ("101110111011101", 3, 80),
     ],
 )
 def test_lost_point_level3(pattern, start, expected):
     modules = _modules_with_row(pattern, start)
-    assert _lost_point_level3(modules) == expected
-
-
-def test_lost_point_level3_columns():
-    modules = _modules_with_row("1011101", 8)
-    transposed = [list(column) for column in zip(*modules, strict=True)]
-    assert _lost_point_level3(transposed) == 40
-    # Only the columns have it.
-    assert util._lost_point_level3(util._dark_bits(transposed)) == 0
+    rows = util._dark_bits(modules)
+    stride = len(modules) + util._GAP
+    assert util._lost_point_level3(rows, 1) == expected
+    assert util._lost_point_level3(rows, stride) == 0
+    transposed = util._dark_bits(zip(*modules, strict=True))
+    assert util._lost_point_level3(transposed, 1) == 0
+    assert util._lost_point_level3(transposed, stride) == expected
 
 
 def _brute_force_bits(data, version):
@@ -151,6 +153,56 @@ def test_fewest_data_bits(data, expected):
     assert util.fewest_data_bits(data) == expected
 
 
+@pytest.mark.parametrize("version", [1, 10, 27])
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"x12y34z",
+        b"123x",
+        b"x123",
+        b"x12345z",
+        b"x123456z",
+        b"x12345678z",
+        b"xABCDEFGHIJKz",
+        b"123xABC123y4567",
+        b"x1234y1234z",
+        bytes(range(256)),
+    ],
+)
+def test_byte_shortcut_preserves_split(data, version, monkeypatch):
+    def split():
+        return [
+            (c.mode, c.data) for c in util.optimal_data_chunks(data, version=version)
+        ]
+
+    actual = split()
+    monkeypatch.setattr(util, "_byte_only", lambda *_: False)
+    assert actual == split()
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        # At equal cost prefer a numeric final mode, but keep extending a
+        # byte segment when starting a new one would cost the same.
+        (b"x123", [(util.MODE_8BIT_BYTE, b"x"), (util.MODE_NUMBER, b"123")]),
+        (b"123x", [(util.MODE_8BIT_BYTE, b"123x")]),
+        (b"A123456", [(util.MODE_ALPHA_NUM, b"A123456")]),
+        (b"A1234567", [(util.MODE_ALPHA_NUM, b"A"), (util.MODE_NUMBER, b"1234567")]),
+        (
+            b"1234567ab12345ABC",
+            [
+                (util.MODE_NUMBER, b"1234567"),
+                (util.MODE_8BIT_BYTE, b"ab"),
+                (util.MODE_ALPHA_NUM, b"12345ABC"),
+            ],
+        ),
+    ],
+)
+def test_split_boundaries_and_ties(data, expected):
+    assert [(c.mode, c.data) for c in util.optimal_data_chunks(data)] == expected
+
+
 def test_optimal_data_chunks_depends_on_version():
     data = b"abcde123456fghij"
     modes = [c.mode for c in util.optimal_data_chunks(data, version=9)]
@@ -174,8 +226,22 @@ def test_bit_buffer_put():
         assert len(buffer) == len(expected)
 
 
-# 7 is in the generator polynomial lookup table, 3 is not.
-@pytest.mark.parametrize("ec_count", [7, 3])
+@pytest.mark.parametrize("words", [0, 1, 2, 3, 2281])
+@pytest.mark.parametrize("tail", [0, 4])
+def test_padding_writes_whole_pairs_and_partial_final_word(words, tail):
+    buffer = util.BitBuffer()
+    buffer.put(0b101, 3)
+    limit = 8 + 8 * words + tail
+    util._pad_buffer(buffer, limit, 4)
+
+    expected = [0b10100000] + [0xEC if i % 2 == 0 else 0x11 for i in range(words)]
+    if tail:
+        expected.append(0)
+    assert buffer.buffer == expected
+    assert len(buffer) == limit
+
+
+@pytest.mark.parametrize("ec_count", [3, 7, 30])
 def test_rs_remainder(ec_count):
     generator = base.Polynomial([1], 0)
     for i in range(ec_count):
@@ -187,6 +253,20 @@ def test_rs_remainder(ec_count):
         expected = [0] * (ec_count - len(remainder)) + list(remainder)
 
         assert util._rs_remainder(data, ec_count) == expected[-ec_count:]
+
+
+@pytest.mark.parametrize("ec_count", [2, 7, 18, 30])
+def test_rs_single_byte_products(ec_count):
+    # A single byte exercises that exact factor in the first division step.
+    generator = base.Polynomial([1], 0)
+    for i in range(ec_count):
+        generator = generator * base.Polynomial([1, base.gexp(i)], 0)
+    for factor in range(256):
+        expected = [
+            base.gexp(base.glog(factor) + base.glog(c)) if factor and c else 0
+            for c in generator.num[1:]
+        ]
+        assert util._rs_remainder([factor], ec_count) == expected
 
 
 @pytest.mark.parametrize("version", [1, 9, 10, 26, 27, 40])
@@ -237,9 +317,13 @@ def test_create_data_rejects_an_invalid_mode():
 
 @pytest.mark.parametrize(
     ("data", "mode"),
-    [(b"ABC $%*+-./:", util.MODE_ALPHA_NUM), (b"abc\x00\xff", util.MODE_8BIT_BYTE)],
+    [
+        (b"ABC $%*+-./:", util.MODE_ALPHA_NUM),
+        (b"123456AB123456CD123456", util.MODE_ALPHA_NUM),
+        (b"abc\x00\xff", util.MODE_8BIT_BYTE),
+    ],
 )
-def test_homogeneous_data_skips_mode_search(monkeypatch, data, mode):
-    monkeypatch.setattr(util, "_modes_for", lambda byte: pytest.fail("mode search"))
+def test_single_mode_skips_mode_search(monkeypatch, data, mode):
+    monkeypatch.setattr(util, "_split_modes", lambda *_: pytest.fail("mode search"))
     chunks = list(util.optimal_data_chunks(data))
     assert [(chunk.mode, chunk.data) for chunk in chunks] == [(mode, data)]

@@ -190,7 +190,54 @@ def test_mask_pattern_of_the_iso_example():
     assert qr.best_mask_pattern() == 2
 
 
-@pytest.mark.parametrize("mask_pattern", [None, 0])
+@pytest.mark.parametrize("version", [1, 7, 40])
+def test_both_copies_of_format_word_skip_timing_patterns(version):
+    qr = qrcode.QRCode(version=version)
+    qr.add_data("123")
+    for level in range(4):
+        qr.error_correction = level
+        for pattern in range(8):
+            qr.makeImpl(False, pattern)
+            bits = qrcode.util.BCH_type_info((level << 3) | pattern)
+            expected = [bool(bits & (1 << i)) for i in range(15)]
+            column = [row[8] for row in qr.modules]
+            row = qr.modules[8]
+            assert column[:6] + column[7:9] + column[-7:] == expected
+            assert row[:6] + row[7:8] + row[-8:] == expected[::-1]
+            assert column[-8] is True
+
+
+@pytest.mark.parametrize("version", [1, 2, 7, 32, 40])
+@pytest.mark.parametrize("level", range(4))
+def test_packed_masks_match_individual_trials(version, level):
+    class ModuleByModule(qrcode.QRCode):
+        """Subclasses use the original walk so they can move reserved modules."""
+
+    qr = qrcode.QRCode(version=version, error_correction=level)
+    reference = ModuleByModule(version=version, error_correction=level)
+    qr.add_data("abc123")
+    reference.add_data("abc123")
+    with mock.patch.object(
+        qrcode.util, "_packed_penalty", wraps=qrcode.util._packed_penalty
+    ) as penalty:
+        best = qr.best_mask_pattern()
+    winner = qr.modules
+    scores = []
+    for pattern in range(8):
+        reference.makeImpl(False, pattern)
+        assert penalty.call_args_list[pattern].args == (
+            qrcode.util._dark_bits(reference.modules),
+            len(reference.modules),
+        )
+        scores.append(qrcode.util.lost_point(reference.modules))
+        qr.makeImpl(False, pattern)
+        assert qr.modules == reference.modules
+        if pattern == best:
+            assert winner == reference.modules
+    assert best == scores.index(min(scores))
+
+
+@pytest.mark.parametrize("mask_pattern", [None, 0, 5])
 @pytest.mark.parametrize("make_first", [False, True])
 def test_best_mask_pattern_preserves_matrix(mask_pattern, make_first):
     """Trying each mask leaves the matrix of the mask the code uses (#455)."""
@@ -218,11 +265,32 @@ def test_make_reuses_the_trial_of_the_best_mask(factory, monkeypatch):
     qr.add_data("01234567")
     qr.make()
 
-    patterns = 8 if factory is qrcode.QRCode else 4
-    assert calls == [(False, i) for i in range(patterns)]
+    # Standard QR unpacks the winner directly. Micro QR tries four matrices.
+    assert calls == ([] if factory is qrcode.QRCode else [(False, i) for i in range(4)])
     expected = factory(mask_pattern=qr.best_mask_pattern())
     expected.add_data("01234567")
     assert qr.get_matrix() == expected.get_matrix()
+
+
+def test_standard_qr_uses_only_packed_layouts():
+    from qrcode import main
+
+    main._qr_layout.cache_clear()
+    with (
+        mock.patch.dict(main.precomputed_qr_blanks, clear=True),
+        mock.patch.dict(main._data_placements, clear=True),
+    ):
+        qr = qrcode.QRCode(version=5, mask_pattern=3)
+        qr.add_data("single mask")
+        qr.make()
+        layout = main._qr_layout(5)
+        assert set(layout.masks) == {3}
+
+        qr.mask_pattern = None
+        qr.make()
+        assert set(layout.masks) == set(range(8))
+        assert not main.precomputed_qr_blanks
+        assert not main._data_placements
 
 
 def test_make_remakes_a_mask_which_was_not_the_last_trial():
@@ -565,24 +633,169 @@ def _count_splits(monkeypatch):
     return calls
 
 
-def test_best_fit_uses_the_split_of_add_data(monkeypatch):
+def test_add_data_splits_each_item_once_per_header_size(monkeypatch):
+    calls = _count_splits(monkeypatch)
+    qr = qrcode.QRCode()
+    items = [f"ID{i:06d}".encode() for i in range(100)]
+    for item in items:
+        qr.add_data(item)
+    assert calls == []
+    qr.make()
+    assert 10 <= qr.version <= 26
+    assert calls == [10] * len(items)
+    assert [chunk.data for chunk in qr.data_list] == items
+
+
+def test_append_after_fitting_uses_requested_header_widths():
+    qr = qrcode.QRCode()
+    qr.add_data(b"abc123456def")
+    qr.add_data(b"x" * 300)
+    qr.make()
+    assert qr.version >= 10
+    assert qr.data_list[0].data == b"abc123456def"
+    qr.add_data(b"tail")
+    assert [c.data for c in qr.data_list] == [
+        b"abc",
+        b"123456",
+        b"def",
+        b"x" * 300,
+        b"tail",
+    ]
+    qr.make()
+    assert [c.data for c in qr.data_list] == [b"abc123456def", b"x" * 300, b"tail"]
+
+
+def test_appending_after_changing_version_resplits_the_prefix():
+    qr = qrcode.QRCode(version=9)
+    qr.add_data(b"abc123456def")
+    qr.version = 10
+    qr.add_data(b"tail")
+    assert [c.data for c in qr.data_list] == [b"abc123456def", b"tail"]
+
+
+@pytest.mark.parametrize("factory", [qrcode.QRCode, MicroQRCode, qrcode.RMQRCode])
+def test_append_keeps_fixed_chunks_and_detects_edits(factory):
+    chunk = QRData(b"1")
+    qr = factory()
+    qr.add_data(chunk)
+    qr.add_data(b"2")
+    chunk.data = b"3"
+    qr.add_data(b"4")
+    assert qr.data_list[0] is chunk
+    assert [c.data for c in qr.data_list] == [b"3", b"2", b"4"]
+    fresh = factory()
+    for value in (b"3", b"2", b"4"):
+        fresh.add_data(value)
+    assert qr.get_matrix() == fresh.get_matrix()
+
+
+@pytest.mark.parametrize("refit", [False, True])
+def test_append_does_not_share_old_generated_chunks(refit):
+    qr = qrcode.QRCode()
+    qr.add_data(b"abc123456def")
+    if refit:
+        qr.add_data(b"x" * 300)
+    old = qr.data_list
+    if refit:
+        qr.make()
+        old[0].data = b"edit to the old version"
+    qr.add_data(b"tail")
+    old[0].data = b"edit after appending"
+    assert [c.data for c in qr.data_list[:3]] == [b"abc", b"123456", b"def"]
+    assert qr.data_list[-1].data == b"tail"
+
+
+def test_append_does_not_combine_items_or_rescan_earlier_bytes(monkeypatch):
+    qr = qrcode.QRCode()
+    qr.add_data(b"one")
+    assert qr.data_list[0].data == b"one"
+    seen = []
+    measure = qrcode.util.fewest_data_bits
+
+    def count(data):
+        seen.append(data)
+        return measure(data)
+
+    monkeypatch.setattr(qrcode.util, "fewest_data_bits", count)
+    qr.add_data(b"two")
+    qr.add_data(b"three")
+    assert seen == [b"two", b"three"]
+    assert [c.data for c in qr.data_list] == [b"one", b"two", b"three"]
+
+
+def test_best_fit_uses_the_split_of_data_list(monkeypatch):
     calls = _count_splits(monkeypatch)
     qr = qrcode.QRCode()
     qr.add_data("abc123")
+    assert qr.data_list[0].data == b"abc"
+    assert calls == [1]
     qr.make()
-
     assert calls == [1]
 
 
-def test_best_fit_skips_versions_too_small_for_the_data(monkeypatch):
+@pytest.mark.parametrize("version", [None, 10])
+def test_best_fit_skips_versions_too_small_for_the_data(monkeypatch, version):
     calls = _count_splits(monkeypatch)
-    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L)
+    qr = qrcode.QRCode(
+        version=version, error_correction=qrcode.constants.ERROR_CORRECT_L
+    )
     qr.add_data("a1b2c3d4" * 300)
     qr.make()
 
-    # Split once by add_data, then only for versions 27 to 40.
     assert qr.version > 27
-    assert calls == [1, 27]
+    assert calls == [27]
+
+
+def test_deferred_split_still_uses_requested_version_after_failed_fit():
+    qr = qrcode.QRCode(version=10, error_correction="H")
+    data = b"abc123456def" + b"x" * 1800
+    qr.add_data(data)
+    with pytest.raises(DataOverflowError):
+        qr.best_fit()
+    qr.version = None
+    assert [c.data for c in qr.data_list] == [data]
+    qr.clear()
+    assert qr.data_list == []
+
+
+def test_data_list_before_fitting_uses_original_version_even_after_capacity():
+    qr = qrcode.QRCode()
+    data = b"abc123456def" + b"x" * 1800
+    qr.add_data(data)
+    assert qr.capacity() > 0
+    # Neither querying a different size nor setting a new version retroactively
+    # changes the split exposed by the preceding add_data().
+    qr.version = 27
+    assert [c.data for c in qr.data_list] == [b"abc", b"123456", data[9:]]
+    qr.make()
+    assert [c.data for c in qr.data_list] == [data]
+
+
+def test_data_list_edits_before_fitting_override_deferred_input():
+    qr = qrcode.QRCode()
+    qr.add_data(b"abc123456def" + b"x" * 1800)
+    qr.data_list[0].data = b"xy"
+    del qr.data_list[1:]
+    qr.make()
+    fresh = qrcode.QRCode()
+    fresh.add_data(b"xy")
+    assert qr.get_matrix() == fresh.get_matrix()
+
+
+def test_append_supplied_chunk_watches_edits_after_deferred_input(monkeypatch):
+    calls = _count_splits(monkeypatch)
+    qr = qrcode.QRCode()
+    qr.add_data(b"abc")
+    fixed = QRData("12")
+    qr.add_data(fixed)
+    fixed.data = b"34"
+    qr.make()
+    assert calls == [1]
+    assert qr.data_list[-1] is fixed
+    fresh = qrcode.QRCode()
+    fresh.add_data(b"abc")
+    fresh.add_data(b"34")
+    assert qr.get_matrix() == fresh.get_matrix()
 
 
 def test_best_fit_splits_again_when_data_list_was_changed(monkeypatch):
@@ -1135,11 +1348,11 @@ def test_qrcode_image_unknown_attribute():
 def test_best_mask_pattern_first_of_equal_penalties():
     qr = qrcode.QRCode()
     qr.add_data("1")
-    with mock.patch.object(qrcode.util, "lost_point", return_value=7):
+    with mock.patch.object(qrcode.util, "_packed_penalty", return_value=7):
         assert qr.best_mask_pattern() == 0
     penalties = iter([5, 3, 3, 9, 1, 1, 8, 8])
     with mock.patch.object(
-        qrcode.util, "lost_point", side_effect=lambda _: next(penalties)
+        qrcode.util, "_packed_penalty", side_effect=lambda *_: next(penalties)
     ):
         assert qr.best_mask_pattern() == 4
 
