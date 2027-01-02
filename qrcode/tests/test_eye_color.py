@@ -177,17 +177,24 @@ def png_colors(image):
         (length,) = struct.unpack(">I", data[pos : pos + 4])
         chunks[data[pos + 4 : pos + 8]] = data[pos + 8 : pos + 8 + length]
         pos += 12 + length
-    # 8 bits of palette index.
-    assert chunks[b"IHDR"][8:10] == bytes((8, 3))
+    # 2 bits of palette index, as there are no shades between the colors.
+    assert chunks[b"IHDR"][8:10] == bytes((2, 3))
     palette = list(zip(*[iter(chunks[b"PLTE"])] * 3, strict=True))
     raw = zlib.decompress(chunks[b"IDAT"])
-    stride = image.pixel_size + 1
+    stride = (image.pixel_size + 3) // 4 + 1
     assert len(raw) == stride * image.pixel_height
-    assert not any(raw[::stride])  # No row is filtered.
-    return [
-        [palette[value] for value in raw[start + 1 : start + stride]]
-        for start in range(0, len(raw), stride)
-    ]
+    rows = []
+    for start in range(0, len(raw), stride):
+        line = raw[start + 1 : start + stride]
+        if raw[start] == 2:
+            # The same as the row above.
+            assert not any(line)
+            rows.append(rows[-1])
+            continue
+        assert raw[start] == 0
+        values = [byte >> shift & 3 for byte in line for shift in (6, 4, 2, 0)]
+        rows.append([palette[value] for value in values[: image.pixel_size]])
+    return rows
 
 
 @pytest.mark.parametrize("antialias", [True, False])

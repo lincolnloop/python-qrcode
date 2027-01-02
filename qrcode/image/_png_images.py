@@ -440,8 +440,7 @@ def paint_rows(img):
     coverage = img._coverage()
     mask = resize(img.mask, size, size) if img.mask else None
     if img.gradient:
-        for row in img._gradient_lines(img.gradient):
-            yield row[1:]
+        yield from img._gradient_rows(img.gradient)
         return
     # The colors by coverage: of the fill, unless a mask paints instead, then
     # of any eye color.
