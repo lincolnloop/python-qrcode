@@ -32,6 +32,11 @@
   rather than a module at a time, and write the markup faster. The built-in
   `png` factory draws them a little faster too. The files are the same.
 
+- The built-in `png` factory makes codes with an `eye_color` and square modules
+  several times as fast, and the files are a fraction of the size. Horizontal
+  and vertical gradients are faster at larger box sizes. The pictures are the
+  same. (james8464 in [#509] and Chris Beaven)
+
 - Text output, such as `str(img)`, `print_ascii()` and `qr` in a terminal, is
   made several times as fast, from a pair of rows at a time. The text is the
   same. `print_tty()` writes whole rows too, which is nearly twice as fast.
@@ -1058,3 +1063,4 @@
 [#496]: https://github.com/lincolnloop/python-qrcode/pull/496
 [#507]: https://github.com/lincolnloop/python-qrcode/pull/507
 [#508]: https://github.com/lincolnloop/python-qrcode/pull/508
+[#509]: https://github.com/lincolnloop/python-qrcode/pull/509

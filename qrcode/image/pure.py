@@ -90,6 +90,18 @@ def _smooth_rows(rows, width, greyscale):
         yield coverage.translate(levels)
 
 
+def _filter_rows(rows, row_bytes: int) -> Iterator[bytes]:
+    """
+    Scanlines for rows of pixels. Those the same as the row above use filter
+    type 2 ("Up"), as a row of zeros is much faster to compress.
+    """
+    same_as_above = b"\2" + bytes(row_bytes)
+    previous = None
+    for row in rows:
+        yield same_as_above if row == previous else b"\0" + row
+        previous = row
+
+
 def _palette(back, fill):
     """Interpolate premultiplied colors to avoid halos on transparent edges."""
     yield back
@@ -268,7 +280,7 @@ class PngImage(BaseImage):
             colors = self._shades(self.fill_color)
             if self.eye_color:
                 # Its own shades, past those of the fill.
-                depth = 8
+                depth = 8 if self.antialias else 2
                 colors += self._shades(self.eye_color)[1:]
             palette = bytes(channel for color in colors for channel in color[:3])
             color_chunks = chunk(b"PLTE", palette)
@@ -328,10 +340,14 @@ class PngImage(BaseImage):
             yield from scanlines(self)
             return
         if self.gradient:
-            yield from self._gradient_lines(self.gradient)
+            rows = self._gradient_rows(self.gradient)
+            yield from _filter_rows(rows, self.pixel_size * self.channels)
             return
         if self.eye_color:
-            yield from self._indexed_lines()
+            # A byte or 2 bits for each pixel.
+            per_byte = 1 if self.antialias else 4
+            row_bytes = (self.pixel_size + per_byte - 1) // per_byte
+            yield from _filter_rows(self._indexed_rows(row_bytes), row_bytes)
             return
         # In greyscale, 0 is black. In the palette, 0 is the background.
         full = b"f" if self.antialias else b"1"
@@ -370,15 +386,27 @@ class PngImage(BaseImage):
                 yield scanline(quiet + bits + end) + repeats
         yield from border_rows()
 
-    def _indexed_lines(self) -> Iterator[bytes]:
-        """Stream rows of a palette index for each pixel."""
+    def _indexed_rows(self, row_bytes: int) -> Iterator[bytes]:
+        """
+        Stream rows of a palette index for each pixel: a byte each if there are
+        shades, or 2 bits for just the background, fill and eye colors.
+        """
         edge = self.border * self.box_size
         quiet = bytes(edge)
-        blank = b"\0" + bytes(self.pixel_size)
+        # The pixels after the last, which fill up the final byte.
+        end = quiet if self.antialias else bytes(edge + -self.pixel_size % 4)
+        digits = bytes.maketrans(b"\0\1\2", b"012")
+        blank = bytes(row_bytes)
         for _ in range(edge):
             yield blank
+        previous = None
         for coverage in self._coverage():
-            yield b"\0" + quiet + coverage + quiet
+            if coverage is not previous:
+                previous = coverage
+                row = quiet + coverage + end
+                if not self.antialias:
+                    row = int(row.translate(digits), 4).to_bytes(row_bytes)
+            yield row
         for _ in range(edge):
             yield blank
 
@@ -395,18 +423,25 @@ class PngImage(BaseImage):
         shift = bytes([0, *range(full + 1, 2 * full + 1), *bytes(255 - full)])
         size = 7 * self.box_size
         for y, coverage in enumerate(self._shape_coverage()):
-            row = y // self.box_size
-            lefts = [
-                left * self.box_size
-                for top, left in self.eye_positions
-                if 0 <= row - top < 7
-            ]
-            if lefts:
-                line = bytearray(coverage)
-                for x in lefts:
-                    line[x : x + size] = line[x : x + size].translate(shift)
-                coverage = bytes(line)  # noqa: PLW2901
-            yield coverage
+            if y % self.box_size == 0:
+                row = y // self.box_size
+                lefts = [
+                    left * self.box_size
+                    for top, left in self.eye_positions
+                    if 0 <= row - top < 7
+                ]
+                previous = None
+            # Repeated pixel rows share the same bytes object. Only reuse
+            # the result within one module row, where the eyes stay put.
+            if coverage is not previous:
+                previous = coverage
+                painted = coverage
+                if lefts:
+                    line = bytearray(coverage)
+                    for x in lefts:
+                        line[x : x + size] = line[x : x + size].translate(shift)
+                    painted = bytes(line)
+            yield painted
 
     def _shape_coverage(self):
         """Yield binary or 4-bit coverage for each row inside the quiet zone."""
@@ -455,13 +490,13 @@ class PngImage(BaseImage):
                 colors += self._shades(self.eye_color)[1:]
             yield tuple(bytes(c[: self.channels]) for c in colors)
 
-    def _gradient_lines(self, gradient: _Gradient):
+    def _gradient_rows(self, gradient: _Gradient) -> Iterator[bytes]:
         """Stream RGB or RGBA rows, including a solid quiet zone."""
         size = self.pixel_size
         edge = self.border * self.box_size
         bg = bytes(self.back_color[: self.channels])
         quiet = bg * edge
-        blank = b"\0" + bg * size
+        blank = bg * size
         for _ in range(edge):
             yield blank
 
@@ -475,7 +510,15 @@ class PngImage(BaseImage):
             squares = [(2 * x - size) ** 2 for x in coords]
             scale = 255 / (size * math.sqrt(2))
 
+        previous = row = None
         for y, coverage in enumerate(self._coverage()):
+            if gradient.kind in ("horizontal", "vertical"):
+                # The same pixels again, if the color down the image is too.
+                colors = axis if gradient.kind == "horizontal" else axis[y]
+                if previous and coverage is previous[0] and colors is previous[1]:
+                    yield row
+                    continue
+                previous = coverage, colors
             if gradient.kind == "vertical":
                 pixels = b"".join(map(axis[y].__getitem__, coverage))
             elif gradient.kind == "radial":
@@ -492,9 +535,10 @@ class PngImage(BaseImage):
                     right = len(axis) - left
                     colors = axis[:left] + [axis[y]] * (right - left) + axis[right:]
                 pixels = b"".join(
-                    row[a] for row, a in zip(colors, coverage, strict=True)
+                    shades[a] for shades, a in zip(colors, coverage, strict=True)
                 )
-            yield b"\0" + quiet + pixels + quiet
+            row = quiet + pixels + quiet
+            yield row
         for _ in range(edge):
             yield blank
 

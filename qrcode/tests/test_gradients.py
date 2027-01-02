@@ -56,8 +56,11 @@ def test_gradient_png_without_pillow(gradient, styled, monkeypatch):
         (17, 17),
         (0, 0),
     ):
-        start = stride * y + 1 + 3 * x
         expected = WHITE if x in (0, 17) else mask.get_fg_pixel(canvas, x, y)
+        # Look up to the row which this one repeats, if it is filtered.
+        while rows[stride * y] == 2:
+            y -= 1  # noqa: PLW2901
+        start = stride * y + 1 + 3 * x
         assert tuple(rows[start : start + 3]) == pytest.approx(expected, abs=1)
 
 
@@ -329,3 +332,64 @@ def test_pillow_gradient_over_other_colors():
     img = qrcode.make("x", image_factory=Colorful, color_mask=mask).get_image()
     assert img.getpixel((0, 0)) != (255, 255, 255)
     assert img.getpixel((2, 0)) == (255, 255, 255)
+
+
+@pytest.mark.parametrize("gradient", GRADIENTS)
+@pytest.mark.parametrize("options", [{}, {"body": "rounded"}, {"eye_color": TEAL}])
+@pytest.mark.parametrize("border", [0, 1])
+def test_repeated_png_rows_are_filtered(gradient, options, border):
+    mask = gradient(WHITE, DARK, TEAL)
+    image = qrcode.make(
+        "colors",
+        image_factory="png",
+        box_size=20,
+        border=border,
+        color_mask=mask,
+        **options,
+    )
+    stride = 1 + 3 * image.pixel_size
+    raw = image.scanlines()
+    lines = [raw[i : i + stride] for i in range(0, len(raw), stride)]
+
+    rows = []
+    for line in lines:
+        if line[0] == 2:
+            assert not any(line[1:])
+            rows.append(rows[-1])
+        else:
+            assert line[0] == 0
+            # Otherwise it should have been filtered too.
+            assert not rows or line[1:] != rows[-1]
+            rows.append(line[1:])
+
+    assert rows == list(image._gradient_rows(image.gradient))
+    if border or gradient in GRADIENTS[:2]:
+        assert any(line[0] == 2 for line in lines)
+
+
+@pytest.mark.parametrize("gradient", GRADIENTS)
+def test_logo_over_repeated_gradient_rows(gradient):
+    pytest.importorskip("PIL.Image")
+    from PIL import Image, ImageChops
+
+    options = {
+        "image_factory": "png",
+        "box_size": 20,
+        "error_correction": "H",
+        "color_mask": gradient(WHITE, DARK, TEAL),
+    }
+    logo = Image.new("RGB", (10, 10), TEAL)
+    plain, branded = (
+        Image.open(io.BytesIO(image.to_bytes()))
+        for image in (
+            qrcode.make("colors", **options),
+            qrcode.make("colors", embedded_image=logo, **options),
+        )
+    )
+
+    # Only the middle of the picture changes.
+    left, top, right, bottom = ImageChops.difference(plain, branded).getbbox()
+    size = plain.width
+    assert min(left, top) > size // 4
+    assert max(right, bottom) < size - size // 4
+    assert branded.getpixel((size // 2, size // 2)) == TEAL
