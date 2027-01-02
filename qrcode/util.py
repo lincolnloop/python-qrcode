@@ -683,15 +683,30 @@ class BitBuffer:
 
 
 @cache
-def _rs_generator(ec_count: int) -> tuple[list[int], dict[int, int]]:
-    """
-    Return the generator polynomial for this many error correction codewords
-    (less its leading 1), and somewhere to keep its multiples.
-    """
-    rs_poly = base.Polynomial([1], 0)
+def _rs_generator(ec_count: int) -> tuple[list[int], list[int], list[int | None]]:
+    """Packed multiples of the Reed-Solomon generator, omitting its leading 1."""
+    # Multiply by (x + alpha**i) at each step, updating from the constant
+    # term back so that each coefficient is read before it is changed.
+    generator = [1]
     for i in range(ec_count):
-        rs_poly = rs_poly * base.Polynomial([1, base.gexp(i)], 0)
-    return rs_poly.num[1:], {}
+        generator.append(0)
+        for j in range(i, -1, -1):
+            if generator[j]:
+                generator[j + 1] ^= base.gexp(base.glog(generator[j]) + i)
+
+    # Split tables (Plank, Greenan & Miller, UT-CS-13-717), applied to
+    # the whole packed generator. Build one table per half-byte
+    # from its four single-bit products. Each new bit doubles the table:
+    # the second half is the first half XOR the product for that bit.
+    low, high = [0], [0]
+    for bit in range(8):
+        product = int.from_bytes(
+            bytes(base.gexp(base.glog(c) + bit) if c else 0 for c in generator[1:]),
+            "big",
+        )
+        table = low if bit < 4 else high
+        table += [value ^ product for value in table]
+    return low, high, [None] * 256
 
 
 def _rs_remainder(data: list[int], ec_count: int) -> list[int]:
@@ -702,25 +717,17 @@ def _rs_remainder(data: list[int], ec_count: int) -> list[int]:
     as one integer, a byte per coefficient, so that each step is a shift and
     an XOR with the generator multiplied by the leading coefficient.
     """
-    generator, multiples = _rs_generator(ec_count)
+    low, high, multiples = _rs_generator(ec_count)
     top = 8 * (ec_count - 1)
     keep = (1 << top) - 1
     remainder = 0
     for codeword in data:
         factor = codeword ^ (remainder >> top)
-        remainder = (remainder & keep) << 8
-        if factor:
-            multiple = multiples.get(factor)
-            if multiple is None:
-                log = base.glog(factor)
-                multiple = multiples[factor] = int.from_bytes(
-                    bytes(
-                        base.gexp(log + base.glog(coefficient)) if coefficient else 0
-                        for coefficient in generator
-                    ),
-                    "big",
-                )
-            remainder ^= multiple
+        multiple = multiples[factor]
+        if multiple is None:
+            # Only keep products for factors that occur in actual blocks.
+            multiple = multiples[factor] = low[factor & 15] ^ high[factor >> 4]
+        remainder = ((remainder & keep) << 8) ^ multiple
     return list(remainder.to_bytes(ec_count, "big"))
 
 

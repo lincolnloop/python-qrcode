@@ -203,8 +203,7 @@ def test_bit_buffer_put():
         assert len(buffer) == len(expected)
 
 
-# 7 is in the generator polynomial lookup table, 3 is not.
-@pytest.mark.parametrize("ec_count", [7, 3])
+@pytest.mark.parametrize("ec_count", [3, 7, 30])
 def test_rs_remainder(ec_count):
     generator = base.Polynomial([1], 0)
     for i in range(ec_count):
@@ -216,6 +215,20 @@ def test_rs_remainder(ec_count):
         expected = [0] * (ec_count - len(remainder)) + list(remainder)
 
         assert util._rs_remainder(data, ec_count) == expected[-ec_count:]
+
+
+@pytest.mark.parametrize("ec_count", [2, 7, 18, 30])
+def test_rs_single_byte_products(ec_count):
+    # A single byte exercises that exact factor in the first division step.
+    generator = base.Polynomial([1], 0)
+    for i in range(ec_count):
+        generator = generator * base.Polynomial([1, base.gexp(i)], 0)
+    for factor in range(256):
+        expected = [
+            base.gexp(base.glog(factor) + base.glog(c)) if factor and c else 0
+            for c in generator.num[1:]
+        ]
+        assert util._rs_remainder([factor], ec_count) == expected
 
 
 @pytest.mark.parametrize("version", [1, 9, 10, 26, 27, 40])
