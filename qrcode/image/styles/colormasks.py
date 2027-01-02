@@ -1,5 +1,6 @@
 import math
 import warnings
+from functools import partial
 from operator import index, itemgetter
 from typing import NamedTuple
 
@@ -449,6 +450,43 @@ def _mix(mask, start, end, position) -> int:
     return max(0, min(255, mask.interp_num(start, end, position)))
 
 
+def _level_table(level, length: int) -> bytes:
+    """
+    The level, from 0 to 255, for each number below ``length``. It should only
+    rise or only fall, as it is worked out just where it changes.
+    """
+    table = bytearray()
+    while len(table) < length:
+        value = level(len(table))
+        low, high = len(table), length
+        while high - low > 1:
+            between = (low + high) // 2
+            if level(between) == value:
+                low = between
+            else:
+                high = between
+        table += bytes([value]) * (high - len(table))
+    return bytes(table)
+
+
+def _radial_rows(table: bytes, across: list[int], down: list[int]) -> list[bytes]:
+    """
+    Rows of the levels at each distance from the middle, given the squares of
+    the distances across and down. Only a quarter is looked up, as the rest
+    mirrors it. The middle is the start of a pixel rather than halfway through
+    it, so the first pixel has nothing to mirror.
+    """
+    width = len(across)
+    half = width // 2 + 1
+    pick = itemgetter(*across[:half])
+    view = memoryview(table)
+    rows = {}
+    for square in set(down):
+        left = bytes(pick(view[square:]))
+        rows[square] = left + left[width - half : 0 : -1]
+    return [rows[square] for square in down]
+
+
 def _gradient_image(mask, gradient, mode, size):
     """The colours of a gradient for every pixel of an image."""
     from PIL import Image  # noqa: PLC0415
@@ -489,33 +527,21 @@ def _gradient_image(mask, gradient, mode, size):
     # Radial: look up each channel by the squared distance from the middle. As
     # the middle can be half a pixel, the squares are kept whole without the
     # quarter which every one of them then has.
-    squares = [math.floor((x - middle) ** 2) for x in range(width)]
+    across = [math.floor((x - middle) ** 2) for x in range(width)]
+    down = [math.floor((y - middle) ** 2) for y in range(height)]
     part = 2 * (middle % 1) ** 2
-    most = squares[0] + max(squares[0], math.floor((height - 1 - middle) ** 2))
     longest = math.sqrt(2) * middle
 
     def level(channel, square):
         position = math.sqrt(square + part) / longest
         return _mix(mask, start[channel], end[channel], position)
 
-    pick = itemgetter(*squares)
     channels = []
     for i in range(bands):
-        # A channel has few levels, each for a range of distances.
-        table = bytearray()
-        while len(table) <= most:
-            value = level(i, len(table))
-            low, high = len(table), most + 1
-            while high - low > 1:
-                between = (low + high) // 2
-                if level(i, between) == value:
-                    low = between
-                else:
-                    high = between
-            table += bytes([value]) * (high - len(table))
-        view = memoryview(table)
-        rows = [
-            bytes(pick(view[math.floor((y - middle) ** 2) :])) for y in range(height)
-        ]
+        if start[i] == end[i]:
+            channels.append(Image.new("L", size, start[i]))
+            continue
+        table = _level_table(partial(level, i), max(across) + max(down) + 1)
+        rows = _radial_rows(table, across, down)
         channels.append(Image.frombytes("L", size, b"".join(rows)))
     return Image.merge(mode, channels)

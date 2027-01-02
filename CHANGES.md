@@ -33,9 +33,15 @@
   `png` factory draws them a little faster too. The files are the same.
 
 - The built-in `png` factory makes codes with an `eye_color` and square modules
-  several times as fast, and the files are a fraction of the size. Horizontal
-  and vertical gradients are faster at larger box sizes. The pictures are the
-  same. (james8464 in [#509] and Chris Beaven)
+  several times as fast, and the files are a fraction of the size. The pictures
+  are the same. (james8464 in [#509] and Chris Beaven)
+
+- The built-in `png` factory makes gradients with square modules about two to
+  seven times as fast at the default box size, and saves them with a palette
+  rather than as RGB, unless they need more than 256 colours. The files are
+  smaller. Rounded and other smooth shapes are up to twice as fast on large
+  codes. The Pillow factory makes large radial gradients about 1.5 times as
+  fast. The pictures are the same.
 
 - Text output, such as `str(img)`, `print_ascii()` and `qr` in a terminal, is
   made several times as fast, from a pair of rows at a time. The text is the

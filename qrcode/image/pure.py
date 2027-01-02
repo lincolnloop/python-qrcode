@@ -2,7 +2,9 @@
 PNG output written with the standard library only (zlib and struct).
 
 Plain codes use 1 bit per pixel. Antialiased shapes use 4-bit greyscale
-or a 16-entry palette with optional transparency. Gradients, image masks and logos use RGB or RGBA.
+or a 16-entry palette with optional transparency. Gradients use a palette too,
+unless they need more than 256 colors, as antialiased shapes do. Those, image
+masks and logos use RGB or RGBA.
 """
 
 import binascii
@@ -11,6 +13,7 @@ import os
 import struct
 import zlib
 from collections.abc import Iterator
+from itertools import compress, groupby, repeat
 
 from qrcode.image.base import (
     MAX_IMAGE_PIXELS,
@@ -23,7 +26,9 @@ from qrcode.image.styles.body import BODY_SHAPES, BodyShape
 from qrcode.image.styles.colormasks import (
     ImageColorMask,
     _Gradient,
+    _level_table,
     _mask_colors,
+    _radial_rows,
     _whole_numbers,
 )
 from qrcode.image.styles.embedded import logo_warnings, validate_ratio
@@ -270,23 +275,27 @@ class PngImage(BaseImage):
         size = self.pixel_size
         depth = 4 if self.antialias else 1
         color_type = 0 if self.greyscale else 3
-        if self.gradient or self.mask or self.logo:
+        lines = None
+        colors = ()
+        if self.gradient and not self.logo:
             depth = 8
-            color_type = 2 if self.channels == 3 else 6
-            color_chunks = b""
-        elif self.greyscale:
-            color_chunks = b""
-        else:
+            colors, lines = self._gradient_lines(self.gradient)
+        elif not (self.greyscale or self.mask or self.logo):
             colors = self._shades(self.fill_color)
             if self.eye_color:
                 # Its own shades, past those of the fill.
                 depth = 8 if self.antialias else 2
                 colors += self._shades(self.eye_color)[1:]
+        color_chunks = b""
+        if colors:
             palette = bytes(channel for color in colors for channel in color[:3])
             color_chunks = chunk(b"PLTE", palette)
-            if any(color[3] < 255 for color in colors):
-                alpha = bytes(color[3] for color in colors)
+            alpha = bytes(color[3] for color in colors if len(color) == 4)
+            if alpha.strip(b"\xff"):
                 color_chunks += chunk(b"tRNS", alpha)
+        elif not self.greyscale:
+            depth = 8
+            color_type = 2 if self.channels == 3 else 6
         # Width, height, bit depth, color type,
         # then deflate compression, adaptive filtering and no interlace.
         header = struct.pack(
@@ -302,7 +311,9 @@ class PngImage(BaseImage):
         # A 16 KiB window and smaller zlib buffers roughly halve peak memory
         # in our PNG benchmarks with little change in file size.
         compressor = zlib.compressobj(self.compress_level, wbits=14, memLevel=6)
-        pixels = [compressor.compress(block) for block in self._iter_scanlines()]
+        pixels = [
+            compressor.compress(block) for block in lines or self._iter_scanlines()
+        ]
         pixels.append(compressor.flush())
         return b"".join(
             (
@@ -340,8 +351,7 @@ class PngImage(BaseImage):
             yield from scanlines(self)
             return
         if self.gradient:
-            rows = self._gradient_rows(self.gradient)
-            yield from _filter_rows(rows, self.pixel_size * self.channels)
+            yield from self._gradient_lines(self.gradient)[1]
             return
         if self.eye_color:
             # A byte or 2 bits for each pixel.
@@ -490,57 +500,144 @@ class PngImage(BaseImage):
                 colors += self._shades(self.eye_color)[1:]
             yield tuple(bytes(c[: self.channels]) for c in colors)
 
+    def _gradient_lines(self, gradient: _Gradient):
+        """The palette of a gradient, if it has one, and its scanlines."""
+        palette, rows = self._gradient_pixels(gradient)
+        pixel_bytes = 1 if palette else self.channels
+        return palette, _filter_rows(rows, self.pixel_size * pixel_bytes)
+
+    def _gradient_steps(self, gradient: _Gradient) -> Iterator[bytes]:
+        """
+        Stream the step of the gradient, from 0 to 255, for each pixel inside
+        the quiet zone. Repeated rows are the same object.
+        """
+        size = self.pixel_size
+        edge = self.border * self.box_size
+        coords = range(edge, size - edge)
+        count = len(coords)
+        if gradient.kind == "radial":
+            squares = [(2 * x - size) ** 2 // 4 for x in coords]
+            # Left out of the squares, if the middle is half a pixel.
+            part = 2 * (size % 2)
+            scale = 255 / (size * math.sqrt(2))
+            table = _level_table(
+                lambda square: round(math.sqrt(4 * square + part) * scale),
+                2 * max(squares) + 1,
+            )
+            yield from _radial_rows(table, squares, squares)
+        elif gradient.kind == "square":
+            axis = bytes(round(255 * abs(2 * x - size) / size) for x in coords)
+            half = count // 2 + 1
+            # max(abs(x - mid), abs(y - mid)) is constant in the middle.
+            rows = [
+                axis[:y] + axis[y : y + 1] * (count - 2 * y) + axis[count - y :]
+                for y in range(half)
+            ]
+            # The first row has nothing to mirror, as the middle starts a pixel.
+            yield from rows
+            yield from rows[count - half : 0 : -1]
+        else:
+            axis = bytes(round(255 * x / size) for x in coords)
+            if gradient.kind == "horizontal":
+                yield from repeat(axis, count)
+                return
+            for step, same in groupby(axis):
+                yield from repeat(bytes([step]) * count, len(list(same)))
+
+    def _gradient_pixels(self, gradient: _Gradient):
+        """
+        The palette of a gradient and its rows of pixels: a palette index for
+        each, or the color itself if there is no palette, as there would be too
+        many colors.
+        """
+        if self.antialias:
+            return None, self._gradient_rows(gradient)
+        steps = list(self._gradient_steps(gradient))
+        unused = bytes(range(256))
+        for row in steps:
+            unused = unused.translate(None, row)
+        ramp = list(self._gradient_ramp(gradient))
+        palette = {bytes(self.back_color[: self.channels]): 0}
+        indexes = bytearray(256)
+        for step in set(range(256)).difference(unused):
+            indexes[step] = palette.setdefault(ramp[step][1], len(palette) & 255)
+        if self.eye_color:
+            eye = palette.setdefault(ramp[0][2], len(palette) & 255)
+        else:
+            eye = 0
+        if len(palette) > 256:
+            return None, self._gradient_rows(gradient)
+        return list(palette), self._gradient_indexes(steps, bytes(indexes), eye)
+
+    def _gradient_indexes(self, steps, indexes: bytes, eye: int) -> Iterator[bytes]:
+        """Stream rows of a palette index for each pixel of a gradient."""
+        edge = self.border * self.box_size
+        quiet = bytes(edge)
+        blank = bytes(self.pixel_size)
+        count = self.pixel_size - 2 * edge
+        yield from repeat(blank, edge)
+        # The gradient shows through the fill, and is hidden by the rest.
+        fill = bytes([0, 255]).ljust(256, b"\0")
+        eyes = bytes([0, 0, eye]).ljust(256, b"\0")
+        last_coverage = last_steps = None
+        for coverage, row_steps in zip(self._coverage(), steps, strict=True):
+            if coverage is not last_coverage or row_steps is not last_steps:
+                if coverage is not last_coverage:
+                    shown = int.from_bytes(coverage.translate(fill))
+                    rest = int.from_bytes(coverage.translate(eyes))
+                if row_steps is not last_steps:
+                    colors = int.from_bytes(row_steps.translate(indexes))
+                last_coverage, last_steps = coverage, row_steps
+                row = quiet + (colors & shown | rest).to_bytes(count) + quiet
+            yield row
+        yield from repeat(blank, edge)
+
     def _gradient_rows(self, gradient: _Gradient) -> Iterator[bytes]:
         """Stream RGB or RGBA rows, including a solid quiet zone."""
         size = self.pixel_size
         edge = self.border * self.box_size
-        bg = bytes(self.back_color[: self.channels])
+        channels = self.channels
+        bg = bytes(self.back_color[:channels])
         quiet = bg * edge
         blank = bg * size
-        for _ in range(edge):
-            yield blank
+        yield from repeat(blank, edge)
 
         ramp = list(self._gradient_ramp(gradient))
-        coords = range(edge, size - edge)
-        if gradient.kind in ("horizontal", "vertical"):
-            axis = [ramp[round(255 * x / size)] for x in coords]
-        elif gradient.kind == "square":
-            axis = [ramp[round(255 * abs(2 * x - size) / size)] for x in coords]
-        else:
-            squares = [(2 * x - size) ** 2 for x in coords]
-            scale = 255 / (size * math.sqrt(2))
-
-        previous = row = None
-        for y, coverage in enumerate(self._coverage()):
-            if gradient.kind in ("horizontal", "vertical"):
-                # The same pixels again, if the color down the image is too.
-                colors = axis if gradient.kind == "horizontal" else axis[y]
-                if previous and coverage is previous[0] and colors is previous[1]:
-                    yield row
-                    continue
-                previous = coverage, colors
-            if gradient.kind == "vertical":
-                pixels = b"".join(map(axis[y].__getitem__, coverage))
-            elif gradient.kind == "radial":
-                dy2 = squares[y]
-                pixels = b"".join(
-                    ramp[round(math.sqrt(dx2 + dy2) * scale)][a] if a else bg
-                    for dx2, a in zip(squares, coverage, strict=True)
-                )
-            else:
-                colors = axis
-                if gradient.kind == "square":
-                    # max(abs(x - mid), abs(y - mid)) is constant in the middle.
-                    left = min(y, len(axis) - y)
-                    right = len(axis) - left
-                    colors = axis[:left] + [axis[y]] * (right - left) + axis[right:]
-                pixels = b"".join(
-                    shades[a] for shades, a in zip(colors, coverage, strict=True)
-                )
-            row = quiet + pixels + quiet
+        # The value for full coverage in the fill color.
+        full = 15 if self.antialias else 1
+        levels = [bytes(shades[full][i] for shades in ramp) for i in range(channels)]
+        count = size - 2 * edge
+        row_bytes = count * channels
+        behind = int.from_bytes(bg * count)
+        # The gradient shows through the fill, over the background. Pixels with
+        # any other coverage are then painted one at a time.
+        fill = bytes(255 * (value == full) for value in range(256))
+        other = bytes(value not in (0, full) for value in range(256))
+        last_coverage = last_steps = None
+        for coverage, steps in zip(
+            self._coverage(), self._gradient_steps(gradient), strict=True
+        ):
+            if coverage is not last_coverage or steps is not last_steps:
+                if coverage is not last_coverage:
+                    mask = bytearray(row_bytes)
+                    for i in range(channels):
+                        mask[i::channels] = coverage.translate(fill)
+                    shown = int.from_bytes(mask)
+                    rest = behind & ~shown
+                    others = list(compress(range(count), coverage.translate(other)))
+                if steps is not last_steps:
+                    pixels = bytearray(row_bytes)
+                    for i, level in enumerate(levels):
+                        pixels[i::channels] = steps.translate(level)
+                    colors = int.from_bytes(pixels)
+                last_coverage, last_steps = coverage, steps
+                line = bytearray((colors & shown | rest).to_bytes(row_bytes))
+                for x in others:
+                    start = x * channels
+                    line[start : start + channels] = ramp[steps[x]][coverage[x]]
+                row = quiet + line + quiet
             yield row
-        for _ in range(edge):
-            yield blank
+        yield from repeat(blank, edge)
 
     def _body_tile(self, shape: BodyShape, corners, light, dark):
         box = self.box_size
