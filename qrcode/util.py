@@ -304,14 +304,6 @@ _DIGITS = frozenset(b"0123456789")
 _ALPHA_NUM_BYTES = frozenset(ALPHA_NUM)
 
 
-def _modes_for(byte):
-    if byte in _DIGITS:
-        return (MODE_NUMBER, MODE_ALPHA_NUM, MODE_8BIT_BYTE)
-    if byte in _ALPHA_NUM_BYTES:
-        return (MODE_ALPHA_NUM, MODE_8BIT_BYTE)
-    return (MODE_8BIT_BYTE,)
-
-
 def _whole_bits(sixths):
     return (sixths + 5) // 6 * 6
 
@@ -336,6 +328,7 @@ def optimal_data_chunks(data, minimum=None, version=1):
 
 # Even two digits save less than ten bits over byte mode.
 _LONG_ALPHA_RUN = re.compile(b"[" + re.escape(ALPHA_NUM) + b"]{3,}")
+_LONG_DIGIT_RUN = re.compile(rb"[0-9]{7}")
 
 
 def _byte_only(data, header):
@@ -379,42 +372,71 @@ def _optimal_chunks(data, header):
     ):
         yield QRData(data, mode=MODE_8BIT_BYTE, check_data=False)
         return
-    if not other and MODE_ALPHA_NUM in header and _DIGITS.isdisjoint(data):
-        yield QRData(data, mode=MODE_ALPHA_NUM, check_data=False)
-        return
+    if not other and MODE_ALPHA_NUM in header:
+        # Six digits save at most 6 * (33 - 20) sixths = 13 bits over
+        # alphanumeric. A standard QR numeric header alone costs at least
+        # 14 bits. For shorter headers even a short run may pay for itself.
+        if header.get(MODE_NUMBER, math.inf) >= 14 * 6:
+            try_numeric = _LONG_DIGIT_RUN.search(data) is not None
+        else:
+            try_numeric = not _DIGITS.isdisjoint(data)
+        if not try_numeric:
+            yield QRData(data, mode=MODE_ALPHA_NUM, check_data=False)
+            return
 
-    # For each mode, the fewest sixths of a bit that encode the data so far
-    # with its last chunk in that mode, and for each byte, the mode of the
-    # byte before it on that cheapest path.
-    cost = {None: 0}
-    came_from = []
-    for byte in data:
-        previous = min(cost, key=lambda mode: _whole_bits(cost[mode]))
-        new_chunk = _whole_bits(cost[previous])
-        next_cost, step = {}, {}
-        for mode in _modes_for(byte):
-            if mode not in header:
-                continue
-            if mode in cost and cost[mode] <= new_chunk + header[mode]:
-                next_cost[mode], step[mode] = cost[mode], mode
-            else:
-                next_cost[mode], step[mode] = new_chunk + header[mode], previous
-            next_cost[mode] += _SIXTH_BITS[mode]
-        cost = next_cost
-        came_from.append(step)
+    yield from _split_modes(data, header)
 
-    mode = min(cost, key=lambda mode: _whole_bits(cost[mode]))
-    modes = []
-    for step in reversed(came_from):
-        modes.append(mode)
-        mode = step[mode]
-    modes.reverse()
 
-    start = 0
-    for end in range(1, len(data) + 1):
-        if end == len(data) or modes[end] != modes[start]:
-            yield QRData(data[start:end], mode=modes[start], check_data=False)
-            start = end
+def _split_modes(data, header):
+    """Cheapest split for a mixed input, with one running cost per mode."""
+    number_header = header.get(MODE_NUMBER, math.inf)
+    alpha_header = header.get(MODE_ALPHA_NUM, math.inf)
+    byte_header = header.get(MODE_8BIT_BYTE, math.inf)
+    number_cost = alpha_cost = byte_cost = math.inf
+    number_path = alpha_path = byte_path = None
+    best_cost = 0
+    best = None
+
+    for i, byte in enumerate(data):
+        # Keep a linked list of chunk starts for each possible last mode.
+        # Continuing a chunk keeps its path and its fractional cost. Starting
+        # one links to the cheapest complete prefix, rounded to whole bits.
+        if byte in _DIGITS:
+            if number_cost > best_cost + number_header:
+                number_cost = best_cost + number_header
+                number_path = (i, MODE_NUMBER, best)
+            number_cost += _SIXTH_BITS[MODE_NUMBER]
+        else:
+            number_cost = math.inf
+
+        if byte in _ALPHA_NUM_BYTES:
+            if alpha_cost > best_cost + alpha_header:
+                alpha_cost = best_cost + alpha_header
+                alpha_path = (i, MODE_ALPHA_NUM, best)
+            alpha_cost += _SIXTH_BITS[MODE_ALPHA_NUM]
+        else:
+            alpha_cost = math.inf
+
+        if byte_cost > best_cost + byte_header:
+            byte_cost = best_cost + byte_header
+            byte_path = (i, MODE_8BIT_BYTE, best)
+        byte_cost += _SIXTH_BITS[MODE_8BIT_BYTE]
+
+        # A byte chunk already ends on a whole bit. Comparing against a
+        # rounded cost lets numeric win ties, then alphanumeric, then byte.
+        best_cost, best = byte_cost, byte_path
+        if alpha_cost <= best_cost and alpha_cost != math.inf:
+            best_cost, best = _whole_bits(alpha_cost), alpha_path
+        if number_cost <= best_cost:
+            best_cost, best = _whole_bits(number_cost), number_path
+
+    chunks = []
+    end = len(data)
+    while best is not None:
+        start, mode, best = best
+        chunks.append(QRData(data[start:end], mode=mode, check_data=False))
+        end = start
+    yield from reversed(chunks)
 
 
 def fewest_data_bits(data: bytes) -> int:

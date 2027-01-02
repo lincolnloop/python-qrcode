@@ -1021,6 +1021,15 @@ def test_best_mask_pattern_preserves_matrix(mask_pattern):
     assert qr.get_matrix() == expected.get_matrix()
 
 
+def test_short_digit_run_can_save_bits_with_micro_headers():
+    qr = qrcode.MicroQRCode(version=2)
+    qr.add_data(b"A123")
+    assert [(c.mode, c.data) for c in qr.data_list] == [
+        (MODE_ALPHA_NUM, b"A"),
+        (MODE_NUMBER, b"123"),
+    ]
+
+
 def test_digits_are_not_split():
     qr = qrcode.MicroQRCode()
     with mock.patch.object(util, "_optimal_chunks", side_effect=AssertionError):

@@ -180,6 +180,29 @@ def test_byte_shortcut_preserves_split(data, version, monkeypatch):
     assert actual == split()
 
 
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        # At equal cost prefer a numeric final mode, but keep extending a
+        # byte segment when starting a new one would cost the same.
+        (b"x123", [(util.MODE_8BIT_BYTE, b"x"), (util.MODE_NUMBER, b"123")]),
+        (b"123x", [(util.MODE_8BIT_BYTE, b"123x")]),
+        (b"A123456", [(util.MODE_ALPHA_NUM, b"A123456")]),
+        (b"A1234567", [(util.MODE_ALPHA_NUM, b"A"), (util.MODE_NUMBER, b"1234567")]),
+        (
+            b"1234567ab12345ABC",
+            [
+                (util.MODE_NUMBER, b"1234567"),
+                (util.MODE_8BIT_BYTE, b"ab"),
+                (util.MODE_ALPHA_NUM, b"12345ABC"),
+            ],
+        ),
+    ],
+)
+def test_split_boundaries_and_ties(data, expected):
+    assert [(c.mode, c.data) for c in util.optimal_data_chunks(data)] == expected
+
+
 def test_optimal_data_chunks_depends_on_version():
     data = b"abcde123456fghij"
     modes = [c.mode for c in util.optimal_data_chunks(data, version=9)]
@@ -279,9 +302,13 @@ def test_create_data_rejects_an_invalid_mode():
 
 @pytest.mark.parametrize(
     ("data", "mode"),
-    [(b"ABC $%*+-./:", util.MODE_ALPHA_NUM), (b"abc\x00\xff", util.MODE_8BIT_BYTE)],
+    [
+        (b"ABC $%*+-./:", util.MODE_ALPHA_NUM),
+        (b"123456AB123456CD123456", util.MODE_ALPHA_NUM),
+        (b"abc\x00\xff", util.MODE_8BIT_BYTE),
+    ],
 )
-def test_homogeneous_data_skips_mode_search(monkeypatch, data, mode):
-    monkeypatch.setattr(util, "_modes_for", lambda byte: pytest.fail("mode search"))
+def test_single_mode_skips_mode_search(monkeypatch, data, mode):
+    monkeypatch.setattr(util, "_split_modes", lambda *_: pytest.fail("mode search"))
     chunks = list(util.optimal_data_chunks(data))
     assert [(chunk.mode, chunk.data) for chunk in chunks] == [(mode, data)]
