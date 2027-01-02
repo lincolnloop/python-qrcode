@@ -524,7 +524,7 @@ class PngImage(BaseImage):
         """Whether any module is drawn as other than a square."""
         return self.box_size > 1 and bool(self.body or self.eyes or self.alignment)
 
-    def _pattern_rows(self, drawer: EyeDrawer, size: int, on, off):
+    def _pattern_lines(self, drawer: EyeDrawer, size: int, on, off):
         """The pixel rows of a whole finder or alignment pattern."""
         box = self.box_size
         if self.antialias:
@@ -537,64 +537,73 @@ class PngImage(BaseImage):
         )
 
     def _styled_lines(self, on, off):
-        """Cache module tiles by corner pattern, streaming one module row at a time."""
+        """Cache module tiles by neighbours, streaming one module row at a time."""
         box = self.box_size
         light, dark = off[:1], on[:1]
         blank, solid = (off,) * box, (on,) * box
-        tiles = {}
         shape = self.body
         # Reverse the top-left eye vertically for both opposite corners.
-        eyes = self._pattern_rows(self.eyes, 7, on, off) if self.eyes else ()
-        # A whole alignment pattern, cut into a tile for each of its modules.
-        alignment = {}
-        if self.alignment:
-            rows = self._pattern_rows(self.alignment, 5, on, off)
-            alignment = {
-                (dy, dx): tuple(
-                    line[dx * box : (dx + 1) * box]
-                    for line in rows[dy * box : (dy + 1) * box]
-                )
-                for dy in range(5)
-                for dx in range(5)
-            }
+        eyes = self._pattern_lines(self.eyes, 7, on, off) if self.eyes else ()
         mirrored = eyes[::-1]
         # A Micro QR Code has only the top-left eye.
         right = bool(eyes) and (0, self.width - 7) in self.eye_positions
         below = (self.width - 7, 0) in self.eye_positions
-        for y, row in enumerate(self.modules):
+        # A whole alignment pattern, cut into a tile for each of its modules.
+        alignment = []
+        if self.alignment:
+            lines = self._pattern_lines(self.alignment, 5, on, off)
+            alignment = [
+                [
+                    tuple(line[x : x + box] for line in lines[y : y + box])
+                    for x in range(0, 5 * box, box)
+                ]
+                for y in range(0, 5 * box, box)
+            ]
+
+        # Each row as a number, with a byte for each module: a bit for whether it
+        # is dark, one for each neighbour and one for whether it is a square.
+        rows = [int.from_bytes(bytes(map(bool, row))) for row in self.modules]
+        whole = (1 << 8 * self.width) - 1
+        square = bytes([0, 32, 0 if self.alignment_body else 32]).ljust(256, b"\0")
+        if not shape:
+            square = b"\x20" * 256
+        tiles, shapes = {}, {}
+
+        def tile(code):
+            if not code & 1:
+                return blank
+            if code & 32:
+                return solid
+            corners = shape.corners(code & 2, code & 4, code & 8, code & 16)
+            if corners not in shapes:
+                shapes[corners] = self._body_tile(shape, corners, light, dark)
+            return shapes[corners]
+
+        for y, (above, row, under, pattern) in enumerate(
+            zip([0, *rows], rows, [*rows[1:], 0], self._pattern_rows(), strict=False)
+        ):
+            codes = (
+                row
+                | above << 1
+                | (row << 8 & whole) << 2
+                | under << 3
+                | row >> 8 << 4
+                | int.from_bytes(pattern.translate(square))
+            ).to_bytes(self.width)
+            for code in set(codes).difference(tiles):
+                tiles[code] = tile(code)
+            parts = [tiles[code] for code in codes]
+            if alignment:
+                # Its light modules too, which a curve may run into.
+                for top, left in self.alignment_positions:
+                    if 0 <= y - top < 5:
+                        parts[left : left + 5] = alignment[y - top]
             top = y < 7
-            bottom = below and y >= self.width - 7
-            start = 7 if eyes and (top or bottom) else 0
-            stop = self.width - 7 if right and top else self.width
-            parts = []
             i = (y if top else y - self.width + 7) * box
-            if start:
-                parts.append((eyes if top else mirrored)[i : i + box])
-            for x in range(start, stop):
-                place = self._alignment_modules.get((y, x))
-                if place and alignment:
-                    # Its light modules too, which a curve may run into.
-                    parts.append(alignment[place])
-                elif not row[x]:
-                    parts.append(blank)
-                elif (
-                    not shape
-                    or self.is_eye(y, x)
-                    or (place and not self.alignment_body)
-                ):
-                    parts.append(solid)
-                else:
-                    corners = shape.corners(
-                        y > 0 and self.modules[y - 1][x],
-                        x + 1 < self.width and row[x + 1],
-                        y + 1 < self.modules_height and self.modules[y + 1][x],
-                        x > 0 and row[x - 1],
-                    )
-                    if corners not in tiles:
-                        tiles[corners] = self._body_tile(shape, corners, light, dark)
-                    parts.append(tiles[corners])
             if right and top:
-                parts.append(mirrored[i : i + box])
+                parts[-7:] = [mirrored[i : i + box]]
+            if eyes and (top or (below and y >= self.width - 7)):
+                parts[:7] = [(eyes if top else mirrored)[i : i + box]]
             previous = None
             for pieces in zip(*parts, strict=True):
                 line = b"".join(pieces)

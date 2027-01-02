@@ -416,6 +416,36 @@ class BaseImage(abc.ABC):
         """
         return (row, col) in self._alignment_modules
 
+    def _pattern_rows(self) -> list[bytes]:
+        """
+        A number for each module, in rows: 1 in an eye, 2 in an alignment
+        pattern and 0 elsewhere.
+        """
+        columns = range(len(self.modules[0]))
+        cls = type(self)
+        if (
+            cls.is_eye is not BaseImage.is_eye
+            or cls.is_alignment is not BaseImage.is_alignment
+        ):
+            return [
+                bytes(
+                    1
+                    if self.is_eye(row, col)
+                    else 2 * bool(self.is_alignment(row, col))
+                    for col in columns
+                )
+                for row in range(len(self.modules))
+            ]
+        rows = [bytearray(len(columns)) for _ in self.modules]
+        for positions, size, number in (
+            (self.alignment_positions, 5, b"\2"),
+            (self.eye_positions, 7, b"\1"),
+        ):
+            for top, left in positions:
+                for row in rows[top : top + size]:
+                    row[left : left + size] = number * size
+        return list(map(bytes, rows))
+
 
 class BaseImageWithDrawer(BaseImage):
     default_drawer_class: type[QRModuleDrawer]

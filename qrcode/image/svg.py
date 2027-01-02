@@ -6,8 +6,9 @@ import re
 import uuid
 import warnings
 import xml.etree.ElementTree as ET
+from contextlib import contextmanager
 from decimal import Decimal
-from itertools import compress
+from itertools import compress, groupby
 from typing import TYPE_CHECKING, Literal, overload
 
 import qrcode.image.base
@@ -78,26 +79,25 @@ def _plain_markup(root) -> str | None:
         return None
     parts: list[str] = []
     add = parts.append
-    # Most attribute values (each row and column) appear many times.
-    escaped: dict[str, str] = {}
-
-    def attribute(value):
-        if type(value) is not str:
-            raise _NotPlainError
-        text = escaped.get(value)
-        if text is None:
-            text = escaped[value] = _escape_attrib(value)
-        return text
+    # Most attributes (each row and column) appear many times.
+    attributes: dict[tuple[str, str], str] = {}
 
     def element(elem):
         tag = elem.tag
         if type(tag) is not str or tag[:1] == "{":
             raise _NotPlainError
         add("<" + tag)
-        for name, value in elem.items():
-            if type(name) is not str or name[:1] == "{":
+        for item in elem.items():
+            name, value = item
+            # Checked first, as a QName is equal to its text.
+            if type(name) is not str or type(value) is not str:
                 raise _NotPlainError
-            add(f' {name}="{attribute(value)}"')
+            markup = attributes.get(item)
+            if markup is None:
+                if name[:1] == "{":
+                    raise _NotPlainError
+                markup = attributes[item] = f' {name}="{_escape_attrib(value)}"'
+            add(markup)
         text = elem.text
         if text is not None and type(text) is not str:
             raise _NotPlainError
@@ -429,17 +429,20 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         if self._eye_fill is None or not self.is_eye(row, col):
             super().drawrect_context(row, col, qr)
             return
+        with self._taking_eyes():
+            super().drawrect_context(row, col, qr)
+
+    @contextmanager
+    def _taking_eyes(self):
+        """Keep what is drawn apart, to be given the colour of the eyes."""
         # A drawer adds elements or parts of a path, so move whichever are new.
         subpaths = getattr(self, "_subpaths", [])
         elements, paths = len(self._img), len(subpaths)
-        super().drawrect_context(row, col, qr)
-        self._take_eye_elements(elements)
+        yield
+        self._eye_elements += self._img[elements:]
+        del self._img[elements:]
         self._eye_subpaths += subpaths[paths:]
         del subpaths[paths:]
-
-    def _take_eye_elements(self, start):
-        self._eye_elements += self._img[start:]
-        del self._img[start:]
 
     def _add_eyes(self):
         if self._eye_fill is None or not self._eye_elements:
@@ -506,60 +509,45 @@ class SvgFragmentImage(qrcode.image.base.BaseImageWithDrawer):
         return svg
 
     def _draw_all_modules(self) -> bool:
-        # A square for each dark module, as the square drawer adds them, but
-        # with the text of each row and column worked out once.
+        """
+        Have the drawers draw each row in one go, rather than looking up the
+        drawer, the corner and the neighbours of a module at a time.
+        """
+        cls = type(self)
         drawers = (self.module_drawer, self.eye_drawer, self.alignment_drawer)
-        if (
-            type(self).drawrect_context is not SvgFragmentImage.drawrect_context
-            or type(self).pixel_box is not SvgFragmentImage.pixel_box
-            or type(self.module_drawer) is not svg_drawers.SvgSquareDrawer
-            or any(
-                type(d) not in (svg_drawers.SvgSquareDrawer, EyeDrawer)
-                for d in drawers[1:]
-            )
-        ):
+        if any(
+            getattr(cls, hook) is not getattr(SvgFragmentImage, hook)
+            for hook in ("drawrect_context", "pixel_box", "_drawer_for")
+        ) or any(type(d) not in (*svg_drawers.ROW_DRAWERS, EyeDrawer) for d in drawers):
             return False
-        width = len(self.modules[0])
 
-        def starts(drawer, count):
-            return [
-                self.units((i + self.border) * self.box_size + drawer.box_delta)
-                for i in range(count)
-            ]
+        patterns = self._pattern_rows()
 
-        tables = [
-            None
-            if type(d) is EyeDrawer or (i == 1 and self._eye_fill is not None)
-            else (starts(d, width), starts(d, len(self.modules)), d.unit_size, d.tag)
-            for i, d in enumerate(drawers)
-        ]
-        # The drawers draw the same square if they are the same size.
-        same = tables[0] == tables[1] == tables[2]
-        add = ET.SubElement
-        root = self._img
-        for row, modules in enumerate(self.modules):
-            for col in compress(range(width), modules):
-                if same:
-                    kind = 0
-                elif self.is_eye(row, col):
-                    kind = 1
+        def row_painter(drawer):
+            if type(drawer) is EyeDrawer:
+                # It draws the whole pattern at the first of its modules.
+                def paint(row, cols):
+                    for col in cols:
+                        drawer.drawrect(self.pixel_box(row, col), True)
+
+                return paint
+            # The patterns may share the drawer of the body.
+            own = bytes(d is drawer for d in drawers).ljust(256, b"\0")
+            return drawer.row_painter([row.translate(own) for row in patterns])
+
+        painters = [row_painter(drawer) for drawer in drawers]
+        for row, (modules, pattern) in enumerate(
+            zip(self.modules, patterns, strict=True)
+        ):
+            stop = 0
+            for kind, run in groupby(pattern):
+                start, stop = stop, stop + len(list(run))
+                cols = compress(range(start, stop), modules[start:stop])
+                if kind == 1 and self._eye_fill is not None:
+                    with self._taking_eyes():
+                        painters[kind](row, cols)
                 else:
-                    kind = 2 if self.is_alignment(row, col) else 0
-                table = tables[kind]
-                if table is None:
-                    # Let the drawer handle whole patterns and separately
-                    # colored eyes, keeping their place in the drawing order.
-                    start = len(root)
-                    drawers[kind].drawrect(self.pixel_box(row, col), True)
-                    if kind == 1 and self._eye_fill is not None:
-                        self._take_eye_elements(start)
-                    continue
-                xs, ys, size, tag = table
-                add(
-                    root,
-                    tag,
-                    {"x": xs[col], "y": ys[row], "width": size, "height": size},
-                )
+                    painters[kind](row, cols)
         return True
 
     def draw_eye(self, x, y, contours):
@@ -847,7 +835,7 @@ class SvgPathImage(SvgImage):
 
     def _draw_all_modules(self) -> bool:
         # process() draws merged squares from the matrix.
-        return self._merge_modules
+        return self._merge_modules or super()._draw_all_modules()
 
     def _add_shape_path(self, path):
         self._subpaths.append(path)
