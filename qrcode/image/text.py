@@ -67,16 +67,10 @@ class TextImage(BaseImage):
         blocks = _BLOCKS[::-1] if invert else _BLOCKS
         modules = self.modules
 
-        def dark(row: int, col: int) -> int:
-            # Inverted, the border past the last row and column stays dark so
-            # that the light quiet zone isn't lost against a dark background,
-            # as does the unused lower half of the last line, border or not.
-            # The rows and columns before the first get the terminal's own.
-            if invert and (row >= height + border or col >= size + border):
-                return 1
-            if min(row, col) < 0 or row >= height or col >= size:
-                return 0
-            return int(modules[row][col])
+        blank = [False] * size
+
+        def get_row(index: int):
+            return modules[index] if 0 <= index < height else blank
 
         output = []
         for row in range(-border, height + border, 2):
@@ -93,10 +87,24 @@ class TextImage(BaseImage):
                 if row < height + border - 1:
                     output.append(_TTY_BACKGROUND)
                 output.append(_TTY_FOREGROUND)
-            output.extend(
-                blocks[dark(row, col) + (dark(row + 1, col) << 1)]
-                for col in range(-border, size + border)
+            upper = get_row(row)
+            lower = get_row(row + 1)
+            # Inverted, the unused lower half of the last line stays dark,
+            # including under the side borders, so that the light quiet zone
+            # isn't lost against a dark background.
+            edge = blocks[0]
+            if invert and row + 1 == height + border:
+                lower = [True] * size
+                edge = blocks[2]
+            padding = edge * border
+            output.append(padding)
+            output.append(
+                "".join(
+                    blocks[top + (bottom << 1)]
+                    for top, bottom in zip(upper, lower, strict=True)
+                )
             )
+            output.append(padding)
             if self.tty:
                 output.append(_TTY_RESET)
             output.append("\n")

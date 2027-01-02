@@ -869,17 +869,13 @@ class QRCode(Generic[GenericImage]):
 
         self._ensure_made()
 
-        modcount = self.modules_count
-        out.write("\x1b[1;47m" + (" " * (modcount * 2 + 4)) + "\x1b[0m\n")
-        for r in range(self.modules_height):
-            out.write("\x1b[1;47m  \x1b[40m")
-            for c in range(modcount):
-                if self.modules[r][c]:
-                    out.write("  ")
-                else:
-                    out.write("\x1b[1;47m  \x1b[40m")
-            out.write("\x1b[1;47m  \x1b[0m\n")
-        out.write("\x1b[1;47m" + (" " * (modcount * 2 + 4)) + "\x1b[0m\n")
+        light = "\x1b[1;47m  \x1b[40m"
+        border = "\x1b[1;47m" + (" " * (self.modules_count * 2 + 4)) + "\x1b[0m\n"
+        out.write(border)
+        for row in self.modules:
+            line = "".join(["  " if dark else light for dark in row])
+            out.write(f"{light}{line}\x1b[1;47m  \x1b[0m\n")
+        out.write(border)
         out.flush()
 
     def get_ascii(self, tty: bool = False, invert: bool = False) -> str:
