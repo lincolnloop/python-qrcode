@@ -204,7 +204,7 @@ def test_packed_masks_match_individual_trials(version, level):
     for pattern in range(8):
         qr.makeImpl(False, pattern)
         assert penalty.call_args_list[pattern].args == (
-            *qrcode.util._pack(qr.modules),
+            qrcode.util._dark_bits(qr.modules),
             len(qr.modules),
         )
         scores.append(qrcode.util.lost_point(qr.modules))

@@ -32,11 +32,21 @@ def test_lost_point(version, expected):
     assert lost_points == expected
 
 
-def test_lost_point_runs():
-    assert util._lost_point_level1(0b1111) == 0
-    assert util._lost_point_level1(0b11111) == 3
-    assert util._lost_point_level1(0b1111111) == 5
-    assert util._lost_point_level1(0b11111_0_111111) == 3 + 4
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("1111", 0),
+        ("11111", 3),
+        ("1111111", 5),
+        ("111110111111", 7),
+        ("111110000011111", 9),
+        ("0000001111111", 9),
+    ],
+)
+def test_lost_point_runs(line, expected):
+    dark = int(line, 2)
+    light = dark ^ ((1 << len(line)) - 1)
+    assert util._lost_point_level1(dark, light, 1) == expected
 
 
 def test_lost_point_blocks():
@@ -57,14 +67,6 @@ def _modules_with_row(pattern, start, size=21):
     return modules
 
 
-def _lost_point_level3(modules):
-    """The rule 3 penalty of the rows and of the columns."""
-    return sum(
-        util._lost_point_level3(util._dark_bits(lines))
-        for lines in (modules, zip(*modules, strict=True))
-    )
-
-
 @pytest.mark.parametrize(
     ("pattern", "start", "expected"),
     [
@@ -79,21 +81,21 @@ def _lost_point_level3(modules):
         # Dark within four modules on both sides.
         ("1" + "1011101" + "1", 6, 0),
         ("0001" + "1011101" + "1000", 5, 0),
+        # A partial group at the bottom edge still contains a dark module.
+        ("1" + "1011101" + "1", 12, 0),
         # Patterns which share modules each count, here the first and the last.
         ("101110111011101", 3, 80),
     ],
 )
 def test_lost_point_level3(pattern, start, expected):
     modules = _modules_with_row(pattern, start)
-    assert _lost_point_level3(modules) == expected
-
-
-def test_lost_point_level3_columns():
-    modules = _modules_with_row("1011101", 8)
-    transposed = [list(column) for column in zip(*modules, strict=True)]
-    assert _lost_point_level3(transposed) == 40
-    # Only the columns have it.
-    assert util._lost_point_level3(util._dark_bits(transposed)) == 0
+    rows = util._dark_bits(modules)
+    stride = len(modules) + util._GAP
+    assert util._lost_point_level3(rows, 1) == expected
+    assert util._lost_point_level3(rows, stride) == 0
+    transposed = util._dark_bits(zip(*modules, strict=True))
+    assert util._lost_point_level3(transposed, 1) == 0
+    assert util._lost_point_level3(transposed, stride) == expected
 
 
 def _brute_force_bits(data, version):

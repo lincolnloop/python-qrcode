@@ -330,28 +330,26 @@ def _mask_tile(pattern: int) -> tuple[bytes, ...]:
 
 
 @cache
-def _mask_changes(version: int) -> tuple[tuple[int, int], ...]:
-    """Bits to flip in the packed rows and columns to change mask 0 to each mask."""
+def _mask_changes(version: int) -> tuple[int, ...]:
+    """Bits to flip in the packed rows to change mask 0 to each mask."""
     count = version * 4 + 17
     rows, cols, _, _ = _data_placement(version)
     data = [bytearray(count) for _ in range(count)]
     for row, col in zip(rows, cols, strict=True):
         data[row][col] = 1
-    data_rows, data_cols = util._pack(data)
+    data_rows = util._dark_bits(data)
 
     masks = []
     for pattern in range(8):
         tile = _mask_tile(pattern)
         lines = [(line * (count // 6 + 1))[:count] for line in tile]
-        across, down = util._pack((lines * (count // 12 + 1))[:count])
+        across = util._dark_bits((lines * (count // 12 + 1))[:count])
         # The format word is a linear BCH code XOR a constant. Taking
         # differences cancels both the constant and the correction level.
         info = [bytearray(count) for _ in range(count)]
         _setup_type_info(info, count, 0, pattern)
-        info_rows, info_cols = util._pack(info)
-        masks.append(((across & data_rows) ^ info_rows, (down & data_cols) ^ info_cols))
-    first_rows, first_cols = masks[0]
-    return tuple((r ^ first_rows, c ^ first_cols) for r, c in masks)
+        masks.append((across & data_rows) ^ util._dark_bits(info))
+    return tuple(mask ^ masks[0] for mask in masks)
 
 
 def _qr_walk(count: int) -> Walk:
@@ -867,19 +865,17 @@ class QRCode(Generic[GenericImage]):
 
         self._sync_items()
         self.makeImpl(False, 0)
-        rows, columns = util._pack(self.modules)
+        rows = util._dark_bits(self.modules)
         changes = _mask_changes(self.version)
         scores = [
-            util._packed_penalty(rows ^ across, columns ^ down, self.modules_count)
-            for across, down in changes
+            util._packed_penalty(rows ^ change, self.modules_count)
+            for change in changes
         ]
         pattern = scores.index(min(scores))
         # A direct call must leave an explicitly requested mask in place.
         keep = pattern if self.mask_pattern is None else self.mask_pattern
         if keep:
-            self.modules = util._unpack_rows(
-                rows ^ changes[keep][0], self.modules_count
-            )
+            self.modules = util._unpack_rows(rows ^ changes[keep], self.modules_count)
         if self.mask_pattern is None:
             self._mask_trial = (pattern, self.modules)
         return pattern

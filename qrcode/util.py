@@ -206,11 +206,7 @@ def lost_point(modules):
     zero bits after each line, so that nothing is found running from the end
     of one line onto the next.
     """
-    return _packed_penalty(*_pack(modules), len(modules))
-
-
-def _pack(modules):
-    return _dark_bits(modules), _dark_bits(zip(*modules, strict=True))
+    return _packed_penalty(_dark_bits(modules), len(modules))
 
 
 @lru_cache(maxsize=40)
@@ -218,22 +214,17 @@ def _every_module(count):
     return int(("1" * count + "0" * _GAP) * count, 2)
 
 
-def _packed_penalty(rows, columns, modules_count):
+def _packed_penalty(dark: int, modules_count: int) -> int:
     stride = modules_count + _GAP
-    every_module = _every_module(modules_count)
-
-    lost_point = 0
-    # Rows first, then columns (as the rows of the matrix turned on its side).
-    for dark in (rows, columns):
-        light = dark ^ every_module
-        lost_point += _lost_point_level1(dark) + _lost_point_level1(light)
-        lost_point += _lost_point_level3(dark)
-    # The blocks and the dark modules are the same either way around, so the
-    # last pair of integers will do.
-    lost_point += _lost_point_level2(dark, stride) + _lost_point_level2(light, stride)
-    lost_point += _lost_point_level4(dark.bit_count(), modules_count)
-
-    return lost_point
+    light = dark ^ _every_module(modules_count)
+    # One bit along a row, one whole row down a column. The gaps are
+    # neither dark nor light, so runs stop at the edge in both directions.
+    penalty = 0
+    for step in (1, stride):
+        penalty += _lost_point_level1(dark, light, step)
+        penalty += _lost_point_level3(dark, step)
+    penalty += _lost_point_level2(dark, stride) + _lost_point_level2(light, stride)
+    return penalty + _lost_point_level4(dark.bit_count(), modules_count)
 
 
 _BIT_VALUES = bytes.maketrans(b"01", b"\x00\x01")
@@ -258,16 +249,14 @@ def _dark_bits(lines):
     return int((gap.join(map(bytes, lines)) + gap).translate(_BIT_DIGITS), 2)
 
 
-def _lost_point_level1(colour):
-    # Set a bit wherever it and the four above it are set, which is the start
-    # of five modules in a row.
-    runs = colour & (colour >> 1)
-    runs &= runs >> 2
-    runs &= colour >> 4
-    # A run of n modules (five or more) costs n - 2, and has n - 4 of those
-    # bits. So count the bits, then add 2 for each group of them (found by
-    # its last bit, the one with nothing set above it).
-    return runs.bit_count() + 2 * (runs & ~(runs >> 1)).bit_count()
+def _lost_point_level1(dark: int, light: int, step: int) -> int:
+    # Four consecutive pairs of the same colour make a run of five.
+    pairs = (dark & (dark >> step)) | (light & (light >> step))
+    runs = pairs & (pairs >> step)
+    runs &= runs >> (2 * step)
+    # Charge 3 for each five, less 2 for each overlap. A run of n >= 5
+    # has n - 4 fives and n - 5 overlaps, costing n - 2 in all.
+    return 3 * runs.bit_count() - 2 * (runs & (runs >> step)).bit_count()
 
 
 def _lost_point_level2(colour, stride):
@@ -278,27 +267,25 @@ def _lost_point_level2(colour, stride):
     return blocks.bit_count() * 3
 
 
-def _lost_point_level3(dark):
+def _lost_point_level3(dark: int, step: int) -> int:
     # A 1 : 1 : 3 : 1 : 1 ratio (dark:light:dark:light:dark) pattern in a row or
     # column, preceded or followed by a light area 4 modules wide, costs 40
     # (ISO/IEC 18004, Table 11). Each pattern costs that once, however many
     # light areas it has beside it, and the symbol is surrounded by the light
     # quiet zone, so the area past its edge counts as light.
     #
-    # Every bit which isn't a dark module is taken as light. That is the light
-    # modules, the gap after each line (which is as wide as the light area, so
-    # it stands for the quiet zone on both sides of a line), and all the bits
-    # above the first line, since Python treats ~dark as having no end of them.
-    light = ~dark
-    # Set the bit of the last module of each 1011101. One can't run across a
-    # gap, as it has no two light modules together.
-    patterns = dark & (light >> 1) & (dark >> 2) & (dark >> 3) & (dark >> 4)
-    patterns &= (light >> 5) & (dark >> 6)
-    # Set the bit of the last module of each four light in a row, then move
-    # those bits to where the last module of a pattern would be if the four
-    # were just before it (7 down) or just after it (4 up).
-    light_area = light & (light >> 1) & (light >> 2) & (light >> 3)
-    return (patterns & (light_area >> 7 | light_area << _GAP)).bit_count() * 40
+    # Find 101, then two of those with one dark module between (1011101).
+    # The four-bit gap prevents a match straddling two rows.
+    ends = dark & (dark >> (2 * step)) & ~(dark >> step)
+    patterns = ends & (ends >> (4 * step)) & (dark >> (3 * step))
+
+    # Mark the START of every group of four containing any dark module.
+    # Shifting left keeps even partial groups at the bottom edge. Relative
+    # to a pattern's last bit, the groups start 10 steps back and 1 ahead.
+    occupied = dark | (dark << step)
+    occupied |= occupied << (2 * step)
+    blocked = (occupied >> (10 * step)) & (occupied << step)
+    return (patterns & ~blocked).bit_count() * 40
 
 
 def _lost_point_level4(dark_count, modules_count):
