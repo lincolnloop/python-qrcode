@@ -28,6 +28,11 @@
   pictures are the same, but for a channel which is equal in both colours of a
   gradient. Rounding no longer makes it a level darker in places.
 
+- Text output, such as `str(img)`, `print_ascii()` and `qr` in a terminal, is
+  made several times as fast, from a pair of rows at a time. The text is the
+  same. `print_tty()` writes whole rows too, which is nearly twice as fast.
+  (james8464 in [#508])
+
 - `embedded_image_ratio` is a fraction of the width of the code, as documented,
   rather than of the whole image. A larger border used to make the logo
   larger, until it covered too much of the code to be read. With the default
@@ -1048,3 +1053,4 @@
 [#495]: https://github.com/lincolnloop/python-qrcode/pull/495
 [#496]: https://github.com/lincolnloop/python-qrcode/pull/496
 [#507]: https://github.com/lincolnloop/python-qrcode/pull/507
+[#508]: https://github.com/lincolnloop/python-qrcode/pull/508

@@ -90,7 +90,8 @@ class TextImage(BaseImage):
             upper = get_row(row)
             lower = get_row(row + 1)
             # Inverted, the unused lower half of the last line stays dark,
-            # including under the side borders.
+            # including under the side borders, so that the light quiet zone
+            # isn't lost against a dark background.
             edge = blocks[0]
             if invert and row + 1 == height + border:
                 lower = [True] * size
