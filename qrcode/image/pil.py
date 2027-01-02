@@ -14,7 +14,11 @@ from qrcode.image.base import (
     path_suffix,
 )
 from qrcode.image.styles.body import SOFT_RADIUS
-from qrcode.image.styles.colormasks import QRColorMask, SolidFillColorMask
+from qrcode.image.styles.colormasks import (
+    QRColorMask,
+    SolidFillColorMask,
+    _strips,
+)
 from qrcode.image.styles.embedded import (
     eight_bit,
     logo_box,
@@ -308,12 +312,13 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         if untouched:
             # Nothing else has drawn on the background yet, so colour a pixel
             # for each module and scale the whole image up.
-            small = Image.new(
-                self._img.mode, self._modules_size, self._img.getpixel((0, 0))
-            )
+            mode, size = self._img.mode, self._img.size
+            small = Image.new(mode, self._modules_size, self._img.getpixel((0, 0)))
             small.paste(self.fill_color, (self.border, self.border), mask)
+            # Let go of the blank image first, so as not to hold two large ones.
+            del self._img, self._idr
             if self.box_size != 1:
-                small = small.resize(self._img.size, Image.Resampling.NEAREST)
+                small = small.resize(size, Image.Resampling.NEAREST)
             self._img = small
             self._idr = ImageDraw.Draw(small)
             return True
@@ -564,8 +569,11 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
             return img
         # Checked from the pixels, as a logo, a subclass or a caller drawing on
         # the image may have added colour.
-        red, green, blue = img.split()
-        return red if red == green == blue else img
+        for box in _strips(img.size):
+            red, green, blue = img.crop(box).split()
+            if not red == green == blue:
+                return img
+        return img.getchannel("R")
 
     def _format_for_path(self, path) -> str:
         return save_format(self, path)

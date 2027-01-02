@@ -1,10 +1,18 @@
 import math
 import warnings
 from functools import partial
+from itertools import islice
 from operator import index, itemgetter
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from qrcode.image.styles.embedded import eight_bit, upright
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+# How much of an image is painted at once. Smaller strips take less memory, and
+# larger ones fewer steps.
+_STRIP_PIXELS = 1 << 16
 
 # The gradient masks were misspelled before 9.0.
 _RENAMED = {
@@ -160,16 +168,17 @@ class SolidFillColorMask(QRColorMask):
         )
         back = self.back_color[channel]
         span = self.paint_color[channel] - back
-        coverage = image.getchannel(channel).point(
-            lambda p: max(0, min(255, round((p - back) * 255 / span)))
-        )
-        image.paste(
-            Image.composite(
-                Image.new(image.mode, image.size, self.front_color),
-                Image.new(image.mode, image.size, self.back_color),
-                coverage,
+        levels = [max(0, min(255, round((p - back) * 255 / span))) for p in range(256)]
+        for box in _strips(image.size):
+            strip = image.crop(box)
+            image.paste(
+                Image.composite(
+                    Image.new(image.mode, strip.size, self.front_color),
+                    Image.new(image.mode, strip.size, self.back_color),
+                    strip.getchannel(channel).point(levels),
+                ),
+                box,
             )
-        )
 
     def get_fg_pixel(self, image, x, y):
         return self.front_color
@@ -383,10 +392,20 @@ def _mask_colors(mask, fill_color, back_color, *, allow_image=False):
     return None, rgba(mask.back_color), _Gradient(kind, rgba(start), rgba(end))
 
 
+def _strips(size) -> list[tuple[int, int, int, int]]:
+    """
+    The box of each strip of rows in an image of this size. Painting a strip at
+    a time needs far less memory than layers the size of a large image.
+    """
+    width, height = size
+    step = max(1, _STRIP_PIXELS // width)
+    return [(0, y, width, min(height, y + step)) for y in range(0, height, step)]
+
+
 def _apply_built_in(mask, image) -> bool:
     """
-    Apply a gradient or image mask with whole-image operations, which is much
-    faster than working out each pixel. Returns whether it could.
+    Apply a gradient or image mask to strips of the image, which is much faster
+    than working out each pixel. Returns whether it could.
     """
     try:
         _, back, paint = _mask_colors(mask, None, None, allow_image=True)
@@ -410,35 +429,40 @@ def _apply_built_in(mask, image) -> bool:
     colors = [color for _, color in image.getcolors(256) or ()]
     if not colors or len({color[channel] for color in colors}) != len(colors):
         return False
-    canvas = image.getchannel(channel)
 
+    boxes = _strips(image.size)
     if isinstance(paint, _Gradient):
-        front = _gradient_image(mask, paint, image.mode, image.size)
+        fronts = _gradient_strips(mask, paint, image.mode, image.size, boxes)
     else:
         front = mask.color_img
         if front.mode != image.mode or front.size != image.size:
             return False
+        fronts = map(front.crop, boxes)
 
-    sources = front.split()
-    results = list(sources)
+    # Where each colour is, and what it makes of each level of the gradient.
+    blends = []
     for color in colors:
         norm = 0 if color == back else mask.extrap_color(back, paint_color, color)
         if norm == 1:
             continue
-        where = canvas.point([255 * (v == color[channel]) for v in range(256)])
-        for i, source in enumerate(sources):
-            if norm == 0:
-                blend = back[i]
-            else:
-                levels = [_mix(mask, back[i], v, norm) for v in range(256)]
-                blend = source.point(levels)
-            if results[i] is source:
-                results[i] = source.copy()
-            results[i].paste(blend, (0, 0), where)
+        where = [255 * (value == color[channel]) for value in range(256)]
+        levels = norm and [
+            [_mix(mask, level, value, norm) for value in range(256)] for level in back
+        ]
+        blends.append((where, levels))
 
     from PIL import Image  # noqa: PLC0415
 
-    image.paste(Image.merge(image.mode, results))
+    for box, front in zip(boxes, fronts, strict=True):
+        canvas = image.crop(box).getchannel(channel)
+        sources = front.split()
+        results = [source.copy() for source in sources]
+        for where, levels in blends:
+            places = canvas.point(where)
+            for i, source in enumerate(sources):
+                blend = source.point(levels[i]) if levels else back[i]
+                results[i].paste(blend, (0, 0), places)
+        image.paste(Image.merge(image.mode, results), box)
     return True
 
 
@@ -474,7 +498,7 @@ def _level_table(level, last, length: int) -> bytes:
     return bytes(table)
 
 
-def _radial_rows(table: bytes, across: list[int], down: list[int]) -> list[bytes]:
+def _radial_rows(table: bytes, across: list[int], down: list[int]) -> "Iterator[bytes]":
     """
     Rows of the levels at each distance from the middle, given the squares of
     the distances across and down. Only a quarter is looked up, as the rest
@@ -485,15 +509,17 @@ def _radial_rows(table: bytes, across: list[int], down: list[int]) -> list[bytes
     half = width // 2 + 1
     pick = itemgetter(*across[:half])
     view = memoryview(table)
-    rows = {}
-    for square in set(down):
-        left = bytes(pick(view[square:]))
-        rows[square] = left + left[width - half : 0 : -1]
-    return [rows[square] for square in down]
+    # The left of each row, until the one which mirrors it below the middle.
+    seen: dict[int, bytes] = {}
+    for square in down:
+        left = seen.pop(square, None)
+        if left is None:
+            left = seen[square] = bytes(pick(view[square:]))
+        yield left + left[width - half : 0 : -1]
 
 
-def _gradient_image(mask, gradient, mode, size):
-    """The colours of a gradient for every pixel of an image."""
+def _gradient_strips(mask, gradient, mode, size, boxes):
+    """The colours of a gradient for every pixel of each strip of an image."""
     from PIL import Image  # noqa: PLC0415
 
     width, height = size
@@ -503,31 +529,35 @@ def _gradient_image(mask, gradient, mode, size):
     def color(position):
         return bytes(_mix(mask, start[i], end[i], position) for i in range(bands))
 
-    if kind == "horizontal":
-        row = b"".join(color(x / width) for x in range(width))
-        line = Image.frombytes(mode, (width, 1), row)
-        return line.resize(size, Image.Resampling.NEAREST)
-    if kind == "vertical":
-        column = b"".join(color(y / width) for y in range(height))
-        line = Image.frombytes(mode, (1, height), column)
-        return line.resize(size, Image.Resampling.NEAREST)
+    if kind in ("horizontal", "vertical"):
+        across = kind == "horizontal"
+        line = b"".join(color(x / width) for x in range(width if across else height))
+        for _, top, _, bottom in boxes:
+            if across:
+                strip = Image.frombytes(mode, (width, 1), line)
+            else:
+                part = line[top * bands : bottom * bands]
+                strip = Image.frombytes(mode, (1, bottom - top), part)
+            yield strip.resize((width, bottom - top), Image.Resampling.NEAREST)
+        return
 
     middle = width / 2
     if kind == "square":
-        across = [color(abs(x - middle) / middle) for x in range(width)]
-        row = b"".join(across)
-        rows = []
-        for y in range(height):
-            # Nearer the middle than this row is, the row decides the colour.
-            far = abs(y - middle)
-            first = math.ceil(middle - far)
-            last = min(width, math.floor(middle + far) + 1)
-            rows.append(
-                row[: first * bands]
-                + color(far / middle) * (last - first)
-                + row[last * bands :]
-            )
-        return Image.frombytes(mode, size, b"".join(rows))
+        row = b"".join(color(abs(x - middle) / middle) for x in range(width))
+        for _, top, _, bottom in boxes:
+            rows = []
+            for y in range(top, bottom):
+                # Nearer the middle than this row is, the row decides the colour.
+                far = abs(y - middle)
+                first = math.ceil(middle - far)
+                last = min(width, math.floor(middle + far) + 1)
+                rows.append(
+                    row[: first * bands]
+                    + color(far / middle) * (last - first)
+                    + row[last * bands :]
+                )
+            yield Image.frombytes(mode, (width, bottom - top), b"".join(rows))
+        return
 
     # Radial: look up each channel by the squared distance from the middle. As
     # the middle can be half a pixel, the squares are kept whole without the
@@ -548,13 +578,22 @@ def _gradient_image(mask, gradient, mode, size):
         return (position * longest) ** 2 - part
 
     length = max(across) + max(down) + 1
-    channels = {}
     pairs = list(zip(start, end, strict=True))[:bands]
-    for pair in set(pairs):
-        if pair[0] == pair[1]:
-            channels[pair] = Image.new("L", size, pair[0])
-            continue
-        table = _level_table(partial(level, pair), partial(last, pair), length)
-        rows = _radial_rows(table, across, down)
-        channels[pair] = Image.frombytes("L", size, b"".join(rows))
-    return Image.merge(mode, [channels[pair] for pair in pairs])
+    rows = {
+        pair: _radial_rows(
+            _level_table(partial(level, pair), partial(last, pair), length),
+            across,
+            down,
+        )
+        for pair in set(pairs)
+        if pair[0] != pair[1]
+    }
+    for _, top, _, bottom in boxes:
+        strip = (width, bottom - top)
+        channels = {
+            pair: Image.frombytes("L", strip, b"".join(islice(rows[pair], strip[1])))
+            if pair in rows
+            else Image.new("L", strip, pair[0])
+            for pair in set(pairs)
+        }
+        yield Image.merge(mode, [channels[pair] for pair in pairs])

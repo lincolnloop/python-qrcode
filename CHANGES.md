@@ -52,6 +52,10 @@
   codes. The Pillow factory makes large radial gradients about 1.5 times as
   fast. The pictures are the same.
 
+- The Pillow factory needs less memory for large codes. Plain codes no longer
+  hold two images at once, and colours are applied to a strip of the image at a
+  time. The pictures are the same.
+
 - Text output, such as `str(img)`, `print_ascii()` and `qr` in a terminal, is
   made several times as fast, from a pair of rows at a time. The text is the
   same. `print_tty()` writes whole rows too, which is nearly twice as fast.

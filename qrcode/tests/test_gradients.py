@@ -341,6 +341,33 @@ def test_pillow_masks_match_each_pixel(name, back, body, box_size, version):
     assert fast.tobytes() == slow.tobytes()
 
 
+@pytest.mark.parametrize("pixels", [1, 1000])
+@pytest.mark.parametrize("name", [*(g.__name__ for g in GRADIENTS), "solid", "image"])
+@pytest.mark.parametrize("back", [(250, 240, 20), (255, 255, 255, 0)])
+def test_pillow_masks_in_strips(name, back, pixels, monkeypatch):
+    """Painting strips of a few rows gives the same picture as all at once."""
+    Image = pytest.importorskip("PIL.Image")
+    if name == "solid":
+        mask = masks.SolidFillColorMask(back, TEAL)
+    elif name == "image":
+        art = Image.linear_gradient("L").convert("RGB")
+        mask = masks.ImageColorMask(back, color_mask_image=art)
+    else:
+        mask = getattr(masks, name)(back, DARK, TEAL)
+    qr = qrcode.QRCode(box_size=5)
+    qr.add_data("strips")
+
+    def image():
+        made = qr.make_image(image_factory="pil", body="circle", color_mask=mask)
+        return made.get_image()
+
+    monkeypatch.setattr(masks, "_STRIP_PIXELS", 1 << 30)
+    expected = image()
+    monkeypatch.setattr(masks, "_STRIP_PIXELS", pixels)
+
+    assert image().tobytes() == expected.tobytes()
+
+
 def test_pillow_gradient_keeps_a_channel_which_does_not_change():
     pytest.importorskip("PIL", reason="Requires PIL")
     mask = masks.HorizontalGradientColorMask(
@@ -494,11 +521,16 @@ def test_png_gradient_with_too_many_colors(gradient, border, color_type):
 @pytest.mark.parametrize("colors", [(DARK, TEAL), ((0, 9, 255), (255, 9, 0))])
 def test_pillow_radial_gradient_mirrors(size, colors):
     """The first row and column have nothing to mirror."""
-    pytest.importorskip("PIL.Image")
+    Image = pytest.importorskip("PIL.Image")
     mask = masks.RadialGradientColorMask(WHITE, *colors)
     gradient = masks._mask_colors(mask, None, None)[2]
 
-    image = masks._gradient_image(mask, gradient, "RGB", size)
+    image = Image.new("RGB", size)
+    # Strips which the mirrored rows are spread over.
+    boxes = [(0, y, size[0], min(y + 2, size[1])) for y in range(0, size[1], 2)]
+    strips = masks._gradient_strips(mask, gradient, "RGB", size, boxes)
+    for box, strip in zip(boxes, strips, strict=True):
+        image.paste(strip, box)
 
     for x in range(size[0]):
         for y in range(size[1]):
