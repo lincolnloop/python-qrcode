@@ -207,7 +207,9 @@ def test_png_pixels_without_pillow(cls, antialias):
         ]
         for row, modules in enumerate(qr.modules)
     ]
-    assert [line[2:-2:2] for line in png_colors(image)[2:-2:2]] == expected
+    rows = png_colors(image)[2:-2]
+    assert rows[::2] == rows[1::2]
+    assert [line[2:-2:2] for line in rows[::2]] == expected
 
 
 @pytest.mark.parametrize("factory", RASTER)

@@ -395,18 +395,25 @@ class PngImage(BaseImage):
         shift = bytes([0, *range(full + 1, 2 * full + 1), *bytes(255 - full)])
         size = 7 * self.box_size
         for y, coverage in enumerate(self._shape_coverage()):
-            row = y // self.box_size
-            lefts = [
-                left * self.box_size
-                for top, left in self.eye_positions
-                if 0 <= row - top < 7
-            ]
-            if lefts:
-                line = bytearray(coverage)
-                for x in lefts:
-                    line[x : x + size] = line[x : x + size].translate(shift)
-                coverage = bytes(line)  # noqa: PLW2901
-            yield coverage
+            if y % self.box_size == 0:
+                row = y // self.box_size
+                lefts = [
+                    left * self.box_size
+                    for top, left in self.eye_positions
+                    if 0 <= row - top < 7
+                ]
+                previous = None
+            # Repeated pixel rows share the same bytes object. Only reuse
+            # the result within one module row, where the eyes stay put.
+            if coverage is not previous:
+                previous = coverage
+                painted = coverage
+                if lefts:
+                    line = bytearray(coverage)
+                    for x in lefts:
+                        line[x : x + size] = line[x : x + size].translate(shift)
+                    painted = bytes(line)
+            yield painted
 
     def _shape_coverage(self):
         """Yield binary or 4-bit coverage for each row inside the quiet zone."""
