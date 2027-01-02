@@ -18,6 +18,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 ModulesType = list[list[bool | None]]
+# Pattern writers also fill a private byte template with 0, 1 and 2 (unset).
+_ModuleGrid = ModulesType | list[bytearray]
+_UNSET = 2
 # Cache modules generated just based on the QR Code version
 precomputed_qr_blanks: dict[int, ModulesType] = {}
 # The methods which set the patterns of a blank, and can be overridden.
@@ -175,7 +178,7 @@ def copy_2d_array(x):
 
 
 def _setup_position_probe_pattern(
-    modules: ModulesType,
+    modules: _ModuleGrid,
     count: int,
     row: int,
     col: int,
@@ -199,20 +202,24 @@ def _setup_position_probe_pattern(
             )
 
 
-def _setup_timing_pattern(modules: ModulesType, count: int) -> None:
+def _setup_timing_pattern(
+    modules: _ModuleGrid, count: int, unset: int | None = None
+) -> None:
     for i in range(8, count - 8):
-        if modules[i][6] is None:
+        if modules[i][6] == unset:
             modules[i][6] = i % 2 == 0
-        if modules[6][i] is None:
+        if modules[6][i] == unset:
             modules[6][i] = i % 2 == 0
 
 
-def _setup_position_adjust_pattern(modules: ModulesType, version: int) -> None:
+def _setup_position_adjust_pattern(
+    modules: _ModuleGrid, version: int, unset: int | None = None
+) -> None:
     pos = util.pattern_position(version)
 
     for row in pos:
         for col in pos:
-            if modules[row][col] is not None:
+            if modules[row][col] != unset:
                 continue
 
             for r in range(-2, 3):
@@ -223,7 +230,7 @@ def _setup_position_adjust_pattern(modules: ModulesType, version: int) -> None:
 
 
 def _setup_type_number(
-    modules: ModulesType, count: int, version: int, test=False
+    modules: _ModuleGrid, count: int, version: int, test=False
 ) -> None:
     bits = util.BCH_type_number(version)
 
@@ -233,8 +240,17 @@ def _setup_type_number(
         modules[i % 3 + count - 8 - 3][i // 3] = mod
 
 
+def _format_positions(count: int) -> Iterator[tuple[int, int]]:
+    """Row in column 8 and column in row 8, low format bit first."""
+    # Skip the timing patterns at row and column 6.
+    for i, row in enumerate((0, 1, 2, 3, 4, 5, 7, 8)):
+        yield row, count - 1 - i
+    for i, col in enumerate((7, 5, 4, 3, 2, 1, 0)):
+        yield count - 7 + i, col
+
+
 def _setup_type_info(
-    modules: ModulesType | list[bytearray],
+    modules: _ModuleGrid,
     count: int,
     error_correction: int,
     mask_pattern: int,
@@ -243,27 +259,10 @@ def _setup_type_info(
     data = (error_correction << 3) | mask_pattern
     bits = util.BCH_type_info(data)
 
-    # vertical
-    for i in range(15):
+    for i, (row, col) in enumerate(_format_positions(count)):
         mod = not test and ((bits >> i) & 1) == 1
-
-        if i < 6:
-            modules[i][8] = mod
-        elif i < 8:
-            modules[i + 1][8] = mod
-        else:
-            modules[count - 15 + i][8] = mod
-
-    # horizontal
-    for i in range(15):
-        mod = not test and ((bits >> i) & 1) == 1
-
-        if i < 8:
-            modules[8][count - i - 1] = mod
-        elif i < 9:
-            modules[8][15 - i - 1 + 1] = mod
-        else:
-            modules[8][15 - i - 1] = mod
+        modules[row][8] = mod
+        modules[8][col] = mod
 
     # fixed module
     modules[count - 8][8] = not test
@@ -301,18 +300,16 @@ def _data_modules(
     return bytes(rows), bytes(cols)
 
 
-def _qr_template(version: int) -> ModulesType:
+def _fill_template(modules: _ModuleGrid, version: int, unset: int | None) -> None:
     """Standard function patterns, with format bits clear and data unset."""
-    count = version * 4 + 17
-    modules: ModulesType = [[None] * count for _ in range(count)]
+    count = len(modules)
     for row, col in ((0, 0), (count - 7, 0), (0, count - 7)):
         _setup_position_probe_pattern(modules, count, row, col)
-    _setup_position_adjust_pattern(modules, version)
-    _setup_timing_pattern(modules, count)
+    _setup_position_adjust_pattern(modules, version, unset)
+    _setup_timing_pattern(modules, count, unset)
     _setup_type_info(modules, count, 0, 0, test=True)
     if version >= 7:
         _setup_type_number(modules, count, version)
-    return modules
 
 
 def _data_placement(version: int) -> DataPlacement:
@@ -325,8 +322,9 @@ def _data_placement(version: int) -> DataPlacement:
     if placement is None:
         # From a matrix of our own, as neither a QRCode's (which a subclass may
         # set differently) nor the cached blank is sure to be the usual one.
-        modules = _qr_template(version)
-        count = len(modules)
+        count = version * 4 + 17
+        modules: ModulesType = [[None] * count for _ in range(count)]
+        _fill_template(modules, version, None)
         placement = _placement_of(modules, _qr_walk(count))
         _data_placements[version] = placement
     return placement
@@ -385,13 +383,14 @@ class _QRLayout:
     """How to build a standard QR matrix directly in the scorer's row order."""
 
     def __init__(self, version: int):
-        modules = _qr_template(version)
-        self.count = len(modules)
-        # Encode light, dark and unset once. The unset positions are both
-        # the cells to fill in the column walk and those to mask afterwards.
-        encode = {False: 0, True: 1, None: 2}.__getitem__
+        self.count = version * 4 + 17
+        blank = bytearray([_UNSET]) * self.count
+        modules = [blank.copy() for _ in range(self.count)]
+        _fill_template(modules, version, _UNSET)
+        # The unset positions are both the cells to fill in the column walk
+        # and those to mask afterwards.
         gap = bytes(util._GAP)
-        template = gap.join(bytes(map(encode, row)) for row in modules) + gap
+        template = gap.join(modules) + gap
         available = template.translate(
             bytes.maketrans(b"\x00\x01\x02", b"\x00\x00\x01")
         )
@@ -404,9 +403,19 @@ class _QRLayout:
         self.levels = {0: 0}
 
     def _format(self, level: int, pattern: int) -> int:
-        info = [bytearray(self.count) for _ in range(self.count)]
-        _setup_type_info(info, self.count, level, pattern)
-        return util._dark_bits(info)
+        # Pack the two copies of the format word directly. Each row starts
+        # at its most significant bit and ends with the scorer's gap.
+        stride = self.count + util._GAP
+
+        def module(row: int, col: int) -> int:
+            return 1 << ((self.count - row) * stride - 1 - col)
+
+        packed = module(self.count - 8, 8)  # fixed dark module
+        bits = util.BCH_type_info((level << 3) | pattern)
+        for i, (row, col) in enumerate(_format_positions(self.count)):
+            if bits & (1 << i):
+                packed |= module(row, 8) | module(8, col)
+        return packed
 
     def mask(self, pattern: int) -> int:
         # Only build the masks that are requested. A fixed mask skips the

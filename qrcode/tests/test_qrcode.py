@@ -190,6 +190,23 @@ def test_mask_pattern_of_the_iso_example():
     assert qr.best_mask_pattern() == 2
 
 
+@pytest.mark.parametrize("version", [1, 7, 40])
+def test_both_copies_of_format_word_skip_timing_patterns(version):
+    qr = qrcode.QRCode(version=version)
+    qr.add_data("123")
+    for level in range(4):
+        qr.error_correction = level
+        for pattern in range(8):
+            qr.makeImpl(False, pattern)
+            bits = qrcode.util.BCH_type_info((level << 3) | pattern)
+            expected = [bool(bits & (1 << i)) for i in range(15)]
+            column = [row[8] for row in qr.modules]
+            row = qr.modules[8]
+            assert column[:6] + column[7:9] + column[-7:] == expected
+            assert row[:6] + row[7:8] + row[-8:] == expected[::-1]
+            assert column[-8] is True
+
+
 @pytest.mark.parametrize("version", [1, 2, 7, 32, 40])
 @pytest.mark.parametrize("level", range(4))
 def test_packed_masks_match_individual_trials(version, level):
