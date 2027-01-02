@@ -151,6 +151,33 @@ def test_fewest_data_bits(data, expected):
     assert util.fewest_data_bits(data) == expected
 
 
+@pytest.mark.parametrize("version", [1, 10, 27])
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"x12y34z",
+        b"123x",
+        b"x123",
+        b"x12345z",
+        b"x123456z",
+        b"x12345678z",
+        b"xABCDEFGHIJKz",
+        b"123xABC123y4567",
+        b"x1234y1234z",
+        bytes(range(256)),
+    ],
+)
+def test_byte_shortcut_preserves_split(data, version, monkeypatch):
+    def split():
+        return [
+            (c.mode, c.data) for c in util.optimal_data_chunks(data, version=version)
+        ]
+
+    actual = split()
+    monkeypatch.setattr(util, "_byte_only", lambda *_: False)
+    assert actual == split()
+
+
 def test_optimal_data_chunks_depends_on_version():
     data = b"abcde123456fghij"
     modes = [c.mode for c in util.optimal_data_chunks(data, version=9)]

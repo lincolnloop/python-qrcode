@@ -190,7 +190,30 @@ def test_mask_pattern_of_the_iso_example():
     assert qr.best_mask_pattern() == 2
 
 
-@pytest.mark.parametrize("mask_pattern", [None, 0])
+@pytest.mark.parametrize("version", [1, 2, 7, 32, 40])
+@pytest.mark.parametrize("level", range(4))
+def test_packed_masks_match_individual_trials(version, level):
+    qr = qrcode.QRCode(version=version, error_correction=level)
+    qr.add_data("abc123")
+    with mock.patch.object(
+        qrcode.util, "_packed_penalty", wraps=qrcode.util._packed_penalty
+    ) as penalty:
+        best = qr.best_mask_pattern()
+    winner = qr.modules
+    scores = []
+    for pattern in range(8):
+        qr.makeImpl(False, pattern)
+        assert penalty.call_args_list[pattern].args == (
+            *qrcode.util._pack(qr.modules),
+            len(qr.modules),
+        )
+        scores.append(qrcode.util.lost_point(qr.modules))
+        if pattern == best:
+            assert winner == qr.modules
+    assert best == scores.index(min(scores))
+
+
+@pytest.mark.parametrize("mask_pattern", [None, 0, 5])
 @pytest.mark.parametrize("make_first", [False, True])
 def test_best_mask_pattern_preserves_matrix(mask_pattern, make_first):
     """Trying each mask leaves the matrix of the mask the code uses (#455)."""
@@ -218,7 +241,7 @@ def test_make_reuses_the_trial_of_the_best_mask(factory, monkeypatch):
     qr.add_data("01234567")
     qr.make()
 
-    patterns = 8 if factory is qrcode.QRCode else 4
+    patterns = 1 if factory is qrcode.QRCode else 4
     assert calls == [(False, i) for i in range(patterns)]
     expected = factory(mask_pattern=qr.best_mask_pattern())
     expected.add_data("01234567")
@@ -1135,11 +1158,11 @@ def test_qrcode_image_unknown_attribute():
 def test_best_mask_pattern_first_of_equal_penalties():
     qr = qrcode.QRCode()
     qr.add_data("1")
-    with mock.patch.object(qrcode.util, "lost_point", return_value=7):
+    with mock.patch.object(qrcode.util, "_packed_penalty", return_value=7):
         assert qr.best_mask_pattern() == 0
     penalties = iter([5, 3, 3, 9, 1, 1, 8, 8])
     with mock.patch.object(
-        qrcode.util, "lost_point", side_effect=lambda _: next(penalties)
+        qrcode.util, "_packed_penalty", side_effect=lambda *_: next(penalties)
     ):
         assert qr.best_mask_pattern() == 4
 

@@ -1,6 +1,7 @@
 import math
 import re
-from functools import cache
+from functools import cache, lru_cache
+from itertools import zip_longest
 
 from qrcode import base, exceptions
 from qrcode.base import RSBlock
@@ -205,14 +206,25 @@ def lost_point(modules):
     zero bits after each line, so that nothing is found running from the end
     of one line onto the next.
     """
-    modules_count = len(modules)
+    return _packed_penalty(*_pack(modules), len(modules))
+
+
+def _pack(modules):
+    return _dark_bits(modules), _dark_bits(zip(*modules, strict=True))
+
+
+@lru_cache(maxsize=40)
+def _every_module(count):
+    return int(("1" * count + "0" * _GAP) * count, 2)
+
+
+def _packed_penalty(rows, columns, modules_count):
     stride = modules_count + _GAP
-    every_module = int(("1" * modules_count + "0" * _GAP) * modules_count, 2)
+    every_module = _every_module(modules_count)
 
     lost_point = 0
     # Rows first, then columns (as the rows of the matrix turned on its side).
-    for lines in (modules, zip(*modules, strict=True)):
-        dark = _dark_bits(lines)
+    for dark in (rows, columns):
         light = dark ^ every_module
         lost_point += _lost_point_level1(dark) + _lost_point_level1(light)
         lost_point += _lost_point_level3(dark)
@@ -222,6 +234,18 @@ def lost_point(modules):
     lost_point += _lost_point_level4(dark.bit_count(), modules_count)
 
     return lost_point
+
+
+_BIT_VALUES = bytes.maketrans(b"01", b"\x00\x01")
+
+
+def _unpack_rows(rows, count):
+    """Undo _dark_bits, dropping the gap after each row."""
+    stride = count + _GAP
+    digits = f"{rows:0{count * stride}b}".encode().translate(_BIT_VALUES)
+    return [
+        list(map(bool, digits[i : i + count])) for i in range(0, len(digits), stride)
+    ]
 
 
 def _dark_bits(lines):
@@ -322,6 +346,32 @@ def optimal_data_chunks(data, minimum=None, version=1):
     yield from _optimal_chunks(data, header)
 
 
+# Even two digits save less than ten bits over byte mode.
+_LONG_ALPHA_RUN = re.compile(b"[" + re.escape(ALPHA_NUM) + b"]{3,}")
+
+
+def _byte_only(data, header):
+    """Can we rule out even a tie with a single byte chunk?
+
+    Called when some bytes require byte mode. Each alphanumeric run can
+    save at most the difference between its byte cost and its cheapest
+    possible data bits. Using any of that run costs at least one header,
+    plus a new byte header if byte mode must resume on the other side.
+    """
+    cheapest = min(header.values())
+    if cheapest < 10 * 6:
+        # Smaller symbols can have headers short enough for shorter runs.
+        return False
+    for match in _LONG_ALPHA_RUN.finditer(data):
+        run = match.group()
+        overhead = cheapest
+        if match.start() and match.end() < len(data):
+            overhead += header[MODE_8BIT_BYTE]
+        if (8 * len(run) - fewest_data_bits(run)) * 6 >= overhead:
+            return False
+    return True
+
+
 def _optimal_chunks(data, header):
     """
     The QRData chunks which encode the data in the fewest bits, given the bits
@@ -334,7 +384,11 @@ def _optimal_chunks(data, header):
     if not data:
         return
     other = len(data.translate(None, ALPHA_NUM))
-    if other == len(data) and MODE_8BIT_BYTE in header:
+    if (
+        other
+        and MODE_8BIT_BYTE in header
+        and (other == len(data) or _byte_only(data, header))
+    ):
         yield QRData(data, mode=MODE_8BIT_BYTE, check_data=False)
         return
     if not other and MODE_ALPHA_NUM in header and _DIGITS.isdisjoint(data):
@@ -684,39 +738,27 @@ def _rs_remainder(data: list[int], ec_count: int) -> list[int]:
 
 def create_bytes(buffer: BitBuffer, rs_blocks: list[RSBlock]):
     offset = 0
-
-    maxDcCount = 0
-    maxEcCount = 0
-
-    dcdata: list[list[int]] = []
-    ecdata: list[list[int]] = []
-
-    for rs_block in rs_blocks:
-        dcCount = rs_block.data_count
-        ecCount = rs_block.total_count - dcCount
-
-        maxDcCount = max(maxDcCount, dcCount)
-        maxEcCount = max(maxEcCount, ecCount)
-
-        current_dc = [0xFF & buffer.buffer[i + offset] for i in range(dcCount)]
-        offset += dcCount
-
-        current_ec = _rs_remainder(current_dc, ecCount)
-
-        dcdata.append(current_dc)
-        ecdata.append(current_ec)
-
     data = []
-    for i in range(maxDcCount):
-        for dc in dcdata:
-            if i < len(dc):
-                data.append(dc[i])
-    for i in range(maxEcCount):
-        for ec in ecdata:
-            if i < len(ec):
-                data.append(ec[i])
+    correction = []
+    for block in rs_blocks:
+        end = offset + block.data_count
+        words = [buffer.buffer[i] & 0xFF for i in range(offset, end)]
+        offset = end
+        data.append(words)
+        correction.append(_rs_remainder(words, block.total_count - block.data_count))
 
-    return data
+    if len(data) == 1:
+        return data[0] + correction[0]
+
+    # Interleave the data blocks by column, then the correction blocks.
+    # Skip missing words in the last column of shorter blocks.
+    return [
+        word
+        for blocks in (data, correction)
+        for column in zip_longest(*blocks)
+        for word in column
+        if word is not None
+    ]
 
 
 def _write_chunks(

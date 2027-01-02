@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import warnings
 from bisect import bisect_left
+from functools import cache
 from typing import TYPE_CHECKING, Any, Generic, NamedTuple, TypeVar, cast, overload
 
 from qrcode import constants, exceptions, util
@@ -231,7 +232,7 @@ def _setup_type_number(
 
 
 def _setup_type_info(
-    modules: ModulesType,
+    modules: ModulesType | list[bytearray],
     count: int,
     error_correction: int,
     mask_pattern: int,
@@ -317,6 +318,40 @@ def _data_placement(version: int) -> DataPlacement:
         placement = _placement_of(modules, _qr_walk(count))
         _data_placements[version] = placement
     return placement
+
+
+@cache
+def _mask_tile(pattern: int) -> tuple[bytes, ...]:
+    # The row periods divide 12 (including 4 for mask 4), the column
+    # periods divide 6. Repeat this tile instead of calling mask_func at
+    # every module of every version.
+    mask = util.mask_func(pattern)
+    return tuple(bytes(mask(i, j) for j in range(6)) for i in range(12))
+
+
+@cache
+def _mask_changes(version: int) -> tuple[tuple[int, int], ...]:
+    """Bits to flip in the packed rows and columns to change mask 0 to each mask."""
+    count = version * 4 + 17
+    rows, cols, _, _ = _data_placement(version)
+    data = [bytearray(count) for _ in range(count)]
+    for row, col in zip(rows, cols, strict=True):
+        data[row][col] = 1
+    data_rows, data_cols = util._pack(data)
+
+    masks = []
+    for pattern in range(8):
+        tile = _mask_tile(pattern)
+        lines = [(line * (count // 6 + 1))[:count] for line in tile]
+        across, down = util._pack((lines * (count // 12 + 1))[:count])
+        # The format word is a linear BCH code XOR a constant. Taking
+        # differences cancels both the constant and the correction level.
+        info = [bytearray(count) for _ in range(count)]
+        _setup_type_info(info, count, 0, pattern)
+        info_rows, info_cols = util._pack(info)
+        masks.append(((across & data_rows) ^ info_rows, (down & data_cols) ^ info_cols))
+    first_rows, first_cols = masks[0]
+    return tuple((r ^ first_rows, c ^ first_cols) for r, c in masks)
 
 
 def _qr_walk(count: int) -> Walk:
@@ -826,7 +861,28 @@ class QRCode(Generic[GenericImage]):
         """
         Find the most efficient mask pattern.
         """
-        return self._lowest_penalty(8, util.lost_point)
+        # Subclasses may reserve different modules or change how data is placed.
+        if type(self) is not QRCode:
+            return self._lowest_penalty(8, util.lost_point)
+
+        self._sync_items()
+        self.makeImpl(False, 0)
+        rows, columns = util._pack(self.modules)
+        changes = _mask_changes(self.version)
+        scores = [
+            util._packed_penalty(rows ^ across, columns ^ down, self.modules_count)
+            for across, down in changes
+        ]
+        pattern = scores.index(min(scores))
+        # A direct call must leave an explicitly requested mask in place.
+        keep = pattern if self.mask_pattern is None else self.mask_pattern
+        if keep:
+            self.modules = util._unpack_rows(
+                rows ^ changes[keep][0], self.modules_count
+            )
+        if self.mask_pattern is None:
+            self._mask_trial = (pattern, self.modules)
+        return pattern
 
     def _lowest_penalty(self, patterns: int, penalty) -> int:
         """
