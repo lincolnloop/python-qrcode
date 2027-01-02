@@ -1,5 +1,7 @@
 import copy
 import io
+import itertools
+import random
 import warnings
 
 import pytest
@@ -13,7 +15,7 @@ Image = pytest.importorskip("PIL.Image", reason="PIL is not installed")
 if Image:
     from PIL import ImageChops, features
 
-    from qrcode.image.pil import PilImage
+    from qrcode.image.pil import PilImage, _with_palette
     from qrcode.image.styles import colormasks, moduledrawers
 
 
@@ -640,41 +642,66 @@ def test_save_black_and_white_without_bilevel_support(tmp_path, name, expected):
 
 
 @pytest.mark.parametrize("style", [{"body": "rounded"}, {"eye": "leaf"}])
-def test_save_greyscale_png(style):
+def test_save_png_with_palette(style):
     img = qrcode.make("test", image_factory="pil", **style)
     original = img.get_image()
     out = io.BytesIO()
     img.save(out)
     with Image.open(out) as saved:
-        assert saved.mode == "L"
+        assert saved.mode == "P"
         assert saved.convert("RGB") == original
     assert img.get_image() is original
     assert original.mode == "RGB"
 
 
+GREYS = Image.linear_gradient("L")
+REDS = Image.merge("RGB", [GREYS, *[Image.new("L", GREYS.size)] * 2])
+CLEAR = Image.merge("RGBA", [GREYS] * 4)
+
+
 @pytest.mark.parametrize(
     ("style", "mode"),
     [
-        ({"fill_color": "#222", "back_color": "#eee"}, "L"),
-        ({"eye_color": "#555"}, "L"),
-        ({"embedded_image": Image.new("RGB", (9, 9), "gray")}, "L"),
-        ({"embedded_image": Image.new("RGB", (9, 9), "red")}, "RGB"),
-        ({"eye_color": "red"}, "RGB"),
-        ({"fill_color": "navy"}, "RGB"),
-        ({"back_color": "transparent"}, "RGBA"),
+        ({"fill_color": "#222", "back_color": "#eee"}, "P"),
+        ({"fill_color": "navy", "eye_color": "red"}, "P"),
+        ({"back_color": "transparent"}, "P"),
+        ({"eye": "leaf", "fill_color": "navy", "eye_color": "red"}, "P"),
+        ({"fill_color": "#0008", "back_color": "#ff08"}, "P"),
+        # Its red is as red as white, and no more green or blue than black.
+        ({"body": "square", "embedded_image": Image.new("RGB", (9, 9), "red")}, "P"),
+        ({"embedded_image": GREYS}, "L"),
+        ({"embedded_image": REDS}, "RGB"),
+        ({"embedded_image": CLEAR, "back_color": "transparent"}, "RGBA"),
     ],
 )
 @pytest.mark.parametrize("options", [{}, {"optimize": True, "dpi": (300, 300)}])
-def test_styled_png_is_greyscale_only_without_colour(style, mode, options):
-    img = qrcode.make(
-        "test", image_factory="pil", body="rounded", error_correction="H", **style
-    )
+def test_mode_of_styled_png(style, mode, options):
+    style = {"body": "rounded", **style}
+    img = qrcode.make("test", image_factory="pil", error_correction="H", **style)
     with Image.open(io.BytesIO(img.to_bytes(**options))) as saved:
         assert saved.mode == mode
         assert saved.convert(img.mode).tobytes() == img.get_image().tobytes()
 
 
-def test_only_png_is_saved_in_greyscale():
+@pytest.mark.parametrize("mode", ["RGB", "RGBA"])
+@pytest.mark.parametrize("count", [1, 2, 3, 29, 30])
+def test_palette_is_exact(mode, count, monkeypatch):
+    """Colours which share levels, so that no one channel tells them apart."""
+    monkeypatch.setattr("qrcode.image.styles.colormasks._STRIP_PIXELS", 20)
+    rng = random.Random(count)  # noqa: S311 (not for secrets)
+    every = list(itertools.product((0, 9, 90, 255), repeat=len(mode)))
+    for _ in range(50):
+        colors = rng.sample(every, count)
+        img = Image.new(mode, (9, 10))
+        img.putdata([*colors, *rng.choices(colors, k=90 - count)])
+
+        indexed = _with_palette(img, colors)
+
+        assert indexed.mode == "P"
+        assert indexed.convert(mode).tobytes() == img.tobytes()
+
+
+def test_only_png_is_saved_with_palette():
     img = qrcode.make("test", image_factory="pil", body="rounded")
     with Image.open(io.BytesIO(img.to_bytes(format="JPEG"))) as saved:
         assert saved.mode == "RGB"
@@ -765,8 +792,7 @@ def test_save_styled_png_after_adding_colour():
     out = io.BytesIO()
     img.save(out)
     with Image.open(out) as saved:
-        assert saved.mode == "RGB"
-        assert saved.getpixel((0, 0)) == RED
+        assert saved.convert("RGB").getpixel((0, 0)) == RED
 
 
 @pytest.mark.parametrize("as_option", [True, False])

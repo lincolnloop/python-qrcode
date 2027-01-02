@@ -28,9 +28,12 @@
   are the same. Custom drawers look up the neighbours of a module faster too.
   (Carlos Sant'Anna in [#496] and Chris Beaven, for [#482])
 
-- A styled code made with Pillow is saved as a greyscale PNG if it has no
-  colour in it, which is faster and about a third smaller. `get_image()` still
-  returns an `RGB` image. (Vanilla99 in [#486], for [#482])
+- A styled or coloured code made with Pillow is saved as a PNG with a palette if
+  it has at most 30 colours, as most do without a gradient or a detailed logo.
+  Saving one is up to four times as fast, and the file up to two thirds smaller.
+  One with more colours, but only greys, is saved in greyscale. `get_image()`
+  still returns an `RGB` or `RGBA` image, but a saved file opens in Pillow with
+  the mode `P` or `L`. (Vanilla99 in [#486] and Chris Beaven, for [#482])
 
 - Gradients and image masks are applied many times faster by the Pillow factory:
   a version 40 code takes about 0.2 seconds or less rather than about 4. The
@@ -48,9 +51,10 @@
 - The built-in `png` factory makes gradients with square modules about two to
   seven times as fast at the default box size, and saves them with a palette
   rather than as RGB, unless they need more than 256 colours. The files are
-  smaller. Rounded and other smooth shapes are up to twice as fast on large
-  codes. The Pillow factory makes large radial gradients about 1.5 times as
-  fast. The pictures are the same.
+  smaller, and smaller again for horizontal and square gradients, as repeats are
+  found from further back. Rounded and other smooth shapes are up to twice as
+  fast on large codes. The Pillow factory makes large radial gradients about 1.5
+  times as fast. The pictures are the same.
 
 - The Pillow factory needs less memory for large codes. Plain codes no longer
   hold two images at once, and colours are applied to a strip of the image at a

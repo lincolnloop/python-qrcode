@@ -48,7 +48,7 @@ The built-in PNG and SVG factories use temporary files for desktop previews; use
 
 The default factory is `PngImage` unless Pillow is installed, in which case it’s `PilImage`. Both smooth custom shapes and accept hex colors and RGB or RGBA tuples.
 
-With `PilImage`, a styled code with only black, white and grays is saved as an 8-bit grayscale PNG, which is smaller and faster to write. `get_image()` still returns an RGB image, and a PNG with any color in it, such as from a logo, is saved in RGB. So is one with metadata, or with Pillow save options other than `compress_level`, `compress_type`, `dpi` and `optimize`.
+With `PilImage`, a code in color or with a style is saved with a palette if it has at most 30 colors, counting the shades which smooth its edges. That covers most codes without a gradient or a detailed logo, and is smaller and faster to write. With more colors, one with only black, white and grays is saved in grayscale, and any other in RGB or RGBA. `get_image()` still returns an RGB or RGBA image. To work with the colors of a saved file in Pillow, convert it first: `Image.open("code.png").convert("RGB")`. Files with metadata, or saved with Pillow options other than `compress_level`, `compress_type`, `dpi` and `optimize`, keep the mode of the image.
 
 For solid colors, the built-in `"png"` writer keeps plain squares at 1 bit per pixel. For curves and fractional gaps, it samples a 4 × 4 grid per pixel and stores 16 shades in a 4-bit PNG. This also works with transparent backgrounds. Set `antialias=False` for smaller, two-color files or processes such as engraving. An [`eye_color`](styling.md#eye-color) different from the fill adds its own shades, in an 8-bit PNG, or a 2-bit one if nothing is smoothed.
 

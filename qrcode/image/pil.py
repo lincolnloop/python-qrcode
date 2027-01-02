@@ -4,7 +4,7 @@ import os
 import warnings
 from typing import TYPE_CHECKING
 
-from PIL import Image, ImageColor, ImageDraw
+from PIL import Image, ImageChops, ImageColor, ImageDraw
 
 import qrcode.image.base
 from qrcode.image.base import (
@@ -59,6 +59,11 @@ _TILE_DRAWERS = (
 )
 # The options for saving a PNG which don't depend on the mode of the image.
 _PNG_SIZE_OPTIONS = {"compress_level", "compress_type", "dpi", "optimize"}
+# The most colours in an image which is saved with a palette. It's enough for the
+# shades of smooth modules and eyes in two colours. Gradients have more, and are
+# often larger than they are as RGB, as Pillow doesn't filter a palette's rows.
+# _with_palette() needs it to be 30 or less.
+_PALETTE_COLORS = 30
 # The fewest pixels in a colour image for which _draw_all_modules() scales up
 # a pixel for each module rather than drawing them one by one.
 _RESCALE_PIXELS = 1 << 18
@@ -71,6 +76,61 @@ _BILEVEL_MODES = {
     "QOI": "RGB",
     "SGI": "L",
 }
+
+
+def _with_palette(img, colors):
+    """The same picture with a palette of its colours, if they are few enough."""
+    # Number the colours by one channel at a time, until each has its own.
+    numbers = dict.fromkeys(colors, 0)
+    steps = []
+    bands = [sorted(set(levels)) for levels in zip(*colors, strict=True)]
+    for band in sorted(range(len(bands)), key=lambda i: -len(bands[i])):
+        ranks = {level: rank for rank, level in enumerate(bands[band])}
+        groups = {}
+        for color, number in numbers.items():
+            groups.setdefault(number, set()).add(ranks[color[band]])
+        # An offset for each number so far, which added to the rank of a level
+        # is different for every pair of them. There is always one: with n
+        # colours, those placed rule out at most n * n / 4 offsets for the next
+        # group, and the ranks are below n.
+        offsets = {}
+        order = {}
+        for number in sorted(groups, key=lambda number: -len(groups[number])):
+            offset = 0
+            while any(offset + rank in order for rank in groups[number]):
+                offset += 1
+            offsets[number] = offset
+            for rank in groups[number]:
+                order[offset + rank] = len(order)
+        numbers = {
+            color: order[offsets[number] + ranks[color[band]]]
+            for color, number in numbers.items()
+        }
+        steps.append((band, _table(offsets), _table(ranks), _table(order)))
+        if len(order) == len(colors):
+            break
+
+    indexed = Image.new("L", img.size)
+    for box in _strips(img.size):
+        strip = img.crop(box)
+        index = None
+        for band, offsets, ranks, order in steps:
+            rank = strip.getchannel(band).point(ranks)
+            if index is not None:
+                rank = ImageChops.add(index.point(offsets), rank)
+            index = rank.point(order)
+        indexed.paste(index, box)
+
+    palette = sorted(numbers, key=numbers.get)
+    indexed.putpalette(bytes(level for color in palette for level in color[:3]))
+    if img.mode == "RGBA" and any(color[3] < 255 for color in palette):
+        indexed.info["transparency"] = bytes(color[3] for color in palette)
+    return indexed
+
+
+def _table(values: dict[int, int]) -> list[int]:
+    """What to make of each level of a channel, for ``Image.point()``."""
+    return [values.get(level, 0) for level in range(256)]
 
 
 def save_format(image, stream, format=None, kind=None) -> str:
@@ -558,17 +618,24 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         if img.mode == "1" and (mode := _BILEVEL_MODES.get(format.upper())):
             img = img.convert(mode)
         elif format.upper() == "PNG" and kwargs.keys() <= _PNG_SIZE_OPTIONS:
-            img = self._without_colour(img)
+            img = self._smaller_mode(img)
         img.save(stream, format=format, **kwargs)
 
     @staticmethod
-    def _without_colour(img):
-        """The same picture in greyscale, if it is ``RGB`` but only grey."""
-        # Metadata, such as a transparent colour or a profile, is for RGB.
-        if img.mode != "RGB" or img.info:
+    def _smaller_mode(img):
+        """
+        The same picture with a palette, if it has few enough colours, or else in
+        greyscale if it is ``RGB`` but only grey.
+        """
+        # Metadata, such as a transparent colour or a profile, is for the mode.
+        if img.mode not in ("RGB", "RGBA") or img.info:
             return img
         # Checked from the pixels, as a logo, a subclass or a caller drawing on
-        # the image may have added colour.
+        # the image may have added colours.
+        if colors := img.getcolors(_PALETTE_COLORS):
+            return _with_palette(img, [color for _, color in colors])
+        if img.mode == "RGBA":
+            return img
         for box in _strips(img.size):
             red, green, blue = img.crop(box).split()
             if not red == green == blue:
