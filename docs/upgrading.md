@@ -36,6 +36,8 @@ Use Python 3.11+ and Pillow 13.0.0+ for `qrcode[pil]` or `qrcode[all]`. Wheels n
 
 `PilImage` now handles plain and styled images. The deprecated `StyledPilImage` class and `"styled-pil"` shortcut still work and retain RGB output for plain codes. With `"pil"`, plain black and white codes use 1-bit output. Call `img.convert("RGB")` if you need RGB pixels.
 
+An opaque RGBA background, such as `(255, 255, 255, 255)` in a color mask, now gives an `RGB` image rather than `RGBA`, which can be saved as a JPEG. Call `img.convert("RGBA")` before you make parts of it transparent. A custom mask which returns translucent colors from `get_fg_pixel()` needs a background which isn't opaque to keep them, as the alpha is otherwise ignored.
+
 Accessing `.height` on `PilImage` or `StyledPilImage` now emits a `UserWarning` because `.height` returns pixels from Pillow while `.width` returns QR modules. Use `img.pixel_size`, `img.size`, or `img.get_image().height` instead.
 
 The old styling keywords still work with a deprecation warning. Use `eye` for the entire marker and `eye_center` only for a different center. [See the eye gallery](guides/gallery.md#custom-eyes). Note that on Pillow and SVG factories, the deprecated string form `eye_drawer="rounded"` (and other drawer aliases) keeps per-module styling inside the finder pattern, whereas `eye="rounded"` draws a single whole-eye shape; pass a drawer instance (e.g. `eye=RoundedModuleDrawer()`) if you explicitly want per-module eye styling.
