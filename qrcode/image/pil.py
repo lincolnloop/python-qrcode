@@ -552,11 +552,6 @@ class PilImage(qrcode.image.base.BaseImageWithDrawer):
         img = self._img
         if img.mode == "1" and (mode := _BILEVEL_MODES.get(format.upper())):
             img = img.convert(mode)
-        elif format.upper() == "JPEG" and img.mode == "RGBA":
-            # An RGBA background may be opaque. Check the finished image, as
-            # the fill or a caller drawing on it may have added transparency.
-            if img.getchannel("A").getextrema() == (255, 255):
-                img = img.convert("RGB")
         elif format.upper() == "PNG" and kwargs.keys() <= _PNG_SIZE_OPTIONS:
             img = self._without_colour(img)
         img.save(stream, format=format, **kwargs)

@@ -118,9 +118,11 @@ class QRColorMask:
 def _color_back(back_color, *fg_colors):
     """
     Return the background colour, and whether the image needs an alpha channel:
-    if the background has one, or a foreground colour isn't opaque. An opaque
-    one doesn't, so that the image can still be saved as a JPEG.
+    only if one of the colours isn't opaque, so that the image can otherwise be
+    saved as a JPEG. The background has an alpha value only if the image does.
     """
+    if len(back_color) == 4 and back_color[3] == 255:
+        back_color = back_color[:3]
     has_transparency = len(back_color) == 4
     if not has_transparency and any(
         len(color) == 4 and color[3] < 255 for color in fg_colors
@@ -267,12 +269,11 @@ class ImageColorMask(QRColorMask):
     def __init__(
         self, back_color=(255, 255, 255), color_mask_path=None, color_mask_image=None
     ):
-        self.back_color = back_color
+        self.back_color, self.has_transparency = _color_back(back_color)
         if color_mask_image is None and color_mask_path is None:
             raise ValueError("Provide color_mask_image or color_mask_path")
         self.color_mask_image = color_mask_image
         self.color_mask_path = color_mask_path
-        self.has_transparency = len(self.back_color) == 4
 
     def initialize(self, styledPilImage, image):
         # The PNG and SVG writers read the source directly.

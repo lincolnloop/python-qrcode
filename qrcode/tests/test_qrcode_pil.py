@@ -856,14 +856,36 @@ def test_pil_opaque_rgba_background_can_be_saved_as_jpeg(tmp_path, body, color):
     with Image.open(out) as saved:
         assert saved.format == "JPEG"
         assert saved.getpixel((0, 0)) == pytest.approx((232, 239, 255), abs=2)
-    assert img.mode == "RGBA"
+    assert img.mode == "RGB"
+    assert img.getpixel((0, 0)) == (232, 239, 255)
+    img.get_image().save(io.BytesIO(), format="JPEG")
 
 
-def test_pil_jpeg_does_not_discard_transparency():
-    img = qrcode.make("alpha", image_factory="pil", back_color="#ffffffff")
-    img.get_image().putpixel((0, 0), (255, 255, 255, 254))
-    with pytest.raises(OSError, match="RGBA"):
+@pytest.mark.parametrize("alpha", [255, 254, 0])
+@pytest.mark.parametrize(
+    "mask",
+    [
+        colormasks.SolidFillColorMask,
+        colormasks.RadialGradientColorMask,
+        colormasks.SquareGradientColorMask,
+        colormasks.HorizontalGradientColorMask,
+        colormasks.VerticalGradientColorMask,
+        lambda back_color: colormasks.ImageColorMask(
+            back_color=back_color, color_mask_image=Image.new("RGB", (9, 9), "navy")
+        ),
+    ],
+)
+def test_color_mask_has_alpha_only_for_a_background_which_is_not_opaque(mask, alpha):
+    color_mask = mask(back_color=(232, 239, 255, alpha))
+    img = qrcode.make("alpha", image_factory="pil", color_mask=color_mask)
+    opaque = alpha == 255
+    assert img.mode == ("RGB" if opaque else "RGBA")
+    assert img.getpixel((0, 0)) == (232, 239, 255, alpha)[: 3 if opaque else 4]
+    if opaque:
         img.save(io.BytesIO(), format="JPEG")
+    else:
+        with pytest.raises(OSError, match="RGBA"):
+            img.save(io.BytesIO(), format="JPEG")
 
 
 @pytest.mark.parametrize("body", ["square", "rounded"])
